@@ -2,9 +2,15 @@
 
 import pytest
 
+from opentrack_ai.errors import APIError
 from opentrack_ai.semantic.capabilities import query, BY_ID
 from opentrack_ai.semantic.compiler import compile_plan
-from opentrack_ai.semantic.models import CompilePlanRequest, RequirementNormalForm
+from opentrack_ai.semantic.models import (
+    CompilePlanRequest,
+    CompiledPlan,
+    InvokeRailwayWriterRequest,
+    RequirementNormalForm,
+)
 
 
 class TestAICapabilitySelection:
@@ -229,6 +235,58 @@ class TestAINormalRunScenario:
 class TestAIFailureRecoveryScenario:
     """A19/A20: AI handles failure and recovery scenarios."""
 
+
+class TestAIEndToEndPublishReachability:
+    """A19/A20: AI can drive the real registry from a compiled plan to the
+    fail-closed publication authorization gate without launching OpenTrack.
+
+    This is the orchestration-reachability acceptance evidence for the
+    toolbox model: the same natural-language request the agent normalizes
+    compiles to a plan whose publishable action resolves a real reviewed
+    writer through the live registry, and the bridge stops at the explicit
+    authorization gate when no native write is authorized.
+    """
+
+    def test_real_registry_drives_station_plan_to_authorization_gate(self, tmp_path):
+        from opentrack_ai.service import Service
+        from opentrack_ai.registry import Registry
+        from opentrack_ai.semantic.publication import publish
+
+        service = Service(str(tmp_path))
+        registry = Registry(service, profile="ai")
+        req = RequirementNormalForm(
+            request_id="e2e-reachability",
+            objective="复刻一个单面通过站台并准备开行候选",
+            acceptance_wanted="offline_candidate",
+            stations=["示例站"],
+            tracks=["1道"],
+            facts=[
+                {"fact_id": "F1", "statement": "单面通过站台", "source_type": "user_statement", "source": "user"},
+            ],
+            requested_capabilities=["railway.reality_station_plan", "railway.platform_reference_build"],
+        )
+        plan = compile_plan(CompilePlanRequest(requirement=req))
+        compiled = CompiledPlan.model_validate(plan)
+        action = next(
+            row for row in plan["actions"] if row["action_id"] == "railway_platform_reference_build"
+        )
+        writer = action["inputs"]["implementation_tools"][0]
+        assert writer == "opentrack_build_reference_platform_corridor"
+        assert action["publication"] == "explicit_publish"
+        # The writer must be registered and non-read-only for the bridge to be reachable.
+        registered = registry._writer_tools[writer]
+        assert not getattr(registered, "read_only", True)
+        invoke = InvokeRailwayWriterRequest(
+            expected_plan_id=plan["plan_id"],
+            plan=compiled,
+            action_id="railway_platform_reference_build",
+            tool_name=writer,
+            arguments={},
+            allow_explicit_publish=False,
+        )
+        with pytest.raises(APIError) as excinfo:
+            publish(invoke, registered_tools=registry._writer_tools, dispatch=registry.dispatch_writer)
+        assert excinfo.value.code == "PUBLICATION_AUTHORIZATION_REQUIRED"
     def test_missing_station_layout_question(self):
         """缺少站场布局时生成分组问题."""
         req = RequirementNormalForm(
