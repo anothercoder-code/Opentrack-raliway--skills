@@ -55,8 +55,27 @@ hidden solver or continuation token. The live machine-readable snapshot is
 | Station-run candidate preparation | `composed` | `opentrack_prepare_station_run_candidate` | Candidate creation is offline and does not open OpenTrack |
 | Native evidence analysis | `requires_native_app` | Bound run and verification readers | Only supplied original-run outputs count as native simulation |
 | End-to-end station replication and normal train run | `requires_native_app` | Inspection, topology, facilities, Route, timetable and candidate tools plus original OpenTrack | Actual load, Save, reload, stop, departure and arrival remain `not_run` |
-| General real-station compiler | `partial` | Validator plus bounded network and RailML writers | No universal source-to-native geometry compiler |
+| General real-station compiler | `partial` | Validator plus bounded network and RailML writers | No universal source-to-native geometry compiler; see the verified sub-item ledger below |
 | Compound throat geometry | `unreachable` | None proven | Fails with `UNSUPPORTED_COMPOUND_TURNOUT` |
+
+### General real-station compiler: verified sub-item ledger
+
+These sub-items were re-verified against the live source on 2026-11-26 so the
+AI does not plan against stale gap claims. Each row names the authoritative
+file and whether the item is supported, a deliberate fail-closed boundary, or
+a real capability-extension gap.
+
+| Sub-item | Status | Authoritative evidence | Note |
+|---|---|---|---|
+| Platform width native drawing | `supported` | `reference_platform_geometry.py:add_platform_rectangle` writes a native `OTRectModel` with `width_m` (scale `relative_to_platform_edge`) and readback proof; wired into the corridor builder at `multistation_timetable/topology.py` (`drawing_side`/`width_m`); covered by `test_reference_platform_width_drawing_reaches_receipt_and_document` | Width is a drawing attribute, not a RailML `platformEdge` field |
+| Platform height passthrough | `supported` | `infrastructure_railml_facilities.py` maps platformEdge `height` to `railml_height_mm` | Height is carried, not synthesized |
+| Multi-track / island two-face semantics | `supported` (validation) | `reality_station_semantics.py` `platforms.island_two_face` | Validation layer only |
+| Multi-direction up/down | `supported` | `reality_station_semantics.py` direction binding; `test_railml_station_rebuild.py` [up]/[down] | — |
+| Simple-throat directed routes | `supported` | `SUPPORTED_LINK_KINDS` plus Route/Path/Itinerary writers | — |
+| Platform usable-span consistency | `supported` (validation, caller-declared) | `reality_station_semantics.py` `PLATFORM_USABLE_EXCEEDS_SPAN`, span-length checks | `usable_length` stays caller-declared from evidence |
+| Usable-span auto-synthesis from geometry | deliberate boundary | no reverse-synthesis path by design | Avoids inventing a stopping boundary from partial evidence |
+| Complete signal-family/lamp authoring writer | real gap (capability extension) | all signal tools are inspect/preview/edit-saved-parameters; no reviewed creation writer | Largest bounded extension; scoped separately |
+| Platform area/capacity semantics | real gap (needs a defined model) | RailML platformEdge carries no width/capacity; capacity has no defined semantics | Do not invent a capacity field outside the object model |
 
 ## Native write scope
 
@@ -165,7 +184,9 @@ Representative implementation tests are
 ## Partial or unreachable task families
 
 - A universal request-to-native real-station topology compiler.
-- General island width, height, area, face and capacity synthesis.
+- General island area and capacity synthesis. Platform width has a
+  test-covered native drawing path and height is carried from RailML (see the
+  sub-item ledger); only the undefined area/capacity model remains open.
 - Arbitrary compound turnouts, slips, diamond crossings and ladder geometry.
 - Complete signal-family and lamp authoring.
 - General deadlock prevention and static proof of fail-safe behavior.

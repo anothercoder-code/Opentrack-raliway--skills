@@ -167,6 +167,37 @@ def test_reading_platform_request_binds_one_positive_through_stop():
     assert request["spec"]["simulation"]["start_s"] < request["spec"]["simulation"]["stop_s"]
 
 
+def test_reference_platform_width_drawing_reaches_receipt_and_document():
+    """The platform width native-drawing path must reach the receipt and the
+    platform document in a pure preview. This exercises
+    add_platform_rectangle end to end, which the existing tests never drive
+    because no fixture passes drawing_side/width_m."""
+    _require_donors()
+    request = _example_request()
+    platform = request["spec"]["network"]["platform"]
+    platform["drawing_side"] = "above"
+    platform["width_m"] = 12
+    sources = {
+        role: (DONORS / SOURCE_FILES[role]).read_bytes()
+        for role in SOURCE_ROLES
+    }
+    files, receipt = generate_from_spec(sources, request["spec"])
+    graphics = receipt["topology"]["platform"].get("graphics")
+    assert graphics is not None, "width drawing must surface in the receipt"
+    assert graphics["class"] == "OTRectModel"
+    assert graphics["drawing_side"] == "above"
+    assert graphics["width_m"] == 12
+    assert graphics["width_scale"] == "relative_to_platform_edge"
+    assert graphics["area_edge_id"] == 21
+    x, y, width_drawn, height_drawn = graphics["drawing_rect"]
+    assert width_drawn > 0 and height_drawn > 0
+    # The platform document must be re-serialized with the rectangle present
+    # (add_platform_rectangle already proves a native readback round-trip).
+    doc = files["OTDocuments/RDG.opentrack"]
+    root, version = writer.load_next_compatible(doc)
+    assert root is not None and isinstance(version, int)
+
+
 def test_offline_generation_from_real_donors_reloads_every_member_and_run_binding():
     _require_donors()
     request = _example_request()
