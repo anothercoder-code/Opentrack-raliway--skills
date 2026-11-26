@@ -19,7 +19,7 @@ denominator and do not require one dedicated solver per original method.
 
 | Item | Current count |
 |---|---:|
-| `ai` profile entrypoints | 23 |
+| `ai` profile entrypoints | 25 |
 | `generation` profile tools | 219 |
 | `all` profile tools | 250 |
 | semantic capabilities | 12 |

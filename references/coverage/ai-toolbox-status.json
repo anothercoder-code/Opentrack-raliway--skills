@@ -4,9 +4,9 @@
   "generated_from": "live_registry_and_source",
   "snapshot_date": "2026-11-26",
   "profiles": {
-    "ai": 23,
+    "ai": 25,
     "generation": 219,
-    "all": 250,
+    "all": 252,
     "simulation_evidence": 3
   },
   "semantic_capabilities": 12,

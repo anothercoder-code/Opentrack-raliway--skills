@@ -1,13 +1,15 @@
 """Public AI-facing semantic tools."""
 
 from ..errors import APIError
-from . import capabilities, compiler, outcomes, registry_bridge, templates
+from . import capabilities, compiler, orchestrator, outcomes, registry_bridge, templates
 from .models import (
     ApplyPlanRequest,
     CompilePlanToolInput,
+    ExecutePlanRequest,
     GetCapabilitiesToolInput,
     InspectRailwayRequest,
     InvokeRailwayWriterRequest,
+    PreviewPlanRequest,
     ValidateAIWorkflowTemplatesRequest,
     VerifyOutcomesRequest,
 )
@@ -61,6 +63,14 @@ def publish_plan(args):
     return registry_bridge.publish(args)
 
 
+def preview_plan(args):
+    return registry_bridge.preview(args)
+
+
+def execute_plan(args):
+    return registry_bridge.execute(args)
+
+
 def tool_definitions(registry=None):
     shared = []
     if registry is not None:
@@ -70,6 +80,26 @@ def tool_definitions(registry=None):
                 "Execute one writer named by one hash-bound plan action. The tool must be in the fixed reviewed-writer allowlist and the writer's original schema. Explicit requires authorization. Refuse quarantined tools, overwrite elevators and missing saved-commit receipts. This is a controlled composition gateway, not a second archive implementation.",
                 InvokeRailwayWriterRequest,
                 publish_plan,
+                False,
+                False,
+            )
+        )
+        shared.append(
+            (
+                "opentrack_preview_railway_plan",
+                "Execute a hash-bound plan in preview mode. Each step is dispatched with preview_only=True so no native archive is written. Returns per-step receipts and a composite preview receipt. Never launches OpenTrack.",
+                PreviewPlanRequest,
+                preview_plan,
+                False,
+                False,
+            )
+        )
+        shared.append(
+            (
+                "opentrack_execute_railway_plan",
+                "Execute a hash-bound plan atomically in topological order. Steps are dispatched to reviewed writers; if any step fails, previously completed steps are rolled back in reverse order when a rollback action is available. Returns a composite receipt with per-step results and rollback details. Explicit publication steps require allow_explicit_publish=true. Never launches OpenTrack.",
+                ExecutePlanRequest,
+                execute_plan,
                 False,
                 False,
             )

@@ -592,7 +592,7 @@ def test_every_capability_tool_is_directly_or_bridge_reachable_in_ai_profile(
     direct = implementation_tools & registry.tools.keys()
     bridged = implementation_tools & REVIEWED_WRITERS
 
-    assert len(registry.tools) == 23
+    assert len(registry.tools) == 25
     assert len(implementation_tools) == 29
     assert implementation_tools == direct | bridged
     # preview_consist_workflow is both directly visible and a reviewed writer

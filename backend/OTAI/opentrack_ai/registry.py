@@ -148,6 +148,8 @@ class Registry:
         }
         if profile=='ai':
             names = semantic_names | {
+                'opentrack_preview_railway_plan',
+                'opentrack_execute_railway_plan',
                 'opentrack_validate_reality_station_plan',
                 'opentrack_capabilities',
                 'opentrack_inspect_project',

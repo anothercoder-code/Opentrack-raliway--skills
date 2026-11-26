@@ -209,6 +209,17 @@ class InvokeRailwayWriterRequest(SemanticInput):
     allow_explicit_publish: bool = False
 
 
+class PreviewPlanRequest(SemanticInput):
+    plan: CompiledPlan
+    expected_plan_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class ExecutePlanRequest(SemanticInput):
+    plan: CompiledPlan
+    expected_plan_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    allow_explicit_publish: bool = False
+
+
 class VerifyOutcomesRequest(SemanticInput):
     plan: CompiledPlan
     step_results: list[AppliedStepResult] = Field(default_factory=list, max_length=200)
