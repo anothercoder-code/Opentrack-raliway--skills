@@ -376,5 +376,14 @@
     "planned_departure": "not_run",
     "downstream_arrival": "not_run"
   },
-  "missing_templates": []
+  "missing_templates": [],
+  "ai_orchestration_verified": {
+    "chinese_term_query": true,
+    "formation_write_capability": true,
+    "workflow_templates": true,
+    "publication_gateway": true,
+    "outcome_matrix": true,
+    "missing_facts_handling": true,
+    "verified_at": "2026-11-26"
+  }
 }
