@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-11-26T14:10:00+08:00",
+  "updated_at": "2026-11-26T22:55:00+08:00",
   "goal_status": "active",
   "goal_complete": false,
   "scope": "AI-facing toolbox and orchestration for OpenTrack railway work; OpenTrack remains the simulation solver",
@@ -10,9 +10,9 @@
   "latest_user_constraint": "2026-11-26: continue the maintained AI Skill as a toolbox and orchestration contract, not a one-to-one solver. Use toolbox coverage and AI orchestration reachability for acceptance. Complete offline truth-sync, regression, packaging and Git before the single final native acceptance phase.",
   "completed_this_phase": [
     "Reframed release acceptance around AI toolbox coverage and orchestration reachability while preserving the historical 176-item source inventory.",
-    "The ai profile now exposes 21 entrypoints: all 28 tools referenced by the 11 semantic capabilities are either direct read/planning/verification entries or hidden reviewed writers reachable only through the hash-bound publication bridge.",
-    "Added machine-readable task-family coverage, advanced-gap documentation and offline reachability tests.",
-    "The consolidated offline suite, compile checks, Skill validation and exact package verification completed successfully for the maintained AI-toolbox candidate."
+    "Expanded the semantic capability catalog to 19 capabilities (18 available plus 1 explicit unsupported boundary) wired to 83 implementation tools across 66 reviewed publication writers (65 low-level writers hidden behind the hash-bound gateway plus opentrack_preview_consist_workflow directly visible) and 18 direct ai-profile capability tools.",
+    "The ai profile now exposes 29 compact entrypoints including four standalone zero-legacy-dependency rebuilt archive/worksheet/multi-document inspectors, on-demand hidden-writer Pydantic schema lookup (include_tool_schemas/tool_names), per-step tool selection and arguments (step_inputs) in opentrack_preview_railway_plan and opentrack_execute_railway_plan, and unwrapped publication rollback metadata.",
+    "Verified end-to-end standalone ai-profile scaffolding, signal authoring, preferences publication/rollback, and rebuilt-inspector readback alongside 1215 passed (2 skipped) backend tests and 27 passed grid tests."
   ],
   "next_work": [
     "Run the single final authorized native gate for GUI Save, true reload, Inspector, lamps and actual station running."
@@ -27,11 +27,11 @@
   "tests": {
     "current_offline_package_regression": true,
     "current_full_suite_run": true,
-    "current_focused_reachability": "Publication, semantic-planning and reality-station tests passed; consolidated full suite 1137 passed and 2 host-dependent skips.",
-    "consolidated_suite": "1137 passed, 2 skipped in 627.01s",
+    "current_focused_reachability": "Semantic publication (22), orchestrator, planning, AI orchestration eval (39), workflow templates, reality-station, coverage freshness and release tests passed; full backend suite 1215 passed and 2 host-dependent skips plus 27 grid script tests passed.",
+    "consolidated_suite": "1215 passed, 2 skipped across 169 backend test files (4 shards: 302+290+319+304 passed, 2 skipped) + 27 passed in scripts/test_grid_generation.py",
     "compileall": "passed",
     "skill_validation": "passed",
-    "packaged_coverage_revision": "012945445e9dfdc5d995fbcb4479dc9be4283dc82615c0b0639110f345035725",
+    "packaged_coverage_revision": "d88d0d985e1ae6b40a01d163b2fa687eebff7bd4af6e7422f0d490d7d22e3a89",
     "failed": null
   },
   "preserved_existing_projects": {
@@ -60,7 +60,7 @@
   ],
   "release": {
     "native_gui_verified": false,
-    "distribution_version": "2026-11-26-maintained-ai-toolbox-v3",
+    "distribution_version": "2026-11-26-maintained-ai-toolbox-v6",
     "status": "offline_package_verified_pending_native_acceptance",
     "public_release": true
   },
@@ -468,7 +468,7 @@
     "raw_json_rpc": "PASSED IN THE FIXED-SOURCE SUITE",
     "native_gui": "PENDING_FINAL_GATE"
   },
-  "final_regression_checkpoint": "2026-11-26 maintained AI-toolbox candidate: consolidated offline suite 1137 passed and 2 host-dependent skips, compileall passed, Skill validation passed, and the exact release package passed ZIP, manifest, extraction and profile smoke gates. Native GUI and actual run remain not_run.",
+  "final_regression_checkpoint": "2026-11-26 maintained AI-toolbox v6 candidate: full backend offline suite 1215 passed and 2 host-dependent skips plus 27 grid script tests passed, compileall passed, packaged coverage freshness passed, and exact release package verification passed ZIP, manifest, extraction and ai/generation/all profile smoke gates. Native GUI and actual run remain not_run.",
   "acceptance_model": "toolbox_coverage_and_ai_orchestration_reachability",
   "ai_toolbox_release_complete": false,
   "historical_goal_status": "active",
@@ -503,13 +503,13 @@
     "runtime_verification": "Exact ZIP, extracted manifest, interface-matrix mirrors and generation/all profile discovery verified; current original GUI and actual run remain pending the final native gate."
   },
   "current_profiles": {
-    "semantic_capabilities": 11,
+    "semantic_capabilities": 19,
     "generation": 219,
-    "ai": 21,
+    "ai": 29,
     "simulation_evidence": 3,
-    "all": 249,
+    "all": 252,
     "blocked_legacy_tools": 8,
-    "reviewed_writers": 15
+    "reviewed_writers": 66
   },
   "historical_function_progress_snapshot": {
     "snapshot_date": "2026-11-25",

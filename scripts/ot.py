@@ -27,8 +27,10 @@ REQUIRED_TOOLS = {
     'opentrack_build_reference_platform_corridor',
     'opentrack_get_railway_capabilities', 'opentrack_compile_railway_plan',
     'opentrack_inspect_railway', 'opentrack_apply_railway_plan',
+    'opentrack_preview_railway_plan', 'opentrack_execute_railway_plan',
     'opentrack_verify_railway_outcomes',
     'opentrack_publish_railway_plan',
+    'opentrack_validate_ai_workflow_templates',
     'opentrack_validate_reality_station_plan',
 }
 CONFIG_HELP = ('请配置配套后端父目录（该目录须含 OTAI/server.py）：'

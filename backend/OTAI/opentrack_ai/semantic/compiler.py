@@ -36,11 +36,23 @@ def _infer(requirement):
         selected.append("railway.inspect_project")
         if any(word in corpus for word in ("platform", "platform face", "站台", "股道")):
             selected.append("railway.reality_station_plan")
+        if any(word in corpus for word in ("initialize project", "empty project", "station documents", "multistation line", "three-station branch", "初始化", "新建项目", "空项目", "多站线路", "三站支线")):
+            selected.append("railway.project_scaffold")
+        if any(word in corpus for word in ("railml", "import timetable", "export timetable", "export geometry", "数据交换", "导入railml", "导出railml")):
+            selected.append("railway.railml_data_exchange")
         if any(word in corpus for word in ("turnout", "switch", "throat", "道岔", "咽喉")):
             selected.append("railway.network_archive_build")
             selected.append("railway.route_interlocking_edit")
+        if any(word in corpus for word in ("signal", "aspect", "lamp", "balise", "coasting", "信号", "灯位", "色灯", "应答器", "惰行")):
+            selected.append("railway.signal_authoring")
+        if any(word in corpus for word in ("reroute", "resize platform", "saved geometry", "cross-document platform", "power supply", "catenary", "改线", "站台改造", "跨文档站台", "牵引供电", "接触网")):
+            selected.append("railway.station_geometry_edit")
+        if any(word in corpus for word in ("shunting", "overlap", "otd", "dispatching rule", "调车", "重叠", "调度规则")):
+            selected.append("railway.shunting_and_dispatching")
         if any(word in corpus for word in ("course", "timetable", "train", "service", "车次", "时刻")):
             selected.append("railway.operating_plan_write")
+        if any(word in corpus for word in ("disturbance", "incident", "preferences", "runfile", "delay distribution", "扰动", "故障", "延误分布", "运行文件")):
+            selected.append("railway.simulation_config_and_disturbances")
         if any(word in corpus for word in ("actual run", "simulate", "开行", "实跑")):
             selected.extend(("railway.station_run_candidate", "railway.native_evidence"))
     return selected
@@ -252,7 +264,7 @@ def _generate_alternatives(unsupported, requirement):
         if any(term in item for term in ("调车", "shunting", "转线")):
             suggestion["alternatives"].append({
                 "description": "Use explicit shunting movements with bounded itineraries",
-                "capability": "railway.route_interlocking_edit",
+                "capability": "railway.shunting_and_dispatching",
                 "tradeoff": "Requires manual specification of each shunting step rather than automated shunting generation.",
             })
         # Generic fallback

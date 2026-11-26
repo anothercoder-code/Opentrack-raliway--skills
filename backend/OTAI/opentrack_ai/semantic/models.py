@@ -90,6 +90,10 @@ class CapabilityQuery(SemanticInput):
         Literal["inspect", "validate", "prepare", "publish", "export"]
     ] = Field(default_factory=list, max_length=10)
     include_unavailable: bool = False
+    include_tool_schemas: bool = False
+    tool_names: list[
+        Annotated[str, Field(pattern=r"^opentrack_[a-z0-9_]+$")]
+    ] = Field(default_factory=list, max_length=50)
     limit: int = Field(default=100, ge=1, le=500)
 
 
@@ -210,15 +214,43 @@ class InvokeRailwayWriterRequest(SemanticInput):
     allow_explicit_publish: bool = False
 
 
+class StepInvocation(SemanticInput):
+    tool_name: str | None = Field(
+        default=None,
+        pattern=r"^opentrack_[a-z0-9_]+$",
+        description=(
+            "Optional implementation tool chosen from the plan action's "
+            "implementation_tools list."
+        ),
+    )
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
 class PreviewPlanRequest(SemanticInput):
     plan: CompiledPlan
     expected_plan_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    step_inputs: dict[Identifier, StepInvocation] = Field(
+        default_factory=dict,
+        max_length=200,
+        description=(
+            "Optional per-action runtime tool selection and arguments keyed by "
+            "action_id, leaving the compiled plan hash unchanged."
+        ),
+    )
 
 
 class ExecutePlanRequest(SemanticInput):
     plan: CompiledPlan
     expected_plan_id: str = Field(pattern=r"^[a-f0-9]{64}$")
     allow_explicit_publish: bool = False
+    step_inputs: dict[Identifier, StepInvocation] = Field(
+        default_factory=dict,
+        max_length=200,
+        description=(
+            "Optional per-action runtime tool selection and arguments keyed by "
+            "action_id, leaving the compiled plan hash unchanged."
+        ),
+    )
 
 
 class VerifyOutcomesRequest(SemanticInput):

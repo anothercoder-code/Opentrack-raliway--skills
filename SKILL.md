@@ -51,14 +51,22 @@ save or export limits.
    distinct evidence levels.
 
 Use discovered `opentrack_*` tools or [scripts/ot.py](scripts/ot.py). When
-available, the `ai` profile exposes 25 compact entrypoints. They cover the 13
-semantic capabilities (including formation_write for mixed consists), reality-station validation, project/schema inspection,
-route and operation preparation, AI workflow template validation, bound native-run verification, outcome
-aggregation and the hash-bound single-writer gateway. The 16 reviewed
-publication writers include the mixed-consist workflow; 15 stay hidden behind
-`opentrack_publish_railway_plan` while `opentrack_preview_consist_workflow` is directly visible. Call that gateway once for each dependency-
-ready action and one writer named by it, then verify the receipt before
-continuing the compiled plan. Live schemas and results are authoritative. If
+available, the `ai` profile exposes 29 compact entrypoints covering 19 semantic
+capabilities (18 available plus 1 explicit unsupported boundary), reality-station
+validation, project/catalog/archive/route/schema inspection, route and operation preparation, AI
+workflow template validation, bound native-run verification, outcome
+aggregation, multi-step preview/execution orchestration and the hash-bound
+single-writer publication gateway. Across those capabilities, 66 reviewed
+publication writers are wired into the gateway. While
+`opentrack_preview_consist_workflow` stays directly visible, 65 low-level
+writers stay hidden behind `opentrack_publish_railway_plan` and
+`opentrack_execute_railway_plan`. Call `opentrack_get_railway_capabilities`
+with `include_tool_schemas=true` (and optional `tool_names`) to inspect live
+Pydantic input schemas for any allowed hidden writer, pass per-action tool
+selection and arguments through `step_inputs` during
+`opentrack_preview_railway_plan` or `opentrack_execute_railway_plan`, or invoke
+`opentrack_publish_railway_plan` once per dependency-ready action and verify
+each receipt before continuing. Live schemas and results are authoritative. If
 this installed profile lacks them, use the detailed
 [task routing](references/task-routing.md) through the discovered tools without
 pretending the semantic profile is installed. Registration is not execution,

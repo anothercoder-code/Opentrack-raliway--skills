@@ -29,15 +29,19 @@ registered with explicit blocked handlers in this release.
 When the discovered `ai` profile is available, start with its semantic
 capability, planning, inspection, reality-station and bound-evidence entries,
 then use the task table to resolve the underlying implementation contracts.
-The `ai` profile currently has 21 entrypoints; the 15 low-level writers are
-reachable only through the hash-bound publication bridge.
+The `ai` profile currently exposes 29 entrypoints covering 19 semantic
+capabilities and 66 reviewed publication writers (65 hidden low-level writers
+reachable through the hash-bound publication gateway and orchestrator, plus
+`opentrack_preview_consist_workflow` directly visible).
 
 | Semantic operation | Tool |
 |---|---|
-| Search railway capabilities and limitations | `opentrack_get_railway_capabilities` |
+| Search railway capabilities, limitations and live hidden-writer schemas | `opentrack_get_railway_capabilities` |
 | Compile a typed dependency plan | `opentrack_compile_railway_plan` |
 | Resolve actual project state and gaps | `opentrack_inspect_railway` |
 | Audit results returned after separately executed tools | `opentrack_apply_railway_plan` |
+| Preview a compiled plan with `step_inputs` and forced `preview_only=true` | `opentrack_preview_railway_plan` |
+| Execute a compiled plan in dependency order with `step_inputs` and rollback metadata | `opentrack_execute_railway_plan` |
 | Aggregate assertion evidence | `opentrack_verify_railway_outcomes` |
 | Publish one dependency-ready action to one reviewed writer | `opentrack_publish_railway_plan` |
 | Validate a sourced reality-station plan | `opentrack_validate_reality_station_plan` |

@@ -16,21 +16,33 @@ from .models import (
 
 
 def get_capabilities(args):
-    return {
+    matched = capabilities.query(
+        args.query,
+        args.objects,
+        args.effects,
+        args.include_unavailable,
+        args.limit,
+    )
+    result = {
         "schema_version": 1,
         "capability_model": "railway intent -> semantic capability -> audited tool composition",
-        "capabilities": capabilities.query(
-            args.query,
-            args.objects,
-            args.effects,
-            args.include_unavailable,
-            args.limit,
-        ),
+        "capabilities": matched,
         "dependency_order": capabilities.DEPENDENCY_ORDER,
         "important_limit": (
             "A capability groups audited tools; it does not assert arbitrary native parity."
         ),
     }
+    if args.include_tool_schemas or args.tool_names:
+        requested = list(args.tool_names) if args.tool_names else [
+            tool_name
+            for row in matched
+            for tool_name in row["implementation_tools"]
+        ]
+        tool_schemas, unavailable = registry_bridge.describe_tools(requested)
+        result["tool_schemas"] = tool_schemas
+        if unavailable:
+            result["unavailable_tools"] = unavailable
+    return result
 
 
 def compile_plan(args):
@@ -107,7 +119,7 @@ def tool_definitions(registry=None):
     return shared + [
         (
             "opentrack_get_railway_capabilities",
-            "Query railway semantic capabilities by object, effect or text. Each result declares dependencies, audited implementation tools and evidence limits. Use this to compose existing tools rather than add a one-function solver.",
+            "Query railway semantic capabilities by object, effect or text. Each result declares dependencies, audited implementation tools and evidence limits. Set include_tool_schemas=true or pass tool_names to inspect the live Pydantic input schemas of matched or hidden reviewed writers before composing gateway calls.",
             GetCapabilitiesToolInput,
             get_capabilities,
         ),

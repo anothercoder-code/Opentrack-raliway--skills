@@ -26,6 +26,16 @@ class TestAICapabilitySelection:
         ("复刻一个真实车站", "railway.reality_station_plan"),
         ("创建混合编组列车", "railway.formation_write"),
         ("准备开行候选", "railway.station_run_candidate"),
+        ("色灯 信号机 灯位", "railway.signal_authoring"),
+        ("站台改造 改线", "railway.station_geometry_edit"),
+        ("调车 调度规则", "railway.shunting_and_dispatching"),
+        ("扰动 延误 偏好", "railway.simulation_config_and_disturbances"),
+        ("signal aspect balise", "railway.signal_authoring"),
+        ("shunting overlap otd", "railway.shunting_and_dispatching"),
+        ("disturbance preferences runfile", "railway.simulation_config_and_disturbances"),
+        ("初始化 新建项目 多站线路", "railway.project_scaffold"),
+        ("导出 railml 数据交换", "railway.railml_data_exchange"),
+        ("牵引供电 接触网", "railway.station_geometry_edit"),
     ])
     def test_chinese_query_matches_capability(self, query_text, expected_capability):
         results = query(query=query_text)
@@ -70,6 +80,78 @@ class TestAIPlanCompilation:
         actions = {a["action_id"]: a for a in result["actions"]}
         # formation_write depends on operating_plan_write
         assert "railway_operating_plan_write" in actions["railway_formation_write"]["depends_on"]
+
+    def test_infer_signal_authoring_from_chinese_objective(self):
+        req = RequirementNormalForm(
+            request_id="test-infer-signal",
+            objective="在现有站场新增三显示色灯信号机并配置灯位与应答器",
+            acceptance_wanted="offline_candidate",
+            stations=["信号站"],
+            tracks=["1道"],
+            facts=[{"fact_id": "F1", "statement": "已有站场底图", "source_type": "user_statement", "source": "test"}],
+        )
+        result = compile_plan(CompilePlanRequest(requirement=req))
+        actions = {a["action_id"]: a for a in result["actions"]}
+        assert "railway_signal_authoring" in actions
+        assert "railway_inspect_project" in actions["railway_signal_authoring"]["depends_on"]
+
+    def test_infer_saved_geometry_edit_from_objective(self):
+        req = RequirementNormalForm(
+            request_id="test-infer-geometry",
+            objective="对现有站场执行跨文档站台与站台改造",
+            acceptance_wanted="offline_candidate",
+            stations=["改造站"],
+            tracks=["1道", "2道"],
+            facts=[{"fact_id": "F1", "statement": "已有底图", "source_type": "user_statement", "source": "test"}],
+        )
+        result = compile_plan(CompilePlanRequest(requirement=req))
+        actions = {a["action_id"]: a for a in result["actions"]}
+        assert "railway_station_geometry_edit" in actions
+        assert "railway_inspect_project" in actions["railway_station_geometry_edit"]["depends_on"]
+
+    def test_infer_shunting_and_dispatching_dependency_order(self):
+        req = RequirementNormalForm(
+            request_id="test-infer-shunting",
+            objective="配置车站调车进路重叠区段与OTD调度规则",
+            acceptance_wanted="offline_candidate",
+            stations=["调车站"],
+            tracks=["牵出线", "到发线1"],
+            facts=[{"fact_id": "F1", "statement": "存在既有进路", "source_type": "user_statement", "source": "test"}],
+        )
+        result = compile_plan(CompilePlanRequest(requirement=req))
+        actions = {a["action_id"]: a for a in result["actions"]}
+        assert "railway_shunting_and_dispatching" in actions
+        assert "railway_route_interlocking_edit" in actions["railway_shunting_and_dispatching"]["depends_on"]
+
+    def test_infer_simulation_config_and_disturbances_dependency_order(self):
+        req = RequirementNormalForm(
+            request_id="test-infer-disturbance",
+            objective="修改运行文件仿真步长并配置延误分布与扰动场景",
+            acceptance_wanted="offline_candidate",
+            stations=["干线站"],
+            tracks=["正线"],
+            facts=[{"fact_id": "F1", "statement": "已有开行方案", "source_type": "user_statement", "source": "test"}],
+        )
+        result = compile_plan(CompilePlanRequest(requirement=req))
+        actions = {a["action_id"]: a for a in result["actions"]}
+        assert "railway_simulation_config_and_disturbances" in actions
+        assert "railway_operating_plan_write" in actions["railway_simulation_config_and_disturbances"]["depends_on"]
+
+    def test_infer_project_scaffold_and_railml_exchange_from_objective(self):
+        req = RequirementNormalForm(
+            request_id="test-infer-scaffold-railml",
+            objective="初始化多站线路新建项目并导入RailML时刻表数据交换",
+            acceptance_wanted="offline_candidate",
+            stations=["甲站", "乙站"],
+            tracks=["正线1"],
+            facts=[{"fact_id": "F1", "statement": "有授权模板文件", "source_type": "user_statement", "source": "test"}],
+        )
+        result = compile_plan(CompilePlanRequest(requirement=req))
+        actions = {a["action_id"]: a for a in result["actions"]}
+        assert "railway_project_scaffold" in actions
+        assert "railway_railml_data_exchange" in actions
+        assert "railway_inspect_project" in actions["railway_project_scaffold"]["depends_on"]
+        assert "railway_inspect_project" in actions["railway_railml_data_exchange"]["depends_on"]
 
 
 class TestAIGapHandling:

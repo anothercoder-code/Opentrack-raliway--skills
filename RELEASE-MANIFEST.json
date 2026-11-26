@@ -3,7 +3,7 @@
   "edition": "maintained",
   "name": "opentrack-network-rail",
   "version": "0.33.1-zeroaccept1-v4",
-  "distribution_version": "2026-11-26-maintained-ai-toolbox-v5",
+  "distribution_version": "2026-11-26-maintained-ai-toolbox-v6",
   "files": {
     ".gitignore": {
       "bytes": 78,
@@ -2138,8 +2138,8 @@
       "sha256": "38e22ab470dd869b7e738a84f5fa42d24e096428ca1a2bf6e4d15524f0f15d2f"
     },
     "backend/OTAI/opentrack_ai/registry.py": {
-      "bytes": 27989,
-      "sha256": "a17f740170dddf8fb93170452afc6e4fcb01ef27852f583faf97392c3e107f4b"
+      "bytes": 28316,
+      "sha256": "53f934704ab85da77b4866ff824d43304eb90dc752188b5084eed3016ce23423"
     },
     "backend/OTAI/opentrack_ai/resources.py": {
       "bytes": 1198,
@@ -2158,36 +2158,40 @@
       "sha256": "226bab80c5eb00c5d144736bd950eb38e295e26b7c1efe0e5b9524e1e6865b0d"
     },
     "backend/OTAI/opentrack_ai/semantic/capabilities.py": {
-      "bytes": 10664,
-      "sha256": "37fe1cd3a07c73593b52b62c82f444b0b51b8ffcc6afcb4f675f66802b7a4b35"
+      "bytes": 26073,
+      "sha256": "8c5d43960004df9ca633782c822fe308328ebc70ceb69cac5be458810d04a87c"
     },
     "backend/OTAI/opentrack_ai/semantic/compiler.py": {
-      "bytes": 8828,
-      "sha256": "fa6c3f6d2206ef82996c486ae64fde689f7255014c3f83474ae1e0d3c5b29bfa"
+      "bytes": 13038,
+      "sha256": "a668a6df1fffe88a34126f3b53630942c127244a805de04d445aca145a9f214b"
     },
     "backend/OTAI/opentrack_ai/semantic/models.py": {
-      "bytes": 8584,
-      "sha256": "ba57be6af5fb97c275c79ef49fa7e88c422183369d286e429765e5e14e40d4bb"
+      "bytes": 10085,
+      "sha256": "d908cc2b45118bb3c335e03456312b68fa461e19fd55b94310b8858f0264bf60"
+    },
+    "backend/OTAI/opentrack_ai/semantic/orchestrator.py": {
+      "bytes": 19705,
+      "sha256": "75e3a0996e1462a9dcceaf5ba57019706506a92f61bcfb908528fe8526b4cec9"
     },
     "backend/OTAI/opentrack_ai/semantic/outcomes.py": {
-      "bytes": 7693,
-      "sha256": "f340d66f9d1f2dfb6a99a464ecdfbdc77478cc53ab00cfdd028f8e052bb93cc1"
+      "bytes": 10082,
+      "sha256": "b97ee312d1014bb2e2428937830050f4d07363ccdb5a39b2adcc9903049ded49"
     },
     "backend/OTAI/opentrack_ai/semantic/publication.py": {
-      "bytes": 9167,
-      "sha256": "849e33853f98976d6d2a85ecc050f29f379dbd9cccdc6a7658ea4984c18c827a"
+      "bytes": 11711,
+      "sha256": "781b964a7ab11d11fced7f355c55225675d26f664c1bbcb23e995d01b263fd74"
     },
     "backend/OTAI/opentrack_ai/semantic/registry_bridge.py": {
-      "bytes": 824,
-      "sha256": "c7cabe3dfe8a33d0bfd3ee0c872b9633770c0cd74de9f8d6cef12a8073e282b7"
+      "bytes": 3537,
+      "sha256": "81ebadd7f5709224483d09b2f8e5da278648d95ecdcce1cd3b308f8978982052"
     },
     "backend/OTAI/opentrack_ai/semantic/templates.py": {
       "bytes": 22738,
       "sha256": "b52b2fa89fddca77b5e2bc8d8e55d19e5ae7dd9dc0ace97a63919b5a80df7db2"
     },
     "backend/OTAI/opentrack_ai/semantic/tools.py": {
-      "bytes": 4433,
-      "sha256": "ef1fd4cba1d6aa18a7dcc09a027a3f553c7d3d867bb944a80ab10d48c65302b4"
+      "bytes": 6249,
+      "sha256": "96c92d09733fd45c25a0d520d5caf84514157b127523dafded4420659939fcc2"
     },
     "backend/OTAI/opentrack_ai/service.py": {
       "bytes": 10773,
@@ -2270,12 +2274,12 @@
       "sha256": "8cc3aa7388e86ee7dbe42c3f56d919f6564ca0ce3fa8e449ab8bd06d8c824203"
     },
     "backend/OTAI/replica/packaged-coverage-revision.json": {
-      "bytes": 59151,
-      "sha256": "c64d5c49a70386d7513ab59fca77b616834069806c669b7ee97e95ed8cf62b72"
+      "bytes": 59400,
+      "sha256": "68f96d9f75a0aaa89aa0f7373e992ecbc52e4c4cf16db9a24e08ce370f564efb"
     },
     "backend/OTAI/replica/progress.json": {
-      "bytes": 31193,
-      "sha256": "85ed7a64097cc7ac7d3b6ce8b30e7ea03bb6dc28931338f9cb3ad7ea96da00fe"
+      "bytes": 31959,
+      "sha256": "709da71e2c2fc5b821df496feb95086eb271d0688204d4d0ead8bdb5fdb6410b"
     },
     "backend/OTAI/replica/rebuild-interface-matrix.json": {
       "bytes": 48511,
@@ -2301,6 +2305,10 @@
       "bytes": 3388,
       "sha256": "17e0bfe927452d3bfc1c875ee8066a9ae3614585191d59104ed6dbe0bbeb5cc1"
     },
+    "backend/OTAI/tests/test_ai_orchestration_eval.py": {
+      "bytes": 21819,
+      "sha256": "360f2905413234f0ca3981d1e2f072d31509ed55dec1b86e109fd6c70032d477"
+    },
     "backend/OTAI/tests/test_ai_workflow_templates.py": {
       "bytes": 3658,
       "sha256": "b2e85e9e7480e5baab7474a8aa2893a6c518ccc5db2dd11bceab6f6ec2e162ca"
@@ -2308,6 +2316,10 @@
     "backend/OTAI/tests/test_bentley_railtrack.py": {
       "bytes": 3231,
       "sha256": "adbcde4e07c5e397f553e2d04b428c1204154d7bc7b8b6159315b1cd99e4312b"
+    },
+    "backend/OTAI/tests/test_consist_multi_engine.py": {
+      "bytes": 8392,
+      "sha256": "6cddd73ef51413ad8fd60975cfd6f289d4a11efdb87b3b5357001c8e6278373a"
     },
     "backend/OTAI/tests/test_course_formation_rebind.py": {
       "bytes": 13558,
@@ -2654,8 +2666,8 @@
       "sha256": "98779167309137a22383b9eb50b34cc0ab58f582f037c4af936fe9be243c6728"
     },
     "backend/OTAI/tests/test_reference_platform_request.py": {
-      "bytes": 11183,
-      "sha256": "b7697089a8c462a78604ea9343bd4a4820179728c6ae523ba8339f2ec1df92e4"
+      "bytes": 12675,
+      "sha256": "07b0999f5f0a02cbc63c9fb4980c6229a2c572b9d9022bac0d6a3825e59920af"
     },
     "backend/OTAI/tests/test_reviewed_project_apply.py": {
       "bytes": 7890,
@@ -2897,13 +2909,17 @@
       "bytes": 11196,
       "sha256": "194476e6f4a8147a786aa7f6e032d95b5cbbafb62ca9546eeb3484d00b068c4c"
     },
+    "backend/OTAI/tests/test_semantic_orchestrator.py": {
+      "bytes": 22624,
+      "sha256": "c2839c643fb36587df6dba7db4f6f6e8088e15b0955804b138fd868720c0829d"
+    },
     "backend/OTAI/tests/test_semantic_planning.py": {
-      "bytes": 7883,
-      "sha256": "b0c2a41b31f342b6af4be98bd6e2523ae580af8bdcbef2f2775f06586d642cd0"
+      "bytes": 7912,
+      "sha256": "cd8131d33883180324a170704edde8e2f289bcd440ea5eafe4dc268afe6b8a84"
     },
     "backend/OTAI/tests/test_semantic_publication.py": {
-      "bytes": 23377,
-      "sha256": "7aee348e74e8d22fb9fbcb14ec63b561e210102b800d3cc09b7f6388e0004034"
+      "bytes": 40307,
+      "sha256": "cbbd091eb521be9300350752f7f2ae371ce19a61fa00dd5691410eb2181b5111"
     },
     "backend/OTAI/tests/test_shunting_structure_edit.py": {
       "bytes": 11820,
@@ -3054,16 +3070,16 @@
       "sha256": "2172d42db781f868edb2668c23e09b598604092bcece72ad0d4705a8b6974929"
     },
     "README.md": {
-      "bytes": 11504,
-      "sha256": "7e48129c0a322d14d5d0dd0b5fb4dae4e9a893bbb9c779891a716d2a7bc14467"
+      "bytes": 11894,
+      "sha256": "6cfca90744092df81d3889805a9bb4aa987aa5247226931a8c92d0d89823f8e8"
     },
     "references/acceptance-levels.md": {
       "bytes": 3992,
       "sha256": "64e19330814f1cf1b02bb433c4fb5ba3c372b3c5a0ea1670a6689cd934108b83"
     },
     "references/advanced-original-function-gaps.md": {
-      "bytes": 13834,
-      "sha256": "4cbbe2226646fd83354d2ee92bb1a471102999361688535a1e5ce3069fbcad9d"
+      "bytes": 20650,
+      "sha256": "bc9296fbf83b15c8e60e89ae05b11cd736b921c57c0e6c14f4385e407c1bc33f"
     },
     "references/agent-implementation.md": {
       "bytes": 3938,
@@ -3170,8 +3186,8 @@
       "sha256": "fa7e1d2edf0a81b8aa7f8d45dce5f483e7ce97d5b14643f1ab303ce96c8a5ad6"
     },
     "references/capability-and-composition-model.md": {
-      "bytes": 4955,
-      "sha256": "a246c8a8f9cf344379213e63b93605ca0b861c7bdb37324ac0297d40cd1c871a"
+      "bytes": 5640,
+      "sha256": "42f15f90688bed725dc71efc6c23b5a04e990154f7a2aa168732593dca658171"
     },
     "references/category-controls.md": {
       "bytes": 2423,
@@ -3194,8 +3210,8 @@
       "sha256": "a05b403b977ba765152d7552b86b61ce7b709480fd84e1cbb1e0164acb7eded0"
     },
     "references/coverage/ai-toolbox-status.json": {
-      "bytes": 13484,
-      "sha256": "9d862040c3136e834f6ed1d75c47dcbf072eb3c5bb49fb4d346162edaab752fa"
+      "bytes": 20790,
+      "sha256": "3155865b2340fe175d5f90704f8e1d01b4d43beecbf84c511b6242b2546131bc"
     },
     "references/coverage/archive-function-review-index.json": {
       "bytes": 7056769,
@@ -3210,8 +3226,8 @@
       "sha256": "11c2a1faec1fb343d5631b60ec429d7c070f7fe52d257ea665eb0e6685447181"
     },
     "references/coverage/progress.json": {
-      "bytes": 31193,
-      "sha256": "85ed7a64097cc7ac7d3b6ce8b30e7ea03bb6dc28931338f9cb3ad7ea96da00fe"
+      "bytes": 31959,
+      "sha256": "709da71e2c2fc5b821df496feb95086eb271d0688204d4d0ead8bdb5fdb6410b"
     },
     "references/coverage/rebuild-interface-matrix.json": {
       "bytes": 48511,
@@ -3602,8 +3618,8 @@
       "sha256": "45cd73f0622c3605303f741fee70980c0801767533cb2787c5609439ed58747b"
     },
     "references/scope-audit.md": {
-      "bytes": 2327,
-      "sha256": "3c94aa8c5bedbae310004ed68845a8555b34aa1988f0c4ae0726c49f48c79a56"
+      "bytes": 2679,
+      "sha256": "ef43901aeb9e9fb53817223ef8ee7ccf717d9d54decf8cc3d5b201fda01b8d86"
     },
     "references/signal-operating-fields.md": {
       "bytes": 2095,
@@ -3634,8 +3650,8 @@
       "sha256": "92271c05aad002a2359aca87ec1ac6526e29a75aa8876208633bd5ef309593e4"
     },
     "references/task-routing.md": {
-      "bytes": 5773,
-      "sha256": "3c6876c3e4e996198cd54e029e04886db1fb59e4a1a1199e581371590073ce70"
+      "bytes": 6189,
+      "sha256": "9323d3f6a8107f5921194f31f5a741372878d6dfb46a1e6cd94f39b057dfec9c"
     },
     "references/timetable-editing.md": {
       "bytes": 6539,
@@ -3698,8 +3714,8 @@
       "sha256": "8f485aac9fbc114a40aecc791c404786715250bf3e94748d441b4edbb2a78ab4"
     },
     "references/workflow-plan-and-execution.md": {
-      "bytes": 3541,
-      "sha256": "1da04684685e7aa067c2b29a969e83ad6be9d58cc3e26712005b0515eaa3fd37"
+      "bytes": 4340,
+      "sha256": "148cc66d3cf1a98a389182f4e7c49513ca114b7553aa870fdb13f9c39bec4a1f"
     },
     "references/workflows.md": {
       "bytes": 4136,
@@ -3738,12 +3754,16 @@
       "sha256": "40ac62afc570895b7e66c6e87d363c66a508a75532d3a10fbcfe19be242b69aa"
     },
     "scripts/ot.py": {
-      "bytes": 11955,
-      "sha256": "866523afe8abe0d2bc1e028941b60f6e62588ae834231cbff4684c24b56b4dd6"
+      "bytes": 12077,
+      "sha256": "eaecf475f701630e8aeca42e828fa1e4af3c1c9db38efb8cb818603d3ac9e20f"
     },
     "scripts/package_release.py": {
-      "bytes": 17762,
-      "sha256": "1ee89956888be6d23ae552ca77461d9a59815f5bbd5a8a07c45a10e8d4f4d047"
+      "bytes": 18165,
+      "sha256": "19ff7250ca0494980c712cd725be6acac5e59e1337012b33cfcbaa3b7eae7b08"
+    },
+    "scripts/prepare_native_acceptance.py": {
+      "bytes": 5202,
+      "sha256": "82f83d5d4e1e86e0aa23611e4d0d93033ea9af3ffc3f51f8f7b6aca4a7162567"
     },
     "scripts/run_reference_platform.py": {
       "bytes": 6508,
@@ -3810,24 +3830,8 @@
       "sha256": "11479c1033cee51b8e942ed36d9253d213efd289bbc67dd0eb84d83231770d2c"
     },
     "SKILL.md": {
-      "bytes": 9369,
-      "sha256": "37e3be41ee5bfe48fd1e25e94e56f19a93c3d969bd4ab42e3b1a0eaa073b9446"
-    },
-    "backend/OTAI/opentrack_ai/semantic/orchestrator.py": {
-      "bytes": 14648,
-      "sha256": "59b95f11a9b222285d1a9d03c0880c02a7102ff1e23c0b1641d412dbe9fe879f"
-    },
-    "backend/OTAI/tests/test_semantic_orchestrator.py": {
-      "bytes": 14812,
-      "sha256": "77faab19b10444797e9e7e3bf93e45406d89226b426158674013a6b2dd11ccef"
-    },
-    "scripts/prepare_native_acceptance.py": {
-      "bytes": 5202,
-      "sha256": "82f83d5d4e1e86e0aa23611e4d0d93033ea9af3ffc3f51f8f7b6aca4a7162567"
-    },
-    "backend/OTAI/tests/test_consist_multi_engine.py": {
-      "bytes": 8392,
-      "sha256": "6cddd73ef51413ad8fd60975cfd6f289d4a11efdb87b3b5357001c8e6278373a"
+      "bytes": 9817,
+      "sha256": "699aca9ec05281377db537b44d46ca63e8035ae8c689c0227670122719875567"
     }
   }
 }

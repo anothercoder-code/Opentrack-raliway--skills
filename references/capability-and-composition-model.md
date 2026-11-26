@@ -70,17 +70,28 @@ When available, the `ai` profile exposes a small set of entry points:
 - `opentrack_compile_railway_plan`
 - `opentrack_inspect_railway`
 - `opentrack_apply_railway_plan`
+- `opentrack_preview_railway_plan`
+- `opentrack_execute_railway_plan`
 - `opentrack_publish_railway_plan`
 - `opentrack_verify_railway_outcomes`
 
-The planning and inspection operations remain in memory. Publication uses
-the hash-bound `opentrack_publish_railway_plan` gateway. It accepts one action
-from one compiled plan, one writer named by that action, and that writer's
-original argument schema. The gateway can reach only a fixed allowlist of
-reviewed coarse native writers, forces publication mode when the writer has a
-preview switch, and refuses quarantined or arbitrary tools. Invoke it once per
-dependency-ordered action. It does not run the whole DAG, accept a continuation
-token, or start the original application.
+The planning and inspection operations remain in memory. To inspect the exact
+live Pydantic input schema of any hidden writer bound to a capability before
+calling a preview or publication tool, pass `include_tool_schemas=true` (and
+optional `tool_names`) to `opentrack_get_railway_capabilities`.
+
+The catalog defines 19 semantic capabilities (18 available plus 1 explicit
+unavailable boundary) wired to 83 implementation tools (18 direct in `ai` and
+66 reviewed publication writers, with `opentrack_preview_consist_workflow`
+shared and 65 low-level writers hidden from `ai`). Publication uses either the
+single-action hash-bound gateway `opentrack_publish_railway_plan` or the
+dependency-ordered orchestrator (`opentrack_preview_railway_plan` and
+`opentrack_execute_railway_plan`) with optional `step_inputs` to select a
+specific tool named by each action and supply its arguments without altering
+`plan_id`. Both paths reach only the fixed 66-writer allowlist, validate each
+writer's original Pydantic schema, force `preview_only=true` during preview
+and `preview_only=false` during explicit publication, record rollback metadata
+on failure, and refuse quarantined or unlisted tools.
 
 The same profile exposes `opentrack_validate_reality_station_plan` for the
 station-specific evidence contract. It validates source provenance, tracks,

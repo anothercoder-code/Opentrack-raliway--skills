@@ -19,42 +19,53 @@ denominator and do not require one dedicated solver per original method.
 
 | Item | Current count |
 |---|---:|
-| `ai` profile entrypoints | 25 |
+| `ai` profile entrypoints | 29 |
 | `generation` profile tools | 219 |
 | `all` profile tools | 252 |
-| semantic capabilities | 13 |
-| reviewed publication writers | 16 |
+| semantic capabilities | 19 |
+| reviewed publication writers | 66 |
 | blocked legacy geometry/editor tools | 8 |
 | historical requirement inventory | 176 |
 | bounded archive-function records | 89 (65 write, 24 read) |
-| capability implementation tools | 29 |
-| direct AI capability tools | 14 |
-| bridge-reachable reviewed writers | 16 |
-| low-level writers hidden from `ai` | 15 |
+| capability implementation tools | 83 |
+| direct AI capability tools | 18 |
+| bridge-reachable reviewed writers | 66 |
+| low-level writers hidden from `ai` | 65 |
 
 The `ai` profile exposes planning, inspection, reality-station and bound-run
-validation, operation/route preparation, outcome aggregation and
-`opentrack_publish_railway_plan`. Detail-level writers stay hidden. The bridge
-executes one action from a hash-bound compiled plan with one writer named by
-that action. A multi-step task therefore uses repeated bridge calls, not a
-hidden solver or continuation token. The live machine-readable snapshot is
+validation, operation/route preparation, outcome aggregation, multi-step
+preview/execution orchestration (`opentrack_preview_railway_plan` and
+`opentrack_execute_railway_plan` with `step_inputs`) and
+`opentrack_publish_railway_plan`. Detail-level writers stay hidden behind the
+66-writer allowlist, while `opentrack_get_railway_capabilities` exposes their
+live Pydantic input schemas on demand via `include_tool_schemas=true`. The
+single-action bridge executes one action from a hash-bound compiled plan with
+one writer named by that action, and the orchestrator composes those reviewed
+boundaries in dependency order with fresh-target rollback metadata on failure.
+The live machine-readable snapshot is
 [ai-toolbox-status.json](coverage/ai-toolbox-status.json).
 
 ## Task-family coverage
 
 | Task family | Status | Capabilities and registered tools | Boundary |
 |---|---|---|---|
-| Project/archive inspection | `supported` | `railway.inspect_project`: `opentrack_inspect_project`, `opentrack_validate_project`, `opentrack_get_worksheet`, `opentrack_inspect_topology` | Saved-data and static evidence only |
+| Project/archive inspection | `supported` | `railway.inspect_project`: `opentrack_inspect_project`, `opentrack_validate_project`, `opentrack_get_worksheet`, `opentrack_inspect_topology`, `opentrack_inspect_multi_document_project`, `opentrack_inspect_current_archive`, `opentrack_list_current_route_objects`, `opentrack_query_native_worksheet` | Saved-data and static evidence only; the four rebuilt current-archive/worksheet inspectors work standalone without legacy `typedstream_writer` |
 | Plan information | `supported` | `railway.plan_information_only`: `opentrack_prepare_operations`, `opentrack_compile_route_bundle` | Caller-supplied identities remain assertions |
 | Reality-station validation | `supported` | `railway.reality_station_plan`: `opentrack_validate_reality_station_plan`, `opentrack_inspect_railway` | Valid planning does not set `ready_for_native_write` |
 | Single through platform | `composed` | Reference validator, corridor builder, operating archives and station-run candidate | One bounded face and direction, with native checks `not_run` |
 | Multi-track/isolated island example | `composed` | RailML rebuild, facilities apply and Route/Path/Itinerary composition | Reviewed RailML domains only, no general station compiler |
+| Project and corridor scaffolding | `composed` | `railway.project_scaffold` (empty, station-documents, multistation line and three-station branch initializers) | Requires authorized donor templates and writes to a fresh target directory |
+| RailML data exchange | `composed` | `railway.railml_data_exchange` (RailML 2.2 timetable import/export and infrastructure/facility conversion) | Bounded reviewed RailML domains only |
+| Saved station geometry and power editing | `composed` | `railway.station_geometry_edit` (saved geometry edits, cross-document platforms, corridor rebuilds, station catalog/relocation, edges and power/measurement monitors) | Requires exact source SHAs and saved IDs on audited graphs |
+| Signal authoring and configuration | `composed` | `railway.signal_authoring` (32 named Signal11 types, route signal aspects, Performance/Coasting signals and saved signal flags) | Visual GUI lamp presentation and safety certification remain outside offline writes |
 | Explicit network archives | `composed` | `opentrack_generate_current_network_archives` | Exact Ends, directed links and no inferred crossing |
-| Route/Path/Itinerary and protection | `composed` | Current route, path, itinerary and protection tools | Static resources do not prove deadlock freedom |
-| Train/Course/timetable/connection/formation | `composed` | Operating archives, Course, timetable, connection tools and `railway.formation_write` (`opentrack_preview_consist_workflow`) | Static mixed-consist supported; physical coupling and native run remain not_run |
+| Route/Path/Itinerary, protection and occupation groups | `composed` | Current route, path, itinerary, lifecycle, movement replacement, protection and occupation-group tools | Static resources do not prove deadlock freedom |
+| Train/Course/timetable/connection/formation | `supported` / `composed` | Operating archives, Course, timetable, dwell, join, rebind, connection tools and `railway.formation_write` (mixed-consist workflow, formation, engine physics and curves) | Static mixed-consist and engine edits supported while physical coupling and native run remain `not_run` |
+| Shunting, route overlaps and OTD dispatching | `composed` | `railway.shunting_and_dispatching` (local shunting, structure, single-hop overlaps, segmented shunting itineraries, shunting connections and OTD rules) | Cross-document shunting synthesis, recursive overlaps and physical coupling proofs remain outside offline writes |
+| Simulation configuration, preferences and disturbances | `composed` | `railway.simulation_config_and_disturbances` (runfile parameters, native preferences, named delay distributions, disturbance scenarios, incident sets and train/infrastructure incidents) | Offline archive writes only, no native simulation calibration |
 | Station-run candidate preparation | `composed` | `opentrack_prepare_station_run_candidate` | Candidate creation is offline and does not open OpenTrack |
 | Native evidence analysis | `requires_native_app` | Bound run and verification readers | Only supplied original-run outputs count as native simulation |
-| End-to-end station replication and normal train run | `requires_native_app` | Inspection, topology, facilities, Route, timetable and candidate tools plus original OpenTrack | Actual load, Save, reload, stop, departure and arrival remain `not_run` |
+| End-to-end station replication and normal train run | `composed` (offline candidate) / `requires_native_app` (runtime acceptance) | Inspection, topology, facilities, Route, timetable, formation and candidate tools plus original OpenTrack | Offline composition reaches run-candidate preparation while actual load, Save, reload, stop, departure and arrival remain `not_run` |
 | General real-station compiler | `partial` | Validator plus bounded network and RailML writers | No universal source-to-native geometry compiler; see the verified sub-item ledger below |
 | Compound throat geometry | `unreachable` | None proven | Fails with `UNSUPPORTED_COMPOUND_TURNOUT` |
 
@@ -74,32 +85,49 @@ a real capability-extension gap.
 | Simple-throat directed routes | `supported` | `SUPPORTED_LINK_KINDS` plus Route/Path/Itinerary writers | — |
 | Platform usable-span consistency | `supported` (validation, caller-declared) | `reality_station_semantics.py` `PLATFORM_USABLE_EXCEEDS_SPAN`, span-length checks | `usable_length` stays caller-declared from evidence |
 | Usable-span auto-synthesis from geometry | deliberate boundary | no reverse-synthesis path by design | Avoids inventing a stopping boundary from partial evidence |
-| Complete signal-family/lamp authoring writer | real gap (capability extension) | all signal tools are inspect/preview/edit-saved-parameters; no reviewed creation writer | Largest bounded extension; scoped separately |
+| Bounded signal creation and configuration | `supported` (offline archive write) | `railway.signal_authoring` wires `opentrack_preview_signal_type_configuration` (32 named Signal11 types with `action="create"`, `configure`, `configure_local`), `opentrack_append_all_route_signal_aspects`, `opentrack_edit_train_category_signals` and `opentrack_preview_signal_saved_parameters` into `REVIEWED_WRITERS`; end-to-end `ai`-profile creation and readback verified by `test_real_ai_registry_publishes_created_signal_and_reads_back_natively` | Visual GUI lamp rendering and native interlocking certification remain outside offline writes |
 | Platform area/capacity semantics | real gap (needs a defined model) | RailML platformEdge carries no width/capacity; capacity has no defined semantics | Do not invent a capacity field outside the object model |
 
 ## Native write scope
 
 The current AI toolbox can publish these bounded native domains through the
-15 reviewed writers:
+66 reviewed writers (65 hidden behind the publication gateway and orchestrator, plus `opentrack_preview_consist_workflow` directly visible):
 
 - Bounded network archives with explicit Vertex, Edge, signal, Route, Path and
   Itinerary identities.
-- Bounded RailML multi-track station and facility rebuilds.
-- Route, Path, Itinerary and route-protection records for supported saved-data
-  domains.
-- Operating archives, Course, timetable and connection records.
+- Fresh project and corridor scaffolds (empty, station-documents, multistation
+  line and three-station branch templates) from authorized donor archives.
+- Bounded RailML multi-track station rebuilds, facility applications and RailML
+  2.2 timetable/geometry/facility data exchange.
+- Saved station and track geometry edits, cross-document platforms, corridor
+  rebuilds, station catalog/relocation edits, Edge attributes and traction
+  power/measurement monitor definitions.
+- Bounded native signal creation and configuration (32 named Signal11 types),
+  route/metric signal aspects, Performance/Coasting category signals and saved
+  signal boolean parameters.
+- Route, Path, Itinerary, lifecycle, movement-replacement, route-protection and
+  occupation-group records for supported saved-data domains.
+- Operating archives, Course, timetable, dwell, join-mode, platform-rebind and
+  connection records.
+- Bounded local shunting parameters/structure, single-hop route overlaps,
+  segmented shunting itineraries, shunting connections and OTD dispatching rule
+  XML.
+- Runfile parameters, native Preferences imports, named delay distributions,
+  disturbance scenarios, incident sets and train/infrastructure incidents.
 - Fresh station-run candidate projects and launch inputs from a reviewed
   movement bundle.
-- Bounded mixed Engine/Trailer consist generation with fresh TrainList save
-  (`opentrack_preview_consist_workflow`); physical coupling and native dynamics
-  remain outside the archive write.
+- Bounded mixed Engine/Trailer consist generation, formation edits, engine
+  physics and traction/braking curve edits; physical coupling and native
+  dynamics remain outside the archive write.
 
 The following are not generally native-writable through one arbitrary request:
 
 - A universal source-to-native real-station compiler.
 - Arbitrary compound turnout, slip, diamond-crossing and ladder-throat geometry.
-- General island width, height, area and capacity synthesis.
-- Complete signal-family, aspect and lamp authoring.
+- General island area and capacity synthesis (platform width drawing and RailML
+  height passthrough are covered in the sub-item ledger above).
+- Native visual GUI lamp presentation and complete proprietary signal-system
+  certification beyond the 32 audited Signal11 types.
 - Physical fleet circulation, coupling and split/join behavior.
 - Dynamic deadlock and complete interlocking proof.
 - Actual original-application Save, reload, stop, departure and downstream
@@ -188,7 +216,8 @@ Representative implementation tests are
   test-covered native drawing path and height is carried from RailML (see the
   sub-item ledger); only the undefined area/capacity model remains open.
 - Arbitrary compound turnouts, slips, diamond crossings and ladder geometry.
-- Complete signal-family and lamp authoring.
+- Native visual GUI lamp rendering and proprietary signal-system behavior
+  beyond the 32 audited Signal11 types and bounded saved-parameter/aspect tools.
 - General deadlock prevention and static proof of fail-safe behavior.
 - General turnround, join/split activation and physical vehicle circulation.
 - Complete native timetable preferences and connection-controller parity.

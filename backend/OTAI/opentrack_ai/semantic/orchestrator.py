@@ -62,14 +62,25 @@ def _topological_order(plan: CompiledPlan) -> list[PlanAction]:
 # Step hashing
 # ---------------------------------------------------------------------------
 
-def _step_hash(action: PlanAction, arguments: dict[str, Any]) -> str:
+def _step_hash(
+    action: PlanAction,
+    arguments: dict[str, Any],
+    tool_name: str | None = None,
+) -> str:
     """Compute a deterministic hash for one step's identity."""
+    selected = (
+        tool_name
+        if tool_name is not None
+        else (
+            action.inputs.get("implementation_tools", [None])[0]
+            if action.inputs.get("implementation_tools")
+            else None
+        )
+    )
     payload = {
         "action_id": action.action_id,
         "capability_id": action.capability_id,
-        "tool_name": action.inputs.get("implementation_tools", [None])[0]
-        if action.inputs.get("implementation_tools")
-        else None,
+        "tool_name": selected,
         "arguments": arguments,
     }
     return sha256(
@@ -88,24 +99,90 @@ def _make_receipt(
     step_hash: str,
     action: PlanAction,
     status: str,
+    tool_name: str | None = None,
     result: dict[str, Any] | None = None,
     rollback_action: dict[str, Any] | None = None,
     error: str | None = None,
 ) -> dict[str, Any]:
+    selected = (
+        tool_name
+        if tool_name is not None
+        else (
+            action.inputs.get("implementation_tools", [None])[0]
+            if action.inputs.get("implementation_tools")
+            else None
+        )
+    )
     return {
         "schema_version": 1,
         "step_hash": step_hash,
         "action_id": action.action_id,
         "capability_id": action.capability_id,
-        "tool_name": action.inputs.get("implementation_tools", [None])[0]
-        if action.inputs.get("implementation_tools")
-        else None,
+        "tool_name": selected,
         "status": status,
         "publication": action.publication,
         "result": result,
         "rollback_action": rollback_action,
         "error": error,
     }
+
+
+def _validate_step_inputs(
+    plan: CompiledPlan,
+    step_inputs: Mapping[str, Any] | None,
+) -> Mapping[str, Any]:
+    if not step_inputs:
+        return {}
+    known = {row.action_id for row in plan.actions}
+    unknown = sorted(set(step_inputs) - known)
+    if unknown:
+        raise APIError(
+            "RAILWAY_PLAN_ACTION",
+            "step_inputs references an action outside the compiled plan.",
+            {"unknown_action_ids": unknown},
+        )
+    return step_inputs
+
+
+def _resolve_step(
+    action: PlanAction,
+    step_inputs: Mapping[str, Any],
+) -> tuple[str | None, dict[str, Any], str | None]:
+    """Resolve effective tool name and merged arguments without mutating plan."""
+    allowed_tools = action.inputs.get("implementation_tools", [])
+    if not isinstance(allowed_tools, list):
+        allowed_tools = []
+    override = step_inputs.get(action.action_id)
+    chosen_tool: str | None = None
+    override_args: dict[str, Any] = {}
+    if override is not None:
+        if hasattr(override, "tool_name"):
+            chosen_tool = override.tool_name
+            override_args = dict(override.arguments)
+        elif isinstance(override, Mapping):
+            chosen_tool = override.get("tool_name")
+            override_args = dict(override.get("arguments") or {})
+    arguments = dict(action.inputs.get("arguments", {}))
+    arguments.update(override_args)
+    if chosen_tool is not None:
+        if chosen_tool not in allowed_tools:
+            return (
+                chosen_tool,
+                arguments,
+                f"Selected tool {chosen_tool!r} is not named by plan action {action.action_id!r}.",
+            )
+        return chosen_tool, arguments, None
+    default_tool = allowed_tools[0] if allowed_tools else None
+    return default_tool, arguments, None
+
+
+def _step_saved(result: dict[str, Any] | None) -> bool:
+    if not isinstance(result, dict):
+        return False
+    if result.get("saved") is True:
+        return True
+    publication = result.get("publication")
+    return isinstance(publication, dict) and publication.get("saved") is True
 
 
 # ---------------------------------------------------------------------------
@@ -126,11 +203,43 @@ def _default_rollback(action: PlanAction, result: dict[str, Any]) -> dict[str, A
     # rollback is simply deleting the newly created file.  We express this
     # as a metadata-only instruction; the actual file deletion is performed
     # by the caller, not by this orchestrator.
-    target_path = result.get("target_path")
-    if target_path and result.get("atomic_no_replace") is True:
+    if not isinstance(result, dict):
+        return None
+    publication = (
+        result.get("publication")
+        if isinstance(result.get("publication"), dict)
+        else result
+    )
+    inner = (
+        result.get("result")
+        if isinstance(result.get("result"), dict)
+        else {}
+    )
+    atomic = (
+        publication.get("atomic_no_replace") is True
+        or inner.get("atomic_no_replace") is True
+        or result.get("atomic_no_replace") is True
+        or publication.get("commit_completed") is True
+    )
+    target_path = (
+        publication.get("target_path")
+        or inner.get("target_path")
+        or result.get("target_path")
+    )
+    if target_path and atomic:
         return {
             "tool_name": "__delete_fresh_target__",
             "arguments": {"target_path": target_path},
+        }
+    target_directory = (
+        publication.get("target_directory")
+        or inner.get("target_directory")
+        or result.get("target_directory")
+    )
+    if target_directory and atomic:
+        return {
+            "tool_name": "__delete_fresh_target_directory__",
+            "arguments": {"target_directory": target_directory},
         }
     # For writers that mutate an existing archive, we cannot synthesize a
     # rollback without a prior snapshot.  Return None to signal that
@@ -148,6 +257,7 @@ def preview_plan(
     expected_plan_id: str,
     registered_tools: Mapping[str, Any],
     dispatch: Callable[[str, dict[str, Any]], Any],
+    step_inputs: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute a plan in preview mode.
 
@@ -165,14 +275,22 @@ def preview_plan(
     except ValueError as exc:
         raise APIError("RAILWAY_PLAN_MISMATCH", str(exc)) from exc
 
+    resolved_inputs = _validate_step_inputs(plan, step_inputs)
     ordered = _topological_order(plan)
     receipts: list[dict[str, Any]] = []
     for action in ordered:
-        tool_name = (
-            action.inputs.get("implementation_tools", [None])[0]
-            if action.inputs.get("implementation_tools")
-            else None
-        )
+        tool_name, arguments, selection_error = _resolve_step(action, resolved_inputs)
+        if selection_error is not None:
+            receipts.append(
+                _make_receipt(
+                    step_hash=_step_hash(action, arguments, tool_name),
+                    action=action,
+                    tool_name=tool_name,
+                    status="failed",
+                    error=selection_error,
+                )
+            )
+            continue
         if tool_name is None:
             receipts.append(
                 _make_receipt(
@@ -187,24 +305,37 @@ def preview_plan(
         if tool is None:
             receipts.append(
                 _make_receipt(
-                    step_hash=_step_hash(action, {}),
+                    step_hash=_step_hash(action, arguments, tool_name),
                     action=action,
+                    tool_name=tool_name,
                     status="failed",
                     error=f"Tool {tool_name!r} is not registered.",
                 )
             )
             continue
-        arguments = dict(action.inputs.get("arguments", {}))
+        model_fields = getattr(tool.model, "model_fields", {})
+        if not getattr(tool, "read_only", True) and "preview_only" not in model_fields:
+            receipts.append(
+                _make_receipt(
+                    step_hash=_step_hash(action, arguments, tool_name),
+                    action=action,
+                    tool_name=tool_name,
+                    status="failed",
+                    error=f"Tool {tool_name!r} is non-read-only and exposes no preview_only switch.",
+                )
+            )
+            continue
         # Force preview mode when the tool supports it.
-        if "preview_only" in tool.model.model_fields:
+        if "preview_only" in model_fields:
             arguments["preview_only"] = True
-        step_hash = _step_hash(action, arguments)
+        step_hash = _step_hash(action, arguments, tool_name)
         try:
             result = dispatch(tool_name, arguments)
             receipts.append(
                 _make_receipt(
                     step_hash=step_hash,
                     action=action,
+                    tool_name=tool_name,
                     status="previewed",
                     result=result,
                 )
@@ -214,6 +345,7 @@ def preview_plan(
                 _make_receipt(
                     step_hash=step_hash,
                     action=action,
+                    tool_name=tool_name,
                     status="failed",
                     error=str(exc)[:2000],
                 )
@@ -237,6 +369,7 @@ def execute_plan(
     registered_tools: Mapping[str, Any],
     dispatch: Callable[[str, dict[str, Any]], Any],
     allow_explicit_publish: bool = False,
+    step_inputs: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute a plan atomically.
 
@@ -255,6 +388,7 @@ def execute_plan(
     except ValueError as exc:
         raise APIError("RAILWAY_PLAN_MISMATCH", str(exc)) from exc
 
+    resolved_inputs = _validate_step_inputs(plan, step_inputs)
     ordered = _topological_order(plan)
     receipts: list[dict[str, Any]] = []
     completed: list[tuple[PlanAction, dict[str, Any], dict[str, Any] | None]] = []
@@ -262,11 +396,19 @@ def execute_plan(
     failed = False
 
     for action in ordered:
-        tool_name = (
-            action.inputs.get("implementation_tools", [None])[0]
-            if action.inputs.get("implementation_tools")
-            else None
-        )
+        tool_name, arguments, selection_error = _resolve_step(action, resolved_inputs)
+        if selection_error is not None:
+            receipts.append(
+                _make_receipt(
+                    step_hash=_step_hash(action, arguments, tool_name),
+                    action=action,
+                    tool_name=tool_name,
+                    status="failed",
+                    error=selection_error,
+                )
+            )
+            failed = True
+            break
         if tool_name is None:
             receipts.append(
                 _make_receipt(
@@ -282,8 +424,9 @@ def execute_plan(
         if tool is None:
             receipts.append(
                 _make_receipt(
-                    step_hash=_step_hash(action, {}),
+                    step_hash=_step_hash(action, arguments, tool_name),
                     action=action,
+                    tool_name=tool_name,
                     status="failed",
                     error=f"Tool {tool_name!r} is not registered.",
                 )
@@ -291,13 +434,13 @@ def execute_plan(
             failed = True
             break
 
-        arguments = dict(action.inputs.get("arguments", {}))
         # Force publication mode for steps that require it.
         if action.publication == "explicit_publish" and not allow_explicit_publish:
             receipts.append(
                 _make_receipt(
-                    step_hash=_step_hash(action, arguments),
+                    step_hash=_step_hash(action, arguments, tool_name),
                     action=action,
+                    tool_name=tool_name,
                     status="failed",
                     error="Explicit publication requires allow_explicit_publish=true.",
                 )
@@ -305,7 +448,7 @@ def execute_plan(
             failed = True
             break
 
-        step_hash = _step_hash(action, arguments)
+        step_hash = _step_hash(action, arguments, tool_name)
         try:
             # Delegate to the single-writer publication gateway for
             # steps that are bound to a reviewed writer.
@@ -330,6 +473,7 @@ def execute_plan(
                 _make_receipt(
                     step_hash=step_hash,
                     action=action,
+                    tool_name=tool_name,
                     status="published" if action.publication == "explicit_publish" else "completed",
                     result=result,
                     rollback_action=rollback_action,
@@ -341,6 +485,7 @@ def execute_plan(
                 _make_receipt(
                     step_hash=step_hash,
                     action=action,
+                    tool_name=tool_name,
                     status="failed",
                     error=str(exc)[:2000],
                 )
@@ -360,7 +505,10 @@ def execute_plan(
                     }
                 )
                 continue
-            if rollback_action["tool_name"] == "__delete_fresh_target__":
+            if rollback_action["tool_name"] in (
+                "__delete_fresh_target__",
+                "__delete_fresh_target_directory__",
+            ):
                 # Metadata-only rollback: the caller is responsible for
                 # actually deleting the fresh target.  We record the
                 # instruction here.
@@ -404,7 +552,7 @@ def execute_plan(
         "rolled_back": rolled_back,
         "execution_engine": "orchestrated_atomic",
         "native_archive_written": any(
-            (step.get("result") or {}).get("saved") is True for step in receipts
+            _step_saved(step.get("result")) for step in receipts
         ),
         "native_application_started": False,
     }

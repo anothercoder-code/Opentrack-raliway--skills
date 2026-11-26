@@ -45,6 +45,19 @@ while the source stays unchanged. A request contains no nested action list, no
 arbitrary tool name, no shell and no continuation token. Check every receipt
 before invoking its dependants.
 
+When executing or previewing a multi-step compiled plan through
+`opentrack_preview_railway_plan` or `opentrack_execute_railway_plan`, query
+live hidden-writer input schemas first via
+`opentrack_get_railway_capabilities(include_tool_schemas=true, tool_names=[...])`
+and pass per-action tool selection and arguments in `step_inputs` keyed by
+`action_id`. Passing `step_inputs` preserves the compiled `plan_id` hash while
+selecting any tool listed in that action's `implementation_tools`. During
+preview, non-read-only tools without a `preview_only` switch fail closed.
+During execution, each `explicit_publish` step delegates to the same reviewed
+publication gateway and records fresh-target rollback metadata
+(`__delete_fresh_target__` or `__delete_fresh_target_directory__`) if a later
+step fails.
+
 `opentrack_apply_railway_plan` audits supplied step results. It is not a DAG
 executor. Before the next bridge call, verify the previous receipt's action ID,
 plan hash, target, saved or atomic-commit state and declared limitations. A

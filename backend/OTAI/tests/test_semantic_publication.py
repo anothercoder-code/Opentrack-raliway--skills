@@ -337,7 +337,7 @@ def test_non_ai_profiles_do_not_expose_the_semantic_bridge(tmp_path, profile):
 def test_reviewed_writer_allowlist_excludes_quarantined_and_unknown_tools():
     from opentrack_ai.legacy_geometry_guard import BLOCKED_TOOLS
 
-    assert len(REVIEWED_WRITERS) == 16
+    assert len(REVIEWED_WRITERS) == 66
     assert REVIEWED_WRITERS.isdisjoint(BLOCKED_TOOLS)
     assert "opentrack_edit_current_route_approach_batch" not in REVIEWED_WRITERS
 
@@ -487,7 +487,7 @@ def test_capability_catalog_resolves_to_registered_implementation_families(tmp_p
         for tool_name in capability.implementation_tools
     }
 
-    assert len(CAPABILITIES) == 13
+    assert len(CAPABILITIES) == 19
     assert implementation_tools <= registry._writer_tools.keys()
     assert REVIEWED_WRITERS <= registry._writer_tools.keys()
     assert all(not registry._writer_tools[name].read_only for name in REVIEWED_WRITERS)
@@ -593,8 +593,8 @@ def test_every_capability_tool_is_directly_or_bridge_reachable_in_ai_profile(
     direct = implementation_tools & registry.tools.keys()
     bridged = implementation_tools & REVIEWED_WRITERS
 
-    assert len(registry.tools) == 25
-    assert len(implementation_tools) == 29
+    assert len(registry.tools) == 29
+    assert len(implementation_tools) == 83
     assert implementation_tools == direct | bridged
     # preview_consist_workflow is both directly visible and a reviewed writer
     overlap = direct & bridged
@@ -650,3 +650,412 @@ def test_historical_requirement_inventory_remains_explicit_source_evidence():
     assert "saved_function_record_provenance" in result["summary"]
     assert result["summary"]["goal_complete"] is False
     assert "Historical function status" in result["evidence_level"]
+
+
+def _authorize_test_workspace(root: Path) -> None:
+    from opentrack_ai import license_authorization
+
+    license_authorization.record_authorization(
+        root,
+        user_statement="I confirm a valid full OpenTrack licence for this local test.",
+        user_scope="Automated local semantic gateway regression",
+        purpose="Verify real AI-profile schema discovery and reviewed native publication.",
+    )
+
+
+def test_get_railway_capabilities_returns_live_hidden_writer_schemas_in_ai_profile(
+    tmp_path,
+):
+    _authorize_test_workspace(tmp_path)
+    registry = Registry(Service(tmp_path, False, False), profile="ai")
+
+    response = registry.dispatch(
+        "opentrack_get_railway_capabilities",
+        {"query": "灯位", "include_tool_schemas": True},
+    )
+    cap_ids = [row["capability_id"] for row in response["capabilities"]]
+    assert "railway.signal_authoring" in cap_ids
+    sig_schema = response["tool_schemas"][
+        "opentrack_preview_signal_type_configuration"
+    ]
+    assert sig_schema["reviewed_writer"] is True
+    assert sig_schema["directly_callable_in_ai_profile"] is False
+    assert sig_schema["read_only"] is False
+    assert "properties" in sig_schema["inputSchema"]
+    assert "target_path" in sig_schema["inputSchema"]["properties"]
+
+    explicit = registry.dispatch(
+        "opentrack_get_railway_capabilities",
+        {
+            "tool_names": [
+                "opentrack_edit_saved_geometry",
+                "opentrack_create_project",
+                "opentrack_edit_current_route_approach_batch",
+            ]
+        },
+    )
+    assert "opentrack_edit_saved_geometry" in explicit["tool_schemas"]
+    assert "opentrack_create_project" not in explicit["tool_schemas"]
+    assert "opentrack_edit_current_route_approach_batch" not in explicit["tool_schemas"]
+    unavailable = {row["tool"]: row["reason"] for row in explicit["unavailable_tools"]}
+    assert unavailable["opentrack_create_project"] == "blocked_legacy_tool"
+    assert (
+        unavailable["opentrack_edit_current_route_approach_batch"]
+        == "not_in_capability_catalog"
+    )
+
+
+def test_real_ai_registry_publishes_created_signal_and_reads_back_natively(tmp_path):
+    """Full AI-profile loop: capability + schema -> compile -> preview -> publish -> native readback."""
+    import hashlib
+    from opentrack_ai.current_archive import writer as archive_writer
+    from opentrack_ai.current_archive.graphic_alignment import make_signal_placement
+    from opentrack_ai.current_archive.multi_document import generate
+    from opentrack_ai.current_archive.saved_geometry import position
+    from opentrack_ai.current_archive.signal_type_workflow.core import (
+        load as load_signal_doc,
+        preview as preview_signal_doc,
+    )
+    from test_itinerary_native_edit import schematic_document
+
+    _authorize_test_workspace(tmp_path)
+    registry = Registry(Service(tmp_path, False, False), profile="ai")
+
+    doc_bytes, _ = schematic_document(generate.spec(), [("left", 0), ("right", 0)])
+    case_dir = tmp_path / "OTAI" / "workspaces" / "signal_case"
+    case_dir.mkdir(parents=True, exist_ok=True)
+    source_rel = "OTAI/workspaces/signal_case/source.opentrack"
+    source_file = tmp_path / source_rel
+    source_file.write_bytes(doc_bytes)
+    source_sha = hashlib.sha256(doc_bytes).hexdigest()
+
+    root, _, models, ids = load_signal_doc(doc_bytes)
+    free_end = next(
+        model
+        for model in models
+        if archive_writer.kind(model) == "OTEndModel"
+        and model.contents[11].value is None
+    )
+    new_signal_id = max(ids) + 1
+    creation_spec = {
+        "action": "create",
+        "signal_type": "main_distant_three_aspect",
+        "main_role": "exit",
+        "warning_speed_kmh": 0,
+        "creation": {
+            "end_id": free_end.contents[0].value,
+            "name": "AI Gateway Exit",
+            "model_id": new_signal_id,
+            "placement": make_signal_placement(free_end, *position(free_end)),
+            "sight_m": 400,
+            "delay_s": 0,
+            "show_symbol": True,
+            "show_icon": True,
+        },
+    }
+
+    plan = registry.dispatch(
+        "opentrack_compile_railway_plan",
+        {
+            "requirement": {
+                "request_id": "ai-signal-create",
+                "objective": "Create a three-aspect combined exit signal on an existing worksheet.",
+                "acceptance_wanted": "offline_candidate",
+                "stations": ["Station A"],
+                "tracks": ["Track 1"],
+                "requested_capabilities": ["railway.signal_authoring"],
+            }
+        },
+    )
+    target_rel = "OTAI/workspaces/signal_case/published-signal.opentrack"
+    target_file = tmp_path / target_rel
+
+    # Preview through orchestrator using step_inputs without modifying plan hash.
+    preview_result = registry.dispatch(
+        "opentrack_preview_railway_plan",
+        {
+            "plan": plan,
+            "expected_plan_id": plan["plan_id"],
+            "step_inputs": {
+                "railway_signal_authoring": {
+                    "tool_name": "opentrack_preview_signal_type_configuration",
+                    "arguments": {
+                        "source": {"path": source_rel, "sha256": source_sha},
+                        "configuration": creation_spec,
+                        "target_path": target_rel,
+                    },
+                }
+            },
+        },
+    )
+    sig_step = next(
+        row for row in preview_result["steps"] if row["action_id"] == "railway_signal_authoring"
+    )
+    assert sig_step["status"] == "previewed"
+    assert preview_result["native_archive_written"] is False
+    assert not target_file.exists()
+
+    # Publish through real opentrack_publish_railway_plan (verifies registry_bridge.publish).
+    published = registry.dispatch(
+        "opentrack_publish_railway_plan",
+        {
+            "plan": plan,
+            "expected_plan_id": plan["plan_id"],
+            "action_id": "railway_signal_authoring",
+            "tool_name": "opentrack_preview_signal_type_configuration",
+            "arguments": {
+                "source": {"path": source_rel, "sha256": source_sha},
+                "configuration": creation_spec,
+                "target_path": target_rel,
+            },
+            "allow_explicit_publish": True,
+        },
+    )
+    assert published["publication"]["saved"] is True
+    assert published["publication"]["commit_completed"] is True
+    assert published["native_application_started"] is False
+    assert target_file.is_file()
+    assert source_file.read_bytes() == doc_bytes
+
+    # Independent fresh readback of the saved native .opentrack file.
+    saved_bytes = target_file.read_bytes()
+    _, inspected = preview_signal_doc(saved_bytes, {"action": "inspect"})
+    created = next(
+        row for row in inspected["signals"] if row["model_id"] == new_signal_id
+    )
+    assert created["type_role_location"] == [25, 4, 2]
+    assert created["warning_speed_kmh"] == 0
+
+
+def test_real_ai_registry_execute_plan_writes_preferences_and_records_rollback_on_failure(
+    tmp_path,
+):
+    """Execute a multi-step compiled plan via step_inputs on the real ai Registry."""
+    import hashlib
+
+    _authorize_test_workspace(tmp_path)
+    registry = Registry(Service(tmp_path, False, False), profile="ai")
+
+    pref_bytes = (
+        b"// OpenTrack Preferences Export / Run-File\r\n"
+        b"Start Day Offset##\r\nStart Time#10:20:00#\r\n"
+        b"Stop Day Offset##\r\nStop Time#10:30:00#\r\n"
+        b"Step#0.2#\r\nDelay Scenario#0#\r\n"
+        b"Infrastructure Document#D:\\rail\\OTDocuments\\A.opentrack#\r\n"
+    )
+    case_dir = tmp_path / "OTAI" / "workspaces" / "prefs_case"
+    case_dir.mkdir(parents=True, exist_ok=True)
+    pref_rel = "OTAI/workspaces/prefs_case/base.run"
+    target_rel = "OTAI/workspaces/prefs_case/updated.run"
+    pref_src = tmp_path / pref_rel
+    pref_src.write_bytes(pref_bytes)
+    pref_sha = hashlib.sha256(pref_bytes).hexdigest()
+
+    plan = _rebind_plan(
+        CompiledPlan(
+            plan_id="0" * 64,
+            requirement_id="ai-exec-rollback",
+            actions=[
+                {
+                    "action_id": "step_prefs",
+                    "capability_id": "railway.simulation_config_and_disturbances",
+                    "purpose": "Write updated preferences copy",
+                    "depends_on": [],
+                    "inputs": {
+                        "implementation_tools": [
+                            "opentrack_edit_runfile_parameters",
+                            "opentrack_edit_native_preferences",
+                        ]
+                    },
+                    "publication": "explicit_publish",
+                },
+                {
+                    "action_id": "step_fail",
+                    "capability_id": "railway.signal_authoring",
+                    "purpose": "Trigger downstream failure after step 1 publishes",
+                    "depends_on": ["step_prefs"],
+                    "inputs": {
+                        "implementation_tools": [
+                            "opentrack_preview_signal_type_configuration"
+                        ]
+                    },
+                    "publication": "explicit_publish",
+                },
+            ],
+            edges=[{"source": "step_prefs", "target": "step_fail"}],
+            assertions=[],
+        )
+    )
+
+    executed = registry.dispatch(
+        "opentrack_execute_railway_plan",
+        {
+            "plan": plan.model_dump(mode="json"),
+            "expected_plan_id": plan.plan_id,
+            "allow_explicit_publish": True,
+            "step_inputs": {
+                "step_prefs": {
+                    "tool_name": "opentrack_edit_native_preferences",
+                    "arguments": {
+                        "source": {"path": pref_rel, "sha256": pref_sha},
+                        "changes": {"Delay Scenario": "-1", "Step": "0.5"},
+                        "target_path": target_rel,
+                    },
+                },
+                "step_fail": {
+                    "tool_name": "opentrack_preview_signal_type_configuration",
+                    "arguments": {
+                        "source": {
+                            "path": "OTAI/workspaces/prefs_case/missing.opentrack",
+                            "sha256": "0" * 64,
+                        },
+                        "configuration": {"action": "inspect"},
+                        "target_path": "OTAI/workspaces/prefs_case/never.opentrack",
+                    },
+                },
+            },
+        },
+    )
+    assert executed["overall"] == "failed"
+    assert executed["native_archive_written"] is True
+    assert executed["steps"][0]["status"] == "published"
+    assert executed["steps"][0]["tool_name"] == "opentrack_edit_native_preferences"
+    assert executed["steps"][1]["status"] == "failed"
+    assert len(executed["rolled_back"]) == 1
+    rollback = executed["rolled_back"][0]
+    assert rollback["action_id"] == "step_prefs"
+    assert rollback["status"] == "rollback_recorded"
+    assert rollback["rollback_action"]["tool_name"] == "__delete_fresh_target__"
+    assert rollback["rollback_action"]["arguments"]["target_path"].replace(
+        "\\", "/"
+    ).endswith("OTAI/workspaces/prefs_case/updated.run")
+    saved_text = (tmp_path / target_rel).read_text(encoding="ascii")
+    assert "Delay Scenario#-1#" in saved_text
+    assert "Step#0.5#" in saved_text
+
+
+def test_real_ai_registry_scaffolds_project_and_reads_back_with_ai_inspectors(
+    tmp_path,
+):
+    """Full standalone AI-profile loop: scaffold fresh native project -> read back via rebuilt AI inspectors."""
+    import hashlib
+    from test_empty_project import sources as empty_project_sources
+
+    _authorize_test_workspace(tmp_path)
+    registry = Registry(Service(tmp_path, False, False), profile="ai")
+    assert {
+        "opentrack_inspect_multi_document_project",
+        "opentrack_inspect_current_archive",
+        "opentrack_list_current_route_objects",
+        "opentrack_query_native_worksheet",
+    } <= registry.tools.keys()
+    assert len(registry.tools) < 30
+
+    header_bytes, shape_bytes = empty_project_sources()
+    donor_dir = tmp_path / "OTAI" / "workspaces" / "scaffold_donor"
+    donor_dir.mkdir(parents=True, exist_ok=True)
+    header_rel = "OTAI/workspaces/scaffold_donor/header.opentrack"
+    shape_rel = "OTAI/workspaces/scaffold_donor/shapes.archive"
+    (tmp_path / header_rel).write_bytes(header_bytes)
+    (tmp_path / shape_rel).write_bytes(shape_bytes)
+
+    plan = registry.dispatch(
+        "opentrack_compile_railway_plan",
+        {
+            "requirement": {
+                "request_id": "ai-scaffold-readback",
+                "objective": "Initialize an empty native project and inspect its catalogs.",
+                "acceptance_wanted": "offline_candidate",
+                "stations": ["Station"],
+                "requested_capabilities": ["railway.project_scaffold"],
+            }
+        },
+    )
+    target_rel = "OTProjects/AIScaffoldDemo"
+    (tmp_path / "OTProjects").mkdir(parents=True, exist_ok=True)
+    exec_root = (tmp_path / target_rel).resolve().as_posix()
+    published = registry.dispatch(
+        "opentrack_publish_railway_plan",
+        {
+            "plan": plan,
+            "expected_plan_id": plan["plan_id"],
+            "action_id": "railway_project_scaffold",
+            "tool_name": "opentrack_initialize_empty_current_project",
+            "allow_explicit_publish": True,
+            "arguments": {
+                "target_directory": target_rel,
+                "header_document": {
+                    "path": header_rel,
+                    "sha256": hashlib.sha256(header_bytes).hexdigest(),
+                },
+                "shape_archive": {
+                    "path": shape_rel,
+                    "sha256": hashlib.sha256(shape_bytes).hexdigest(),
+                },
+                "document_names": ["Station", "Link"],
+                "execution_root": exec_root,
+                "run_filename": "starter.run",
+                "train_types": ["instructional"],
+            },
+        },
+    )
+    assert published["publication"]["saved"] is True
+    assert published["publication"]["commit_completed"] is True
+    assert published["publication"]["target_directory"] is not None
+    assert (tmp_path / target_rel / "starter.run").is_file()
+
+    archive_info = registry.dispatch(
+        "opentrack_inspect_current_archive",
+        {
+            "source_path": f"{target_rel}/OTData/empty.trains",
+            "catalog": "trains",
+        },
+    )
+    assert archive_info["catalog"] == "trains"
+    assert len(archive_info["source_sha256"]) == 64
+    route_objects = registry.dispatch(
+        "opentrack_list_current_route_objects",
+        {
+            "source_path": f"{target_rel}/OTDocuments/Station.opentrack",
+            "kind": "OTRoute",
+        },
+    )
+    assert route_objects["total_count"] == 0
+    assert route_objects["items"] == []
+    assert len(route_objects["source_sha256"]) == 64
+    station_doc_rel = f"{target_rel}/OTDocuments/Station.opentrack"
+    station_doc_sha = hashlib.sha256((tmp_path / station_doc_rel).read_bytes()).hexdigest()
+    worksheet_query = registry.dispatch(
+        "opentrack_query_native_worksheet",
+        {
+            "source": {"path": station_doc_rel, "sha256": station_doc_sha},
+            "query": {"kind": "kilometre_conflicts"},
+        },
+    )
+    assert worksheet_query["matches"] == []
+    assert worksheet_query["document"] == "Station"
+    assert worksheet_query["read_only"] is True
+    project_files = {
+        path.relative_to(tmp_path / target_rel).as_posix(): hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest()
+        for path in sorted((tmp_path / target_rel).rglob("*"))
+        if path.is_file()
+    }
+    project_summary = registry.dispatch(
+        "opentrack_inspect_multi_document_project",
+        {
+            "domain": "multi_document",
+            "source_project": {
+                "project_directory": target_rel,
+                "files": project_files,
+                "complete_project_inventory": True,
+                "run_file": "starter.run",
+                "execution_root": exec_root,
+            },
+            "section": "summary",
+        },
+    )
+    assert project_summary["domain"] == "multi_document"
+    assert project_summary["counts"]["documents"] == 2
+    assert project_summary["native_execution"] is False
