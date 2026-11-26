@@ -152,6 +152,7 @@ class CompiledPlan(SemanticInput):
     assertions: list[Assertion]
     grouped_questions: list[str] = Field(default_factory=list, max_length=100)
     unsupported: list[str] = Field(default_factory=list, max_length=1000)
+    alternatives: list[dict] = Field(default_factory=list, max_length=1000)
     warnings: list[str] = Field(default_factory=list, max_length=1000)
     evidence_level: Literal["plan_only"] = "plan_only"
     native_archive_written: Literal[False] = False

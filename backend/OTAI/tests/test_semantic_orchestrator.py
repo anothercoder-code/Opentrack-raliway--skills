@@ -36,6 +36,7 @@ def _plan_id(plan: CompiledPlan) -> str:
         "assertions": [row.model_dump(mode="json") for row in plan.assertions],
         "grouped_questions": plan.grouped_questions,
         "unsupported": plan.unsupported,
+        "alternatives": plan.alternatives,
         "warnings": plan.warnings,
     }
     return sha256(
@@ -57,6 +58,7 @@ def _make_plan(
         assertions=[],
         grouped_questions=[],
         unsupported=[],
+        alternatives=[],
         warnings=[],
     )
     plan.plan_id = _plan_id(plan)

@@ -74,6 +74,7 @@ def _rebind_plan(plan):
         "assertions": [row.model_dump(mode="json") for row in plan.assertions],
         "grouped_questions": plan.grouped_questions,
         "unsupported": plan.unsupported,
+        "alternatives": plan.alternatives,
         "warnings": plan.warnings,
     }
     from hashlib import sha256
@@ -471,7 +472,7 @@ def test_ai_toolbox_status_matches_live_registry_and_task_families(tmp_path):
     assert by_family["station_run_candidate_preparation"]["status"] == "composed"
     assert by_family["end_to_end_station_replication_and_run"][
         "status"
-    ] == "requires_native_app"
+    ] == "composed"
     assert by_family["end_to_end_station_replication_and_run"][
         "native_acceptance"
     ] == "not_run"

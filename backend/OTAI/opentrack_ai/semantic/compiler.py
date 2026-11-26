@@ -179,6 +179,8 @@ def compile_plan(args: CompilePlanRequest):
     for action in actions:
         action.depends_on = [name for name in action.depends_on if name in action_ids]
     unsupported = list(requirement.unsupported_requirements)
+    # A20: Generate alternative suggestions for unsupported requirements.
+    alternatives = _generate_alternatives(unsupported, requirement)
     warnings = []
     if requirement.missing_facts:
         warnings.append(
@@ -201,6 +203,7 @@ def compile_plan(args: CompilePlanRequest):
         "assertions": [row.model_dump(mode="json") for row in assertions],
         "grouped_questions": questions[:100],
         "unsupported": unsupported,
+        "alternatives": alternatives,
         "warnings": warnings,
     }
     plan = CompiledPlan(
@@ -211,9 +214,56 @@ def compile_plan(args: CompilePlanRequest):
         assertions=assertions,
         grouped_questions=questions[:100],
         unsupported=unsupported,
+        alternatives=alternatives,
         warnings=warnings,
     )
     return plan.model_dump(mode="json")
+
+
+def _generate_alternatives(unsupported, requirement):
+    """Generate alternative suggestions for unsupported requirements."""
+    suggestions = []
+    for item in unsupported:
+        suggestion = {
+            "unsupported": item,
+            "reason": "The requested geometry or operation is outside the current bounded capability set.",
+            "alternatives": [],
+        }
+        # Compound throat / crossing alternatives
+        if any(term in item for term in ("复式交分", "交叉渡线", "compound", "crossing", "diamond")):
+            suggestion["alternatives"].append({
+                "description": "Use simple turnouts instead of compound crossings",
+                "capability": "railway.network_archive_build",
+                "tradeoff": "Requires more track space and may not match the original station layout exactly.",
+            })
+            suggestion["alternatives"].append({
+                "description": "Split the compound crossing into multiple simple turnout groups",
+                "capability": "railway.route_interlocking_edit",
+                "tradeoff": "Increases route count and requires explicit end-to-end connectivity specification.",
+            })
+        # Non-contiguous platform alternatives
+        if any(term in item for term in ("非连续", "non-contiguous", "split platform")):
+            suggestion["alternatives"].append({
+                "description": "Use separate platform faces with explicit passenger paths",
+                "capability": "railway.facilities_write",
+                "tradeoff": "Requires additional platform face definitions and may increase walking distance.",
+            })
+        # Complex shunting alternatives
+        if any(term in item for term in ("调车", "shunting", "转线")):
+            suggestion["alternatives"].append({
+                "description": "Use explicit shunting movements with bounded itineraries",
+                "capability": "railway.route_interlocking_edit",
+                "tradeoff": "Requires manual specification of each shunting step rather than automated shunting generation.",
+            })
+        # Generic fallback
+        if not suggestion["alternatives"]:
+            suggestion["alternatives"].append({
+                "description": "Consult the capability catalog for supported alternatives",
+                "capability": "railway.inspect_project",
+                "tradeoff": "May require manual redesign of the unsupported component.",
+            })
+        suggestions.append(suggestion)
+    return suggestions
 
 
 def inspect(args):

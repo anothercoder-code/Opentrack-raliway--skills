@@ -24,6 +24,7 @@ def _verify_plan_hash(plan):
         "assertions": [row.model_dump(mode="json") for row in plan.assertions],
         "grouped_questions": plan.grouped_questions,
         "unsupported": plan.unsupported,
+        "alternatives": plan.alternatives,
         "warnings": plan.warnings,
     }
     actual = sha256(
