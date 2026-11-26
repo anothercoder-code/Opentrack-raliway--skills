@@ -208,7 +208,7 @@
         "Planned service binding does not prove physical fleet circulation.",
         "Static mixed-consist generation is supported via railway.formation_write (opentrack_preview_consist_workflow).",
         "Multi-engine and multi-trailer membership records do not prove native physical coupling.",
-        "Complex formation run candidate generation remains limited; physical coupling and native run remain not_run."
+        "Complex formation run candidate generation requires the station_run_candidate tool; physical coupling and native run remain not_run."
       ]
     },
     {
