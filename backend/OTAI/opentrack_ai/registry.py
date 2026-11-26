@@ -144,6 +144,7 @@ class Registry:
             'opentrack_apply_railway_plan',
             'opentrack_verify_railway_outcomes',
             'opentrack_publish_railway_plan',
+            'opentrack_validate_ai_workflow_templates',
         }
         if profile=='ai':
             names = semantic_names | {
@@ -163,6 +164,7 @@ class Registry:
                 'opentrack_verify_native_throat_passage',
                 'opentrack_verify_native_route_protection',
                 'opentrack_verify_native_turnround_chain',
+                'opentrack_preview_consist_workflow',
             }
             self.tools={name:tool for name,tool in self.tools.items() if name in names}
         elif profile=='generation':

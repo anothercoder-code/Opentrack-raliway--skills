@@ -162,12 +162,26 @@ CAPABILITIES = (
         ),
     ),
     Capability(
+        "railway.formation_write",
+        "Generate a bounded mixed Engine/Trailer consist with fresh TrainList save",
+        ("prepare", "publish"),
+        ("formation", "train", "engine", "trailer"),
+        ("opentrack_preview_consist_workflow",),
+        ("railway.operating_plan_write",),
+        ("static", "fresh_archive_reload"),
+        (
+            "Static archive generation only; no native dynamics or runtime acceptance.",
+            "Whole-train braking and resistance follow the explicitly accepted template model.",
+            "Multi-engine and multi-trailer membership records do not prove native physical coupling.",
+        ),
+    ),
+    Capability(
         "railway.station_run_candidate",
         "Prepare a fresh complete station project and launch input",
         ("prepare", "publish"),
         ("project", "run", "service", "timetable"),
         ("opentrack_prepare_station_run_candidate",),
-        ("railway.operating_plan_write", "railway.route_interlocking_edit"),
+        ("railway.operating_plan_write", "railway.route_interlocking_edit", "railway.formation_write"),
         ("static", "fresh_archive_reload"),
         ("This prepares a candidate and does not start OpenTrack.",),
     ),
@@ -203,8 +217,9 @@ DEPENDENCY_ORDER = {
     "railway.facilities_write": 4,
     "railway.route_interlocking_edit": 5,
     "railway.operating_plan_write": 6,
-    "railway.station_run_candidate": 7,
-    "railway.native_evidence": 8,
+    "railway.formation_write": 7,
+    "railway.station_run_candidate": 8,
+    "railway.native_evidence": 9,
 }
 EVIDENCE_RANK = {
     "static": 1,
@@ -216,7 +231,11 @@ EVIDENCE_RANK = {
 
 
 def query(query="", objects=(), effects=(), include_unavailable=False, limit=100):
-    terms = tuple(x.casefold() for x in query.split() if x)
+    expanded = query
+    formation_terms = ("formation", "consist", "编组", "多机车", "拖车", "多人编组")
+    if any(term in expanded.casefold() for term in formation_terms):
+        expanded += " formation train engine trailer"
+    terms = tuple(x.casefold() for x in expanded.split() if x)
     wanted_objects = {x.casefold() for x in objects}
     wanted_effects = set(effects)
     rows = []

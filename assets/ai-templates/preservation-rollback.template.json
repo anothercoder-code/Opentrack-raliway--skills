@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "template_id": "preservation_rollback",
+  "template_status": "template_not_validated",
+  "purpose": "Freeze the source snapshot, affected closure, per-step hashes and recovery path before a reviewed write.",
+  "request_ref": "REPLACE_request_id",
+  "task_refs": [
+    "AI-A18"
+  ],
+  "mode": "fresh_target | reviewed_in_place | inspection_only",
+  "source_project": {
+    "project_root": "REPLACE_project_root",
+    "run_file": "REPLACE_run_file_or_null",
+    "member_sha256": {
+      "REPLACE_member_path": "REPLACE_64_LOWERCASE_HEX"
+    },
+    "directory_manifest_sha256": "REPLACE_64_LOWERCASE_HEX_or_null"
+  },
+  "affected_scope": {
+    "paths": [],
+    "worksheets": [],
+    "catalogs": [],
+    "objects": [],
+    "dependency_closure": []
+  },
+  "preserve_ids": [
+    "REPLACE_existing_identity_path_or_service_to_preserve"
+  ],
+  "expected_unchanged_sha256": {
+    "REPLACE_unaffected_member_path": "REPLACE_64_LOWERCASE_HEX"
+  },
+  "recovery": {
+    "recovery_directory": "REPLACE_recovery_directory",
+    "journal_path": "REPLACE_journal_path",
+    "journal_sha256": "REPLACE_64_LOWERCASE_HEX_or_null",
+    "before_copies_frozen_before_first_write": false,
+    "collision_policy": "stop_and_preserve",
+    "conflict_report": null
+  },
+  "planned_steps": [
+    {
+      "step_id": "REPLACE_step_id",
+      "action_id": "REPLACE_action_id",
+      "side_effect": "create | replace",
+      "target_scope": [],
+      "before_sha256": "REPLACE_64_LOWERCASE_HEX_or_null",
+      "after_sha256": "REPLACE_64_LOWERCASE_HEX_or_null",
+      "result_status": "not_run | verified | failed | unsupported",
+      "readback_status": "not_run | verified | failed | unsupported",
+      "native_reload_status": "not_run"
+    }
+  ],
+  "publication_policy": {
+    "fresh_target": "REPLACE_true_or_false",
+    "atomic_no_replace": "REPLACE_true_or_false",
+    "reviewed_patch_journal_required": "REPLACE_true_or_false",
+    "unload_loaded_documents_before_replacement": "REPLACE_true_or_false",
+    "controller_cache_unload_required": "REPLACE_true_or_false"
+  },
+  "checkpoints": [
+    {
+      "checkpoint_id": "REPLACE_checkpoint_id",
+      "after_step_id": "REPLACE_step_id",
+      "source_hashes_unchanged": false,
+      "artifacts_read_back": false,
+      "dependent_actions_may_continue": false
+    }
+  ],
+  "rollback": {
+    "available": false,
+    "preconditions": [
+      "Every recovery member has a frozen before hash.",
+      "No competing external modification exists in the affected scope.",
+      "The exact recovery set is known before execution."
+    ],
+    "restore_order": [],
+    "unrestored_members": [],
+    "manual_intervention_required": false,
+    "last_rollback_result": "not_run"
+  },
+  "atomicity_claim": "per_file | per_worksheet | not_claimed",
+  "evidence_boundary": {
+    "write_performed": false,
+    "fresh_archive_reload_verified": false,
+    "true_native_reload_observed": "not_run",
+    "project_wide_atomicity_claimed": false
+  }
+}

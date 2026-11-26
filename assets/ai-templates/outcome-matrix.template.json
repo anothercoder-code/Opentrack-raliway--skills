@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "template_id": "outcome_matrix",
+  "template_status": "template_not_validated",
+  "purpose": "Report each requested assertion separately with explicit evidence level, scope and limitations.",
+  "request_ref": "REPLACE_request_id",
+  "path_id": "REPLACE_scenario_path_id",
+  "task_refs": [
+    "AI-A21"
+  ],
+  "plan_ref": "REPLACE_compiled_plan_ref",
+  "plan_sha256": "REPLACE_64_LOWERCASE_HEX",
+  "scope": {
+    "project_root": "REPLACE_project_root",
+    "run_file": "REPLACE_run_file_or_null",
+    "documents": [],
+    "services": [],
+    "objects": []
+  },
+  "assertions": [
+    {
+      "assertion_id": "REPLACE_assertion_id",
+      "subject": "REPLACE_subject",
+      "claim": "REPLACE_single_checkable_claim",
+      "required_evidence": "static | fresh_archive_reload | native_gui_observation | native_simulation",
+      "status": "verified | not_run | unsupported | failed",
+      "evidence_level": "static | fresh_archive_reload | native_gui_observation | native_simulation | none",
+      "action_id": "REPLACE_action_id_or_null",
+      "evidence": [
+        {
+          "evidence_id": "REPLACE_evidence_id",
+          "kind": "repository | artifact | tool_result | native_observation",
+          "path_or_uri": "REPLACE_path_or_uri",
+          "sha256": "REPLACE_64_LOWERCASE_HEX_or_null",
+          "tool_or_action": "REPLACE_tool_or_action",
+          "run_id": null,
+          "observed_at": "REPLACE_ISO8601_or_null",
+          "observed_value": null
+        }
+      ],
+      "limitations": [
+        "REPLACE_what_the_evidence_does_not_prove"
+      ],
+      "next_safe_action": "REPLACE_next_action_or_null"
+    }
+  ],
+  "aggregation": {
+    "per_assertion_required": true,
+    "overall_status": "verified | not_run | unsupported | failed",
+    "rule": "Verify only when every required assertion is independently verified at its required evidence level."
+  },
+  "rollback_ref": "REPLACE_preservation_rollback_ref_or_null",
+  "evidence_hierarchy": [
+    "static",
+    "fresh_archive_reload",
+    "native_gui_observation",
+    "native_simulation"
+  ],
+  "native_boundary": {
+    "gui_open": "not_run",
+    "gui_save": "not_run",
+    "true_reload": "not_run",
+    "inspector": "not_run",
+    "actual_station_run": "not_run",
+    "zero_speed_stop": "not_run",
+    "planned_departure": "not_run",
+    "downstream_arrival": "not_run",
+    "native_application_started": false
+  }
+}

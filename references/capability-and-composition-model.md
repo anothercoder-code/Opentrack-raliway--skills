@@ -34,7 +34,7 @@ Split a task at real dependency and safety boundaries:
 3. construct or retain the directed infrastructure;
 4. bind stations, platform faces and facilities;
 5. define Route, Path and Itinerary movement;
-6. bind formations, Courses and timetables;
+6. bind formations, Courses and timetables (including mixed multi-engine/multi-trailer consists via `railway.formation_write`);
 7. prepare a runnable candidate;
 8. verify assertions by evidence layer.
 

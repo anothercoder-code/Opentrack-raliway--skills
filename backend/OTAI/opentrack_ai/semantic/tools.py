@@ -1,13 +1,14 @@
 """Public AI-facing semantic tools."""
 
 from ..errors import APIError
-from . import capabilities, compiler, outcomes, registry_bridge
+from . import capabilities, compiler, outcomes, registry_bridge, templates
 from .models import (
     ApplyPlanRequest,
     CompilePlanToolInput,
     GetCapabilitiesToolInput,
     InspectRailwayRequest,
     InvokeRailwayWriterRequest,
+    ValidateAIWorkflowTemplatesRequest,
     VerifyOutcomesRequest,
 )
 
@@ -50,6 +51,10 @@ def apply_plan(args):
 
 def verify_outcomes(args):
     return outcomes.verify(args)
+
+
+def validate_ai_workflow_templates(args):
+    return templates.validate_request(args)
 
 
 def publish_plan(args):
@@ -99,6 +104,12 @@ def tool_definitions(registry=None):
             "Evaluate each plan assertion as verified, not_run, unsupported or failed, preserving evidence-level separation. Static and fresh-reload evidence cannot establish native GUI or simulation claims.",
             VerifyOutcomesRequest,
             verify_outcomes,
+        ),
+        (
+            "opentrack_validate_ai_workflow_templates",
+            "Validate AI workflow templates for task briefs, formations, operation chains, composition plans, outcome matrices and rollback contracts. Documentation mode returns placeholder locations; require_resolved=true rejects unresolved values. Side-effect free; never launches OpenTrack.",
+            ValidateAIWorkflowTemplatesRequest,
+            validate_ai_workflow_templates,
         ),
     ]
 

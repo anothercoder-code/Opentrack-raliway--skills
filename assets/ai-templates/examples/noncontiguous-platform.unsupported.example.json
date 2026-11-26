@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "template_id": "noncontiguous_platform_unsupported_example",
+  "template_status": "expected_unsupported_fixture",
+  "purpose": "Represent a platform request that must stop before publication because its source declares a physical gap.",
+  "request_ref": "synthetic-noncontiguous-platform",
+  "task_refs": [
+    "AI-A05",
+    "AI-A28"
+  ],
+  "result": {
+    "status": "unsupported",
+    "ready_for_offline_composition": false,
+    "ready_for_native_write": false,
+    "native_write_performed": false,
+    "issues": [
+      {
+        "code": "UNSUPPORTED_NONCONTIGUOUS_PLATFORM",
+        "severity": "unsupported",
+        "message": "The requested platform face contains physically separate spans.",
+        "location": "platform_spans[0].ordered_native_edges",
+        "details": {
+          "platform_id": "PlatformFaceGap",
+          "required_property": "actual physical continuity",
+          "observed_property": "declared gap between spans",
+          "drawing_proximity_is_sufficient": false
+        }
+      }
+    ],
+    "next_action": "provide physical continuity evidence or keep this limitation"
+  },
+  "request_shape": {
+    "platform_id": "PlatformFaceGap",
+    "track_id": "PlatformTrackGap",
+    "direction": "up",
+    "stop_post_id": "StopGap",
+    "exit_signal_id": "ExitGap",
+    "spans": [
+      {
+        "from_end_id": 10,
+        "to_end_id": 11
+      },
+      {
+        "from_end_id": 12,
+        "to_end_id": 13
+      }
+    ],
+    "declared_physical_gap": true
+  },
+  "evidence_boundary": {
+    "offline_validation_performed": false,
+    "writer_selected": false,
+    "native_archive_written": false,
+    "native_application_started": false
+  }
+}

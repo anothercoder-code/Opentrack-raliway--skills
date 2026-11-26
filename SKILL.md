@@ -51,12 +51,12 @@ save or export limits.
    distinct evidence levels.
 
 Use discovered `opentrack_*` tools or [scripts/ot.py](scripts/ot.py). When
-available, the `ai` profile exposes 21 compact entrypoints. They cover the 11
-semantic capabilities, reality-station validation, project/schema inspection,
-route and operation preparation, bound native-run verification, outcome
-aggregation and the hash-bound single-writer gateway. The 15 detailed
-publication writers stay hidden behind
-`opentrack_publish_railway_plan`. Call that gateway once for each dependency-
+available, the `ai` profile exposes 23 compact entrypoints. They cover the 12
+semantic capabilities (including formation_write for mixed consists), reality-station validation, project/schema inspection,
+route and operation preparation, AI workflow template validation, bound native-run verification, outcome
+aggregation and the hash-bound single-writer gateway. The 16 reviewed
+publication writers include the mixed-consist workflow; 15 stay hidden behind
+`opentrack_publish_railway_plan` while `opentrack_preview_consist_workflow` is directly visible. Call that gateway once for each dependency-
 ready action and one writer named by it, then verify the receipt before
 continuing the compiled plan. Live schemas and results are authoritative. If
 this installed profile lacks them, use the detailed

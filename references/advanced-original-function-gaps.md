@@ -19,17 +19,17 @@ denominator and do not require one dedicated solver per original method.
 
 | Item | Current count |
 |---|---:|
-| `ai` profile entrypoints | 21 |
+| `ai` profile entrypoints | 23 |
 | `generation` profile tools | 219 |
-| `all` profile tools | 249 |
-| semantic capabilities | 11 |
-| reviewed publication writers | 15 |
+| `all` profile tools | 250 |
+| semantic capabilities | 12 |
+| reviewed publication writers | 16 |
 | blocked legacy geometry/editor tools | 8 |
 | historical requirement inventory | 176 |
 | bounded archive-function records | 89 (65 write, 24 read) |
-| capability implementation tools | 28 |
-| direct AI capability tools | 13 |
-| bridge-reachable reviewed writers | 15 |
+| capability implementation tools | 29 |
+| direct AI capability tools | 14 |
+| bridge-reachable reviewed writers | 16 |
 | low-level writers hidden from `ai` | 15 |
 
 The `ai` profile exposes planning, inspection, reality-station and bound-run
@@ -51,7 +51,7 @@ hidden solver or continuation token. The live machine-readable snapshot is
 | Multi-track/isolated island example | `composed` | RailML rebuild, facilities apply and Route/Path/Itinerary composition | Reviewed RailML domains only, no general station compiler |
 | Explicit network archives | `composed` | `opentrack_generate_current_network_archives` | Exact Ends, directed links and no inferred crossing |
 | Route/Path/Itinerary and protection | `composed` | Current route, path, itinerary and protection tools | Static resources do not prove deadlock freedom |
-| Train/Course/timetable/connection | `composed` | Operating archives, Course, timetable and connection tools | Physical circulation and full live controllers remain partial |
+| Train/Course/timetable/connection/formation | `composed` | Operating archives, Course, timetable, connection tools and `railway.formation_write` (`opentrack_preview_consist_workflow`) | Static mixed-consist supported; physical coupling and native run remain not_run |
 | Station-run candidate preparation | `composed` | `opentrack_prepare_station_run_candidate` | Candidate creation is offline and does not open OpenTrack |
 | Native evidence analysis | `requires_native_app` | Bound run and verification readers | Only supplied original-run outputs count as native simulation |
 | End-to-end station replication and normal train run | `requires_native_app` | Inspection, topology, facilities, Route, timetable and candidate tools plus original OpenTrack | Actual load, Save, reload, stop, departure and arrival remain `not_run` |
@@ -71,6 +71,9 @@ The current AI toolbox can publish these bounded native domains through the
 - Operating archives, Course, timetable and connection records.
 - Fresh station-run candidate projects and launch inputs from a reviewed
   movement bundle.
+- Bounded mixed Engine/Trailer consist generation with fresh TrainList save
+  (`opentrack_preview_consist_workflow`); physical coupling and native dynamics
+  remain outside the archive write.
 
 The following are not generally native-writable through one arbitrary request:
 

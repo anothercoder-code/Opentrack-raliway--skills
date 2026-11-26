@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "template_id": "route_path_itinerary_bundle",
+  "template_status": "template_not_validated",
+  "purpose": "Bind supported Routes, Paths and Itineraries to exact ordered native Ends and shared-resource closure.",
+  "request_ref": "REPLACE_request_id",
+  "task_refs": [
+    "AI-A08",
+    "AI-A09",
+    "AI-A10",
+    "AI-A23"
+  ],
+  "station_scope_ref": "REPLACE_station_scope_envelope_ref",
+  "signals": [
+    {
+      "signal_id": "REPLACE_signal_id",
+      "track_id": "REPLACE_track_id",
+      "direction": "REPLACE_direction",
+      "end_ref": "REPLACE_native_end_ref",
+      "function": "entry | exit | route | other",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "shared_resources": [
+    {
+      "resource_id": "REPLACE_resource_id",
+      "kind": "turnout | crossing | track_section | overlap | other",
+      "native_refs": [],
+      "supported": "REPLACE_true_or_false",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "route_id": "REPLACE_route_id",
+      "from_track_id": "REPLACE_track_id",
+      "to_track_id": "REPLACE_track_id",
+      "signal_id": "REPLACE_signal_id",
+      "ordered_native_ends": [
+        "REPLACE_native_end_ref"
+      ],
+      "shared_resource_groups": [],
+      "protection": {
+        "status": "not_configured | planned | not_run | unsupported",
+        "resource_ids": []
+      },
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "paths": [
+    {
+      "path_id": "REPLACE_path_id",
+      "route_ids": [
+        "REPLACE_route_id"
+      ],
+      "ordered_native_ends": [
+        "REPLACE_native_end_ref"
+      ],
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "itineraries": [
+    {
+      "itinerary_id": "REPLACE_itinerary_id",
+      "path_ids": [
+        "REPLACE_path_id"
+      ],
+      "station_order": [
+        "REPLACE_station_id"
+      ],
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "negative_scenarios": [
+    {
+      "scenario_id": "REPLACE_scenario_id",
+      "conflicting_route_ids": [],
+      "expected_static_result": "REPLACE_conflict_or_unsupported",
+      "native_result": "not_run"
+    }
+  ],
+  "checks": {
+    "route_end_order": "not_run | passed | failed | unsupported",
+    "signal_binding": "not_run | passed | failed | unsupported",
+    "path_route_closure": "not_run | passed | failed | unsupported",
+    "itinerary_path_closure": "not_run | passed | failed | unsupported",
+    "shared_resource_closure": "not_run | passed | failed | unsupported"
+  },
+  "evidence_boundary": {
+    "static_resource_closure_checked": false,
+    "deadlock_free_claimed": false,
+    "fail_safe_claimed": false,
+    "native_route_reservation": "not_run",
+    "native_route_release": "not_run",
+    "native_lamp_state": "not_run"
+  },
+  "rules": [
+    "A Route needs at least two ordered native Ends.",
+    "Every Path and Itinerary must resolve through the declared Route references.",
+    "Static closure does not prove native interlocking, deadlock freedom or lamp behaviour."
+  ]
+}

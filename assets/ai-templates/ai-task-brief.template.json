@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "template_id": "ai_task_brief",
+  "template_status": "template_not_validated",
+  "purpose": "Bind a user railway objective to task references, source requirements, explicit assumptions and evidence-aware acceptance.",
+  "request_id": "REPLACE_request_id",
+  "task_refs": [
+    "AI-A01"
+  ],
+  "scenario_paths": [
+    "REPLACE_scenario_path"
+  ],
+  "objective": "REPLACE with the user's railway outcome",
+  "deliverable": "plan_only | preview | staged_change | fresh_project | existing_project_patch",
+  "acceptance_wanted": "plan_only | offline_candidate | native_gui_save_reload | actual_train_run",
+  "authorization": {
+    "record_ref": "REPLACE_authorization_record_ref",
+    "confirmed": "REPLACE_true_or_false"
+  },
+  "selected_scope": {
+    "project_root": "REPLACE_project_root",
+    "run_file": "REPLACE_run_file_or_null",
+    "documents": [],
+    "catalogs": [],
+    "time_window": {
+      "start_s": "REPLACE_integer_seconds_or_null",
+      "stop_s": "REPLACE_integer_seconds_or_null"
+    }
+  },
+  "source_bundle_refs": [
+    "REPLACE_source_register_or_source_id"
+  ],
+  "preserve": [
+    "REPLACE_existing_identity_path_or_service_to_preserve"
+  ],
+  "forbidden_inferences": [
+    "Do not infer topological connectivity from drawing proximity.",
+    "Do not promote an assumption or lower evidence level into a verified native outcome.",
+    "Do not infer physical coupling, train motion, deadlock freedom or GUI Save from planned data."
+  ],
+  "missing_facts": [
+    {
+      "fact_id": "REPLACE_missing_fact_id",
+      "question": "REPLACE_one_material_question",
+      "affects_design": true,
+      "accepted_default": null
+    }
+  ],
+  "assumptions": [
+    {
+      "assumption_id": "REPLACE_assumption_id",
+      "statement": "REPLACE_explicit_assumption",
+      "source_ref": null,
+      "affects_acceptance": true
+    }
+  ],
+  "grouped_questions": [],
+  "stop_conditions": [
+    "Stop before writing when required source, native identity, topology or safety facts are unresolved.",
+    "Stop dependent actions after a failed or unsupported prerequisite.",
+    "Keep original OpenTrack load, GUI Save, reload and actual running as not_run until the final approved native phase."
+  ],
+  "independent_partial_outputs": [
+    "REPLACE_task_or_artifact_that_remains_useful_if_a_later_stage_stops"
+  ],
+  "evidence_boundary": {
+    "template_validation_performed": false,
+    "offline_composition_performed": false,
+    "native_archive_written": false,
+    "native_application_started": false,
+    "native_gui_observed": "not_run",
+    "native_simulation_observed": "not_run"
+  }
+}

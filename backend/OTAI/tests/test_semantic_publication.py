@@ -336,7 +336,7 @@ def test_non_ai_profiles_do_not_expose_the_semantic_bridge(tmp_path, profile):
 def test_reviewed_writer_allowlist_excludes_quarantined_and_unknown_tools():
     from opentrack_ai.legacy_geometry_guard import BLOCKED_TOOLS
 
-    assert len(REVIEWED_WRITERS) == 15
+    assert len(REVIEWED_WRITERS) == 16
     assert REVIEWED_WRITERS.isdisjoint(BLOCKED_TOOLS)
     assert "opentrack_edit_current_route_approach_batch" not in REVIEWED_WRITERS
 
@@ -396,7 +396,8 @@ def test_ai_toolbox_status_matches_live_registry_and_task_families(tmp_path):
     assert status["capability_implementation_tools"] == len(implementation_tools)
     assert status["direct_ai_capability_tools"] == len(direct)
     assert status["bridge_reachable_writers"] == len(bridged)
-    assert status["hidden_low_level_writers"] == len(bridged)
+    # hidden excludes preview_consist_workflow which is directly visible
+    assert status["hidden_low_level_writers"] == len(bridged) - 1
     assert status["historical_requirement_inventory"] == 176
     assert status["requirements_meaning"] == "historical_source_inventory"
     assert set(status["native_acceptance"].values()) == {"not_run"}
@@ -485,7 +486,7 @@ def test_capability_catalog_resolves_to_registered_implementation_families(tmp_p
         for tool_name in capability.implementation_tools
     }
 
-    assert len(CAPABILITIES) == 11
+    assert len(CAPABILITIES) == 12
     assert implementation_tools <= registry._writer_tools.keys()
     assert REVIEWED_WRITERS <= registry._writer_tools.keys()
     assert all(not registry._writer_tools[name].read_only for name in REVIEWED_WRITERS)
@@ -571,7 +572,9 @@ def test_ai_profile_keeps_reviewed_writers_hidden_and_reachable(tmp_path):
 
     assert low_level_writers
     assert low_level_writers <= registry._writer_tools.keys()
-    assert low_level_writers.isdisjoint(registry.tools)
+    # preview_consist_workflow is both a reviewed writer and directly visible in ai profile
+    directly_visible = low_level_writers & registry.tools.keys()
+    assert directly_visible == {"opentrack_preview_consist_workflow"}
     assert "opentrack_publish_railway_plan" in registry.tools
 
 
@@ -589,11 +592,15 @@ def test_every_capability_tool_is_directly_or_bridge_reachable_in_ai_profile(
     direct = implementation_tools & registry.tools.keys()
     bridged = implementation_tools & REVIEWED_WRITERS
 
-    assert len(registry.tools) == 21
-    assert len(implementation_tools) == 28
+    assert len(registry.tools) == 23
+    assert len(implementation_tools) == 29
     assert implementation_tools == direct | bridged
-    assert direct.isdisjoint(bridged)
-    assert REVIEWED_WRITERS.isdisjoint(registry.tools)
+    # preview_consist_workflow is both directly visible and a reviewed writer
+    overlap = direct & bridged
+    assert overlap == {"opentrack_preview_consist_workflow"}
+    # preview_consist_workflow is both a reviewed writer and directly visible in ai profile
+    visible_writers = REVIEWED_WRITERS & registry.tools.keys()
+    assert visible_writers == {"opentrack_preview_consist_workflow"}
     assert {
         "opentrack_prepare_operations",
         "opentrack_compile_route_bundle",

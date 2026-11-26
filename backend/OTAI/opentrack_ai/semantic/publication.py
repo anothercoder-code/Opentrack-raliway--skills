@@ -33,6 +33,7 @@ REVIEWED_WRITERS = frozenset(
         "opentrack_apply_current_connections",
         "opentrack_generate_current_course",
         "opentrack_prepare_station_run_candidate",
+        "opentrack_preview_consist_workflow",
     }
 )
 

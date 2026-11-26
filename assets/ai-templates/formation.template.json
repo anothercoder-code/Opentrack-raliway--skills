@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "template_id": "formation",
+  "template_status": "template_not_validated",
+  "purpose": "Describe an ordered multi-engine and multi-trailer formation with traceable physical data and reference checks.",
+  "request_ref": "REPLACE_request_id",
+  "task_refs": [
+    "AI-A12",
+    "AI-A13",
+    "AI-A14",
+    "AI-A24"
+  ],
+  "formation_id": "REPLACE_formation_id",
+  "train_id": "REPLACE_native_train_id",
+  "category_ref": "REPLACE_native_category_ref",
+  "formation_version": "REPLACE_version",
+  "ordered_members": [
+    {
+      "member_id": "REPLACE_member_id",
+      "position": 1,
+      "kind": "engine",
+      "native_ref": "REPLACE_existing_engine_ref",
+      "quantity": 1,
+      "orientation": "REPLACE_forward_reverse",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    },
+    {
+      "member_id": "REPLACE_member_id",
+      "position": 2,
+      "kind": "engine",
+      "native_ref": "REPLACE_existing_engine_ref",
+      "quantity": 1,
+      "orientation": "REPLACE_forward_reverse",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    },
+    {
+      "member_id": "REPLACE_member_id",
+      "position": 3,
+      "kind": "trailer",
+      "native_ref": "REPLACE_existing_trailer_ref",
+      "quantity": 1,
+      "orientation": "REPLACE_forward_reverse",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    },
+    {
+      "member_id": "REPLACE_member_id",
+      "position": 4,
+      "kind": "trailer",
+      "native_ref": "REPLACE_existing_trailer_ref",
+      "quantity": 1,
+      "orientation": "REPLACE_forward_reverse",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "declared_measures": {
+    "length_m": {
+      "value": "REPLACE_number",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    },
+    "mass_kg": {
+      "value": "REPLACE_number_or_null",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    },
+    "maximum_speed_kmh": {
+      "value": "REPLACE_number_or_null",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    },
+    "braking": {
+      "value": "REPLACE_structured_braking_data_or_null",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  },
+  "course_bindings": [
+    "REPLACE_course_id"
+  ],
+  "shared_reference_refs": [
+    "REPLACE_shared_reference_that_must_remain_isolated"
+  ],
+  "preserve_ids": [
+    "REPLACE_existing_native_identity_to_preserve"
+  ],
+  "checks": {
+    "duplicate_position_check": "not_run | passed | failed | unsupported",
+    "reference_closure_check": "not_run | passed | failed | unsupported",
+    "length_fit_check": "not_run | passed | failed | unsupported",
+    "mass_consistency_check": "not_run | passed | failed | unsupported",
+    "braking_data_check": "not_run | passed | failed | unsupported",
+    "shared_reference_isolation_check": "not_run | passed | failed | unsupported"
+  },
+  "physics_evidence_status": "measured | declared_proxy | not_calibrated | unknown",
+  "physics_limitations": [
+    "REPLACE which fields are proxy or unresolved"
+  ],
+  "static_write_status": "not_run | verified | failed | unsupported",
+  "dynamic_run_status": "not_run",
+  "native_acceptance_ref": null,
+  "rules": [
+    "Positions are unique positive integer slots in one formation.",
+    "Every engine_ref and trailer_ref must resolve in the selected project or an approved shared catalog.",
+    "Multi-engine and multi-trailer membership records do not prove native physical coupling or train motion.",
+    "Physics fields are declarations or imported evidence; OpenTrack computes train behaviour."
+  ]
+}

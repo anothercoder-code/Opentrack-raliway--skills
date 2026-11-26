@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "template_id": "station_scope_envelope",
+  "template_status": "template_not_validated",
+  "purpose": "Declare the station objects included, excluded or unresolved for an offline composition and later native write.",
+  "request_ref": "REPLACE_request_id",
+  "task_refs": [
+    "AI-A03",
+    "AI-A04",
+    "AI-A05",
+    "AI-A06",
+    "AI-A07"
+  ],
+  "station_identity": {
+    "semantic_station_id": "REPLACE_semantic_station_id",
+    "station_name": "REPLACE_station_name",
+    "station_code": "REPLACE_station_code",
+    "coordinate_datum": "REPLACE_datum_and_version",
+    "native_project_root": "REPLACE_project_root",
+    "native_run_file": "REPLACE_run_file_or_null",
+    "source_ids": [
+      "REPLACE_source_id"
+    ]
+  },
+  "revision_boundary": {
+    "source_versions": [
+      {
+        "source_id": "REPLACE_source_id",
+        "sha256": "REPLACE_64_LOWERCASE_HEX",
+        "observed_on": "REPLACE_YYYY-MM-DD"
+      }
+    ],
+    "valid_from": "REPLACE_effective_date_or_null",
+    "valid_to": "REPLACE_effective_date_or_null"
+  },
+  "tracks": [
+    {
+      "track_id": "REPLACE_track_id",
+      "directions": [
+        "REPLACE_up_down_bidirectional"
+      ],
+      "status": "included | excluded | unresolved | unsupported",
+      "source_ids": [
+        "REPLACE_source_id"
+      ],
+      "native_ref": "REPLACE_native_ref_or_null"
+    }
+  ],
+  "platform_faces": [
+    {
+      "platform_id": "REPLACE_platform_id",
+      "track_id": "REPLACE_track_id",
+      "face": "REPLACE_left_right_side_or_island",
+      "direction": "REPLACE_direction",
+      "status": "included | excluded | unresolved | unsupported",
+      "source_ids": [
+        "REPLACE_source_id"
+      ],
+      "native_ref": "REPLACE_native_platform_ref_or_null"
+    }
+  ],
+  "platform_spans": [
+    {
+      "platform_id": "REPLACE_platform_id",
+      "status": "included | excluded | unresolved | unsupported",
+      "ordered_native_edges": [
+        {
+          "document": "REPLACE_document",
+          "edge_id": "REPLACE_integer",
+          "start_end_id": "REPLACE_integer",
+          "end_end_id": "REPLACE_integer",
+          "length_m": "REPLACE_number",
+          "source_ids": [
+            "REPLACE_source_id"
+          ]
+        }
+      ],
+      "contiguity_evidence": "REPLACE_evidence_ref_or_null"
+    }
+  ],
+  "stop_posts": [
+    {
+      "stop_post_id": "REPLACE_stop_post_id",
+      "platform_id": "REPLACE_platform_id",
+      "track_id": "REPLACE_track_id",
+      "direction": "REPLACE_direction",
+      "status": "included | excluded | unresolved | unsupported",
+      "native_end_id": "REPLACE_integer_or_null",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "signals": [
+    {
+      "signal_id": "REPLACE_signal_id",
+      "track_id": "REPLACE_track_id",
+      "direction": "REPLACE_direction",
+      "function": "REPLACE_entry_exit_route_or_other",
+      "status": "included | excluded | unresolved | unsupported",
+      "native_ref": "REPLACE_native_signal_ref_or_null",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "native_ends": [
+    {
+      "semantic_end_id": "REPLACE_end_id",
+      "document": "REPLACE_document",
+      "end_id": "REPLACE_integer",
+      "status": "included | excluded | unresolved | unsupported",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "directed_links": [
+    {
+      "link_id": "REPLACE_link_id",
+      "source_end_ref": "REPLACE_source_end_id",
+      "target_end_ref": "REPLACE_target_end_id",
+      "kind": "normal_track | cross_document_connector | simple_turnout | compound_turnout | crossover | diamond_crossing | slip_switch | ladder_track | unknown",
+      "status": "included | excluded | unresolved | unsupported",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "throats": [
+    {
+      "throat_id": "REPLACE_throat_id",
+      "entry_track_ids": [],
+      "exit_track_ids": [],
+      "directed_link_ids": [],
+      "shared_resource_ids": [],
+      "status": "included | excluded | unresolved | unsupported",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "movements": [
+    {
+      "movement_id": "REPLACE_movement_id",
+      "entry_track_id": "REPLACE_track_id",
+      "platform_id": "REPLACE_platform_id",
+      "exit_track_id": "REPLACE_track_id",
+      "direction": "REPLACE_direction",
+      "route_ids": [],
+      "status": "included | excluded | unresolved | unsupported",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "facilities": [
+    {
+      "facility_id": "REPLACE_facility_id",
+      "kind": "REPLACE_facility_kind",
+      "status": "included | excluded | unresolved | unsupported",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "services": [
+    {
+      "service_id": "REPLACE_service_id",
+      "status": "included | excluded | unresolved | unsupported",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "unsupported_structures": [
+    {
+      "object_ref": "REPLACE_object_ref",
+      "code": "REPLACE_UNSUPPORTED_CODE",
+      "reason": "REPLACE_reason",
+      "required_evidence": "REPLACE_evidence_that_would_unlock_a_supported_implementation"
+    }
+  ],
+  "composition_state": {
+    "ready_for_offline_composition": false,
+    "ready_for_native_write": false,
+    "reason": "REPLACE_validation_result_and_unresolved_scope"
+  }
+}

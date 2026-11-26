@@ -5,7 +5,7 @@ railway intent and evidence boundaries; they are not replacements for native
 archive schemas or a second railway simulation engine.
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -213,6 +213,24 @@ class VerifyOutcomesRequest(SemanticInput):
     plan: CompiledPlan
     step_results: list[AppliedStepResult] = Field(default_factory=list, max_length=200)
     native_result: dict | None = None
+
+
+class ValidateAIWorkflowTemplatesRequest(SemanticInput):
+    templates: dict[str, dict[str, Any]] = Field(
+        min_length=1,
+        max_length=32,
+        description=(
+            "Resolved or documentation-stage AI workflow documents keyed by a stable "
+            "filename or template ID. Validation never executes an action."
+        ),
+    )
+    require_resolved: bool = Field(
+        default=False,
+        description=(
+            "When true, placeholders, unresolved checks and template-only status are "
+            "rejected. When false, their locations are returned as limitations."
+        ),
+    )
 
 
 class GetCapabilitiesToolInput(GetCapabilitiesRequest):

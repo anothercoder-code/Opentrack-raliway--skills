@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "template_id": "ai_composition_plan",
+  "template_status": "template_not_validated",
+  "purpose": "Bind one AI-selected toolbox sequence to a hash-bound CompiledPlan without embedding a solver or executing the DAG.",
+  "request_ref": "REPLACE_request_id",
+  "task_refs": [
+    "AI-A19"
+  ],
+  "plan_ref": "REPLACE_compiled_plan_ref",
+  "plan_sha256": "REPLACE_64_LOWERCASE_HEX",
+  "requirement_sha256": "REPLACE_64_LOWERCASE_HEX",
+  "scenario_path": "REPLACE_scenario_path",
+  "source_snapshot": {
+    "project_root": "REPLACE_project_root",
+    "run_file": "REPLACE_run_file_or_null",
+    "member_sha256": {
+      "REPLACE_member_path": "REPLACE_64_LOWERCASE_HEX"
+    }
+  },
+  "actions": [
+    {
+      "action_id": "REPLACE_action_id",
+      "template_ref": "REPLACE_template_ref",
+      "task_refs": [
+        "AI-A19"
+      ],
+      "capability_id": "REPLACE_semantic_capability_id",
+      "depends_on": [],
+      "input_refs": [],
+      "writer_family": [],
+      "side_effect": "none | create | replace",
+      "target_scope": [],
+      "verification_assertion_ids": [],
+      "expected_output_hashes": [],
+      "receipt_ref": null
+    }
+  ],
+  "publication_policy": {
+    "mode": "inspection_only | preview | explicit_publish",
+    "requires_hash_bound_plan": true,
+    "one_reviewed_writer_per_call": true,
+    "requires_explicit_publish_flag": true,
+    "fresh_target_required_for_fresh_publish": true
+  },
+  "rollback_ref": "REPLACE_preservation_rollback_ref",
+  "stop_rules": [
+    "Stop when a prerequisite action is not verified.",
+    "Stop when a source hash or plan hash changed.",
+    "Stop when the action reports unsupported or failed.",
+    "Stop before publication when the target writer is blocked, unregistered or not named by the compiled action.",
+    "Do not start the native application from this composition."
+  ],
+  "independent_actions": [
+    "REPLACE_action_id_that_can_remain_valid_after_failure"
+  ],
+  "taint_on_failure": {
+    "failed_action_ids": [],
+    "tainted_dependent_action_ids": [],
+    "reusable_partial_artifacts": []
+  },
+  "execution_boundary": {
+    "compiled_plan_is_not_executed_as_one_nested_call": true,
+    "arbitrary_tool_names_allowed": false,
+    "arbitrary_shell_allowed": false,
+    "arbitrary_internal_imports_allowed": false,
+    "native_application_started": false
+  }
+}

@@ -4,16 +4,16 @@
   "generated_from": "live_registry_and_source",
   "snapshot_date": "2026-11-26",
   "profiles": {
-    "ai": 21,
+    "ai": 23,
     "generation": 219,
-    "all": 249,
+    "all": 250,
     "simulation_evidence": 3
   },
-  "semantic_capabilities": 11,
-  "reviewed_writers": 15,
-  "capability_implementation_tools": 28,
-  "direct_ai_capability_tools": 13,
-  "bridge_reachable_writers": 15,
+  "semantic_capabilities": 12,
+  "reviewed_writers": 16,
+  "capability_implementation_tools": 29,
+  "direct_ai_capability_tools": 14,
+  "bridge_reachable_writers": 16,
   "hidden_low_level_writers": 15,
   "blocked_legacy_tools": 8,
   "historical_requirement_inventory": 176,
@@ -188,14 +188,16 @@
       "task_family": "train_course_timetable_and_connection",
       "status": "composed",
       "capability_ids": [
-        "railway.operating_plan_write"
+        "railway.operating_plan_write",
+        "railway.formation_write"
       ],
       "required_tools": [
         "opentrack_generate_current_operating_archives",
         "opentrack_generate_current_course",
         "opentrack_edit_current_timetable",
         "opentrack_apply_current_connections",
-        "opentrack_generate_existing_network_operating_plan"
+        "opentrack_generate_existing_network_operating_plan",
+        "opentrack_preview_consist_workflow"
       ],
       "prerequisites": [
         "railway.route_interlocking_edit"
@@ -204,7 +206,7 @@
       "native_acceptance": "not_run",
       "limitations": [
         "Planned service binding does not prove physical fleet circulation.",
-        "Native live timetable controllers and arbitrary coupling remain incomplete."
+        "Static mixed-consist generation is supported via railway.formation_write; physical coupling and native run remain not_run."
       ]
     },
     {
@@ -218,7 +220,8 @@
       ],
       "prerequisites": [
         "railway.operating_plan_write",
-        "railway.route_interlocking_edit"
+        "railway.route_interlocking_edit",
+        "railway.formation_write"
       ],
       "evidence_level": "fresh_archive_reload",
       "native_acceptance": "not_run",
@@ -238,7 +241,8 @@
         "railway.route_interlocking_edit",
         "railway.operating_plan_write",
         "railway.station_run_candidate",
-        "railway.native_evidence"
+        "railway.native_evidence",
+        "railway.formation_write"
       ],
       "required_tools": [
         "opentrack_validate_reality_station_plan",
@@ -260,14 +264,16 @@
         "opentrack_verify_native_timetable_visits",
         "opentrack_verify_native_throat_passage",
         "opentrack_verify_native_route_protection",
-        "opentrack_verify_native_turnround_chain"
+        "opentrack_verify_native_turnround_chain",
+        "opentrack_preview_consist_workflow"
       ],
       "prerequisites": [
         "railway.inspect_project",
         "railway.reality_station_plan",
         "railway.route_interlocking_edit",
         "railway.operating_plan_write",
-        "railway.station_run_candidate"
+        "railway.station_run_candidate",
+        "railway.formation_write"
       ],
       "evidence_level": "native_simulation",
       "native_acceptance": "not_run",

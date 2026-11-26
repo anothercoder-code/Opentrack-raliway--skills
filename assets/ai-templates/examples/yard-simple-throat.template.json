@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "template_id": "yard_simple_throat_example",
+  "template_status": "template_not_validated",
+  "purpose": "A documentation-shaped three-track yard using only explicit simple-turnout primitives.",
+  "request_ref": "REPLACE_request_id",
+  "task_refs": [
+    "AI-A03",
+    "AI-A04",
+    "AI-A06",
+    "AI-A15",
+    "AI-A28"
+  ],
+  "yard_identity": {
+    "yard_id": "REPLACE_yard_id",
+    "name": "REPLACE_yard_name",
+    "coordinate_datum": "REPLACE_datum",
+    "source_ids": [
+      "REPLACE_source_id"
+    ]
+  },
+  "tracks": [
+    {
+      "track_id": "REPLACE_arrival_track",
+      "role": "arrival",
+      "directions": [
+        "REPLACE_direction"
+      ],
+      "usable_length_m": "REPLACE_number",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    },
+    {
+      "track_id": "REPLACE_shunting_track_1",
+      "role": "shunting",
+      "directions": [
+        "REPLACE_direction"
+      ],
+      "usable_length_m": "REPLACE_number",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    },
+    {
+      "track_id": "REPLACE_shunting_track_2",
+      "role": "shunting",
+      "directions": [
+        "REPLACE_direction"
+      ],
+      "usable_length_m": "REPLACE_number",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "native_ends": [
+    {
+      "semantic_end_id": "REPLACE_end_id",
+      "document": "REPLACE_document",
+      "end_id": "REPLACE_integer",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "directed_links": [
+    {
+      "link_id": "REPLACE_link_id",
+      "source_end_ref": "REPLACE_source_end_id",
+      "target_end_ref": "REPLACE_target_end_id",
+      "kind": "simple_turnout",
+      "turnout_id": "REPLACE_turnout_id",
+      "turnout_leg": "main | diverging",
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "shared_resources": [
+    {
+      "resource_id": "REPLACE_resource_id",
+      "kind": "turnout | track_section",
+      "native_refs": [
+        "REPLACE_native_ref"
+      ],
+      "source_ids": [
+        "REPLACE_source_id"
+      ]
+    }
+  ],
+  "shunting_sequence": [
+    {
+      "step_id": "REPLACE_step_id",
+      "from_track_id": "REPLACE_track_id",
+      "to_track_id": "REPLACE_track_id",
+      "route_ids": [],
+      "overlap_refs": [],
+      "occupancy_entry_ref": null,
+      "static_feasibility_status": "not_run | passed | failed | unsupported",
+      "native_shunting_status": "not_run"
+    }
+  ],
+  "unsupported_extensions": [
+    {
+      "kind": "compound_turnout | crossover | diamond_crossing | slip_switch | ladder_track | hump_operation",
+      "reason": "REPLACE_why_the_reviewed_primitives_cannot_express_this_object",
+      "structured_code": "REPLACE_UNSUPPORTED_CODE"
+    }
+  ],
+  "evidence_boundary": {
+    "template_copied": true,
+    "source_bindings_validated": false,
+    "offline_composition_performed": false,
+    "native_archive_written": false,
+    "native_shunting_observed": "not_run",
+    "native_application_started": false
+  }
+}

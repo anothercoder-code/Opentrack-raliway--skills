@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "template_id": "reality_station_train_run_example",
+  "template_status": "template_not_validated",
+  "purpose": "A contract-shaped end-to-end chain from station evidence through publications, complex-formation candidate and final native observation.",
+  "request_ref": "REPLACE_request_id",
+  "task_refs": [
+    "AI-A01",
+    "AI-A03",
+    "AI-A05",
+    "AI-A08",
+    "AI-A10",
+    "AI-A12",
+    "AI-A14",
+    "AI-A18",
+    "AI-A21",
+    "AI-A22",
+    "AI-A23",
+    "AI-A24",
+    "AI-A26"
+  ],
+  "station_scope_ref": "REPLACE_station_scope_envelope_ref",
+  "formation_refs": [
+    "REPLACE_formation_ref"
+  ],
+  "operation_chain_ref": "REPLACE_operation_chain_ref",
+  "route_bundle_ref": "REPLACE_route_path_itinerary_bundle_ref",
+  "composition_plan_ref": "REPLACE_ai_composition_plan_ref",
+  "preservation_rollback_ref": "REPLACE_preservation_rollback_ref",
+  "ordered_stages": [
+    {
+      "stage_id": "AI-A01",
+      "purpose": "Normalize sources, assumptions and ambiguities.",
+      "template_ref": "assets/ai-templates/ai-task-brief.template.json",
+      "evidence_wanted": "static",
+      "status": "not_run"
+    },
+    {
+      "stage_id": "AI-A03-A05",
+      "purpose": "Validate sourced station scope and exact platform mappings.",
+      "template_ref": "assets/ai-templates/station-scope-envelope.template.json",
+      "evidence_wanted": "static",
+      "status": "not_run"
+    },
+    {
+      "stage_id": "AI-A08",
+      "purpose": "Publish the bounded Route, Path and Itinerary dependencies.",
+      "template_ref": "assets/ai-templates/route-path-itinerary.bundle.template.json",
+      "evidence_wanted": "fresh_archive_reload",
+      "status": "not_run"
+    },
+    {
+      "stage_id": "AI-A10-A14",
+      "purpose": "Publish operating data and prepare the complex-formation run candidate.",
+      "template_ref": "assets/ai-templates/operation-chain.template.json",
+      "evidence_wanted": "fresh_archive_reload",
+      "status": "not_run"
+    },
+    {
+      "stage_id": "AI-A18-A21",
+      "purpose": "Record receipts, preserved hashes and separate assertion results.",
+      "template_ref": "assets/ai-templates/outcome-matrix.template.json",
+      "evidence_wanted": "fresh_archive_reload",
+      "status": "not_run"
+    },
+    {
+      "stage_id": "AI-A22-A26",
+      "purpose": "Open the original application, load, inspect, save, reload and run the fixed candidate.",
+      "template_ref": "assets/reference-platform/templates/native-acceptance.template.json",
+      "evidence_wanted": "native_simulation",
+      "status": "not_run"
+    }
+  ],
+  "complex_formation_objective": {
+    "minimum_engine_members": 2,
+    "minimum_trailer_members": 1,
+    "ordered_positions_required": true,
+    "run_candidate_required": true,
+    "physics_solver": "original OpenTrack only",
+    "physical_coupling_claimed": "not_run"
+  },
+  "native_acceptance": {
+    "gui_open": "not_run",
+    "object_inspector": "not_run",
+    "route_reservation": "not_run",
+    "route_release": "not_run",
+    "gui_save": "not_run",
+    "true_unload_reload": "not_run",
+    "arrival_at_platform": "not_run",
+    "zero_speed_stop": "not_run",
+    "planned_departure": "not_run",
+    "downstream_arrival": "not_run",
+    "complex_formation_run": "not_run"
+  },
+  "outputs": {
+    "source_manifest": null,
+    "station_validation": null,
+    "publication_receipts": [],
+    "outcome_matrix": null,
+    "native_messages": null,
+    "timetable_export": null,
+    "train_statistics": null,
+    "run_diagram": null
+  },
+  "evidence_boundary": {
+    "documentation_shape_only": true,
+    "native_application_started": false,
+    "native_archive_written": false,
+    "actual_train_run_claimed": false
+  }
+}
