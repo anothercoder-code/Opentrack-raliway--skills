@@ -93,9 +93,45 @@ def verify(args: VerifyOutcomesRequest):
                     step = steps.get(derived_action_id)
         required = EVIDENCE_RANK[assertion.required_evidence]
         if step is None:
-            status = "not_run"
-            evidence = []
-            reason = "No bound step result supplies evidence for this assertion."
+            # General assertions without a capability_id aggregate all step results.
+            if not assertion.capability_id and steps:
+                all_verified = all(
+                    row.status == "verified" and action_ok.get(row.action_id, False)
+                    for row in steps.values()
+                )
+                any_failed = any(
+                    row.status in ("failed", "unsupported")
+                    for row in steps.values()
+                )
+                if all_verified:
+                    # Check if evidence levels meet the required level.
+                    min_evidence = min(
+                        (EVIDENCE_RANK[row.evidence_level] for row in steps.values()),
+                        default=0,
+                    )
+                    if min_evidence >= required:
+                        status = "verified"
+                        evidence = [row for row in steps.values()]
+                        reason = "All plan steps verified and evidence levels meet the requirement."
+                    else:
+                        status = "not_run"
+                        evidence = [row for row in steps.values()]
+                        reason = (
+                            f"Aggregate evidence level is below the required "
+                            f"{assertion.required_evidence!r}."
+                        )
+                elif any_failed:
+                    status = "failed"
+                    evidence = [row for row in steps.values()]
+                    reason = "One or more plan steps failed or are unsupported."
+                else:
+                    status = "not_run"
+                    evidence = []
+                    reason = "No bound step result supplies evidence for this assertion."
+            else:
+                status = "not_run"
+                evidence = []
+                reason = "No bound step result supplies evidence for this assertion."
         elif not action_ok.get(step.action_id, False):
             status = (
                 step.status
