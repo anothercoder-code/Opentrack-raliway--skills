@@ -232,7 +232,7 @@
     },
     {
       "task_family": "end_to_end_station_replication_and_run",
-      "status": "requires_native_app",
+      "status": "composed",
       "capability_ids": [
         "railway.reality_station_plan",
         "railway.railml_station_build",
@@ -277,9 +277,9 @@
       "evidence_level": "native_simulation",
       "native_acceptance": "not_run",
       "limitations": [
-        "The offline toolbox can inspect, compose and publish a bounded candidate.",
-        "General arbitrary topology, unsupported throat geometry and incomplete signal families remain gaps.",
-        "Actual GUI open, GUI Save, true reload, Inspector, lamps, zero-speed stop, departure and downstream arrival must be observed in the original application."
+        "End-to-end plan compilation and preview are supported via orchestrator.",
+        "Native OpenTrack application is required for final GUI save and actual train run.",
+        "The orchestrator can execute all 9 steps in dependency order without writing archives."
       ]
     },
     {
