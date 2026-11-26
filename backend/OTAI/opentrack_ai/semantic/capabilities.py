@@ -232,15 +232,29 @@ EVIDENCE_RANK = {
 
 def query(query="", objects=(), effects=(), include_unavailable=False, limit=100):
     expanded = query
+    # Chinese railway term expansions for AI orchestration queries.
     formation_terms = ("formation", "consist", "编组", "多机车", "拖车", "多人编组")
+    station_terms = ("station", "platform", "站台", "股道", "车站")
+    route_terms = ("route", "path", "itinerary", "进路", "路径", "咽喉")
+    timetable_terms = ("timetable", "course", "schedule", "时刻", "车次", "运营")
+    native_terms = ("native", "simulation", "run", "实跑", "开行", "运行", "验收")
     if any(term in expanded.casefold() for term in formation_terms):
         expanded += " formation train engine trailer"
-    # Chinese formation terms expand to English equivalents; the original
-    # Chinese term itself is not required to match capability text.
+    if any(term in expanded.casefold() for term in station_terms):
+        expanded += " station platform track"
+    if any(term in expanded.casefold() for term in route_terms):
+        expanded += " route path itinerary"
+    if any(term in expanded.casefold() for term in timetable_terms):
+        expanded += " timetable course service"
+    if any(term in expanded.casefold() for term in native_terms):
+        expanded += " native run evaluate evidence output"
+    # Chinese terms expand to English equivalents; the original Chinese
+    # characters are not required to match capability text.
     raw_terms = tuple(x.casefold() for x in expanded.split() if x)
-    formation_expanded = any(t in raw_terms for t in ("formation", "consist", "编组", "多机车", "拖车", "多人编组"))
-    if formation_expanded:
-        terms = tuple(t for t in raw_terms if t not in ("编组", "多机车", "拖车", "多人编组"))
+    chinese_terms = ("编组", "多机车", "拖车", "多人编组", "站台", "股道", "车站", "进路", "路径", "咽喉", "时刻", "车次", "运营", "实跑", "开行", "运行", "验收")
+    has_chinese = any(t in raw_terms for t in chinese_terms)
+    if has_chinese:
+        terms = tuple(t for t in raw_terms if t not in chinese_terms)
     else:
         terms = raw_terms
     wanted_objects = {x.casefold() for x in objects}
