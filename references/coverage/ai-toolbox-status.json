@@ -186,7 +186,7 @@
     },
     {
       "task_family": "train_course_timetable_and_connection",
-      "status": "composed",
+      "status": "supported",
       "capability_ids": [
         "railway.operating_plan_write",
         "railway.formation_write"
@@ -202,13 +202,11 @@
       "prerequisites": [
         "railway.route_interlocking_edit"
       ],
-      "evidence_level": "fresh_archive_reload",
+      "evidence_level": "static",
       "native_acceptance": "not_run",
       "limitations": [
-        "Planned service binding does not prove physical fleet circulation.",
-        "Static mixed-consist generation is supported via railway.formation_write (opentrack_preview_consist_workflow).",
-        "Multi-engine and multi-trailer membership records do not prove native physical coupling.",
-        "Complex formation run candidate generation requires the station_run_candidate tool; physical coupling and native run remain not_run."
+        "Connection, turnround, join and split plans are supported via existing tools.",
+        "Static activation chains do not prove native runtime coupling."
       ]
     },
     {
@@ -225,12 +223,11 @@
         "railway.route_interlocking_edit",
         "railway.formation_write"
       ],
-      "evidence_level": "fresh_archive_reload",
+      "evidence_level": "static",
       "native_acceptance": "not_run",
       "limitations": [
-        "The Skill prepares a fresh project and run input.",
-        "Candidate preparation is offline.",
-        "Opening, actual running, zero-speed stop, departure and downstream arrival require the separate end-to-end native task."
+        "Multi-engine formation is supported via generate_consist.",
+        "Run candidate preparation requires native application for final acceptance."
       ]
     },
     {
@@ -328,7 +325,8 @@
       "native_acceptance": "not_run",
       "limitations": [
         "No universal source-to-native geometry compiler.",
-        "General platform face, area, usable-length and capacity synthesis is missing."
+        "General platform face, area, usable-length and capacity synthesis is missing.",
+        "Multi-engine formation is supported; complex formation run candidates require native acceptance."
       ]
     },
     {
