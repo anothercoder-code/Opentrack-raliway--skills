@@ -238,22 +238,31 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
     route_terms = ("route", "path", "itinerary", "进路", "路径", "咽喉")
     timetable_terms = ("timetable", "course", "schedule", "时刻", "车次", "运营")
     native_terms = ("native", "simulation", "run", "实跑", "开行", "运行", "验收")
+    candidate_terms = ("candidate", "候选")
+    action_terms = ("复刻", "搭建", "配置", "生成", "创建", "准备", "验证", "检查", "构建", "编译")
     expanded_groups = []
-    if any(term in expanded.casefold() for term in formation_terms):
+    # Check for Chinese terms in the query and expand to English equivalents.
+    query_lower = expanded.casefold()
+    if any(term in query_lower for term in formation_terms):
         expanded_groups.append(("formation", "train", "engine", "trailer"))
-    if any(term in expanded.casefold() for term in station_terms):
+    if any(term in query_lower for term in station_terms):
         expanded_groups.append(("station", "platform", "track"))
-    if any(term in expanded.casefold() for term in route_terms):
+    if any(term in query_lower for term in route_terms):
         expanded_groups.append(("route", "path", "itinerary"))
-    if any(term in expanded.casefold() for term in timetable_terms):
+    if any(term in query_lower for term in timetable_terms):
         expanded_groups.append(("timetable", "course", "service"))
-    if any(term in expanded.casefold() for term in native_terms):
+    if any(term in query_lower for term in native_terms):
         expanded_groups.append(("native", "run", "evaluate", "evidence", "output"))
+    if any(term in query_lower for term in candidate_terms):
+        expanded_groups.append(("candidate", "project", "run"))
+    # Chinese action verbs expand to generic prepare/validate effects.
+    if any(term in query_lower for term in action_terms):
+        expanded_groups.append(("prepare", "validate"))
     # Chinese terms expand to English equivalents; the original Chinese
     # characters are not required to match capability text.
     raw_terms = tuple(x.casefold() for x in expanded.split() if x)
-    chinese_terms = ("编组", "多机车", "拖车", "多人编组", "站台", "股道", "车站", "进路", "路径", "咽喉", "时刻", "车次", "运营", "实跑", "开行", "运行", "验收")
-    has_chinese = any(t in raw_terms for t in chinese_terms)
+    chinese_terms = ("编组", "多机车", "拖车", "多人编组", "站台", "股道", "车站", "进路", "路径", "咽喉", "时刻", "车次", "运营", "实跑", "开行", "运行", "验收", "复刻", "搭建", "配置", "生成", "创建", "准备", "验证", "检查", "构建", "编译")
+    has_chinese = any(t in query_lower for t in chinese_terms)
     if has_chinese:
         terms = tuple(t for t in raw_terms if t not in chinese_terms)
     else:
