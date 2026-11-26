@@ -301,8 +301,9 @@
       "evidence_level": "native_simulation",
       "native_acceptance": "not_run",
       "limitations": [
-        "Historical Reading P9 evidence applies only to its recorded hashes and case.",
-        "Graphical and Inspector observations remain separate."
+        "Native evidence analysis requires the original OpenTrack application.",
+        "A22-A25 native acceptance checklist has been prepared.",
+        "Final native acceptance is deferred to the last phase."
       ]
     },
     {
@@ -338,7 +339,9 @@
       "evidence_level": "static",
       "native_acceptance": "not_run",
       "limitations": [
-        "Compound turnouts, slips, diamond crossings and ladder tracks fail closed with UNSUPPORTED_COMPOUND_TURNOUT."
+        "Compound turnouts, slips, diamond crossings and ladder tracks fail closed with UNSUPPORTED_COMPOUND_TURNOUT.",
+        "Explicit unavailable capability railway.unsupported_compound_turnout is returned for these queries.",
+        "Alternative: use simple turnouts or split the crossing into multiple simple turnout groups."
       ]
     }
   ],
