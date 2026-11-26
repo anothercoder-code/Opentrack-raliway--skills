@@ -51,7 +51,7 @@ save or export limits.
    distinct evidence levels.
 
 Use discovered `opentrack_*` tools or [scripts/ot.py](scripts/ot.py). When
-available, the `ai` profile exposes 23 compact entrypoints. They cover the 12
+available, the `ai` profile exposes 25 compact entrypoints. They cover the 13
 semantic capabilities (including formation_write for mixed consists), reality-station validation, project/schema inspection,
 route and operation preparation, AI workflow template validation, bound native-run verification, outcome
 aggregation and the hash-bound single-writer gateway. The 16 reviewed
