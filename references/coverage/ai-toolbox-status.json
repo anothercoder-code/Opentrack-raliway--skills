@@ -384,6 +384,8 @@
     "publication_gateway": true,
     "outcome_matrix": true,
     "missing_facts_handling": true,
-    "verified_at": "2026-11-26"
+    "ai_orchestration_tests": true,
+    "verified_at": "2026-11-26",
+    "test_count": 14
   }
 }
