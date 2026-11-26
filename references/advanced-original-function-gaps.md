@@ -21,8 +21,8 @@ denominator and do not require one dedicated solver per original method.
 |---|---:|
 | `ai` profile entrypoints | 25 |
 | `generation` profile tools | 219 |
-| `all` profile tools | 250 |
-| semantic capabilities | 12 |
+| `all` profile tools | 252 |
+| semantic capabilities | 13 |
 | reviewed publication writers | 16 |
 | blocked legacy geometry/editor tools | 8 |
 | historical requirement inventory | 176 |
