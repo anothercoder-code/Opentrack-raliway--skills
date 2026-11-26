@@ -235,7 +235,14 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
     formation_terms = ("formation", "consist", "编组", "多机车", "拖车", "多人编组")
     if any(term in expanded.casefold() for term in formation_terms):
         expanded += " formation train engine trailer"
-    terms = tuple(x.casefold() for x in expanded.split() if x)
+    # Chinese formation terms expand to English equivalents; the original
+    # Chinese term itself is not required to match capability text.
+    raw_terms = tuple(x.casefold() for x in expanded.split() if x)
+    formation_expanded = any(t in raw_terms for t in ("formation", "consist", "编组", "多机车", "拖车", "多人编组"))
+    if formation_expanded:
+        terms = tuple(t for t in raw_terms if t not in ("编组", "多机车", "拖车", "多人编组"))
+    else:
+        terms = raw_terms
     wanted_objects = {x.casefold() for x in objects}
     wanted_effects = set(effects)
     rows = []
