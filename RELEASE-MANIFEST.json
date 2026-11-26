@@ -3,7 +3,7 @@
   "edition": "maintained",
   "name": "opentrack-network-rail",
   "version": "0.33.1-zeroaccept1-v4",
-  "distribution_version": "2026-11-26-maintained-ai-toolbox-v3",
+  "distribution_version": "2026-11-26-maintained-ai-toolbox-v4",
   "files": {
     ".gitignore": {
       "bytes": 78,
@@ -3812,6 +3812,14 @@
     "SKILL.md": {
       "bytes": 9369,
       "sha256": "37e3be41ee5bfe48fd1e25e94e56f19a93c3d969bd4ab42e3b1a0eaa073b9446"
+    },
+    "backend/OTAI/opentrack_ai/semantic/orchestrator.py": {
+      "bytes": 14648,
+      "sha256": "59b95f11a9b222285d1a9d03c0880c02a7102ff1e23c0b1641d412dbe9fe879f"
+    },
+    "backend/OTAI/tests/test_semantic_orchestrator.py": {
+      "bytes": 14812,
+      "sha256": "77faab19b10444797e9e7e3bf93e45406d89226b426158674013a6b2dd11ccef"
     }
   }
 }
