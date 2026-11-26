@@ -487,7 +487,7 @@ def test_capability_catalog_resolves_to_registered_implementation_families(tmp_p
         for tool_name in capability.implementation_tools
     }
 
-    assert len(CAPABILITIES) == 12
+    assert len(CAPABILITIES) == 13
     assert implementation_tools <= registry._writer_tools.keys()
     assert REVIEWED_WRITERS <= registry._writer_tools.keys()
     assert all(not registry._writer_tools[name].read_only for name in REVIEWED_WRITERS)

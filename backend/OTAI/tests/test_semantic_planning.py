@@ -59,7 +59,7 @@ def test_semantic_capabilities_are_composable_and_have_evidence_limits():
     assert "railway.inspect_project" in selected_ids
     assert "railway.plan_information_only" in selected_ids
     assert "railway.route_interlocking_edit" in selected_ids
-    assert all(row.implementation_tools for row in BY_ID.values())
+    assert all(row.implementation_tools for row in BY_ID.values() if row.status == "available")
     assert all(row.limits for row in BY_ID.values())
 
 

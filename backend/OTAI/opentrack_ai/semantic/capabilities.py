@@ -30,6 +30,20 @@ class Capability:
 # of treating every original function as a separate end-user command.
 CAPABILITIES = (
     Capability(
+        "railway.unsupported_compound_turnout",
+        "Explicitly unsupported compound turnout, diamond crossing and ladder track geometry",
+        ("inspect",),
+        ("compound_turnout", "diamond_crossing", "ladder_track", "crossover"),
+        (),
+        (),
+        ("static",),
+        (
+            "Compound turnouts, slips, diamond crossings and ladder tracks fail closed with UNSUPPORTED_COMPOUND_TURNOUT.",
+            "Use simple turnouts or split the crossing into multiple simple turnout groups instead.",
+        ),
+        status="unavailable",
+    ),
+    Capability(
         "railway.inspect_project",
         "Inspect selected native project, identities and basic topology",
         ("inspect", "validate"),
@@ -214,6 +228,7 @@ CAPABILITIES = (
 
 BY_ID = {row.capability_id: row for row in CAPABILITIES}
 DEPENDENCY_ORDER = {
+    "railway.unsupported_compound_turnout": 0,
     "railway.inspect_project": 0,
     "railway.plan_information_only": 1,
     "railway.reality_station_plan": 2,
@@ -252,6 +267,7 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
     vehicle_terms = ("vehicle", "车辆", "机车", "rolling", "stock", "车厢")
     publication_terms = ("publish", "发布", "preview", "预览", "rollback", "回滚", "execute", "执行")
     evaluation_terms = ("evaluate", "评测", "评估", "matrix", "矩阵", "outcome", "结果")
+    compound_terms = ("compound", "diamond", "ladder", "交叉渡线", "复式交分", "渡线", "交叉")
     expanded_groups = []
     # Check for Chinese terms in the query and expand to English equivalents.
     query_lower = expanded.casefold()
@@ -279,13 +295,15 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
         expanded_groups.append(("publish", "preview", "rollback", "execute", "candidate", "project"))
     if any(term in query_lower for term in evaluation_terms):
         expanded_groups.append(("evaluate", "outcome", "evidence", "verify"))
+    if any(term in query_lower for term in compound_terms):
+        expanded_groups.append(("compound_turnout", "diamond_crossing", "ladder_track"))
     # Chinese action verbs expand to generic prepare/validate effects.
     if any(term in query_lower for term in action_terms):
         expanded_groups.append(("prepare", "validate"))
     # Chinese terms expand to English equivalents; the original Chinese
     # characters are not required to match capability text.
     raw_terms = tuple(x.casefold() for x in expanded.split() if x)
-    chinese_terms = ("编组", "多机车", "拖车", "多人编组", "站台", "股道", "车站", "进路", "路径", "咽喉", "时刻", "车次", "运营", "实跑", "开行", "运行", "验收", "复刻", "搭建", "配置", "生成", "创建", "准备", "验证", "检查", "构建", "编译", "拓扑", "站场", "布局", "连接", "信号", "联锁", "道岔", "调车", "转线", "调轨", "车辆", "机车", "车厢", "发布", "预览", "回滚", "执行", "评测", "评估", "矩阵", "结果")
+    chinese_terms = ("编组", "多机车", "拖车", "多人编组", "站台", "股道", "车站", "进路", "路径", "咽喉", "时刻", "车次", "运营", "实跑", "开行", "运行", "验收", "复刻", "搭建", "配置", "生成", "创建", "准备", "验证", "检查", "构建", "编译", "拓扑", "站场", "布局", "连接", "信号", "联锁", "道岔", "调车", "转线", "调轨", "车辆", "机车", "车厢", "发布", "预览", "回滚", "执行", "评测", "评估", "矩阵", "结果", "交叉渡线", "复式交分", "渡线", "交叉")
     has_chinese = any(t in query_lower for t in chinese_terms)
     if has_chinese:
         terms = tuple(t for t in raw_terms if t not in chinese_terms)
