@@ -79,7 +79,17 @@ def verify(args: VerifyOutcomesRequest):
     for assertion in args.plan.assertions:
         step = None
         if assertion.capability_id:
+            # First try exact action_id match, then capability_id-derived match.
             step = steps.get(assertion.capability_id.replace(".", "_"))
+            if step is None:
+                # Fall back to finding any step whose action has the matching capability_id.
+                action_by_capability = {
+                    row.capability_id: row.action_id
+                    for row in args.plan.actions
+                }
+                derived_action_id = action_by_capability.get(assertion.capability_id)
+                if derived_action_id:
+                    step = steps.get(derived_action_id)
         required = EVIDENCE_RANK[assertion.required_evidence]
         if step is None:
             status = "not_run"
