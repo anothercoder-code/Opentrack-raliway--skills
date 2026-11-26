@@ -1,6 +1,12 @@
 """Semantic capability catalog over the existing audited tool families."""
 
 from dataclasses import asdict, dataclass
+import re
+
+
+def _word_match(term: str, text: str) -> bool:
+    """Check if term appears as a whole word in text."""
+    return bool(re.search(r"\b" + re.escape(term) + r"\b", text))
 
 
 @dataclass(frozen=True)
@@ -233,18 +239,24 @@ EVIDENCE_RANK = {
 def query(query="", objects=(), effects=(), include_unavailable=False, limit=100):
     expanded = query
     # Chinese railway term expansions for AI orchestration queries.
-    formation_terms = ("formation", "consist", "编组", "多机车", "拖车", "多人编组")
+    formation_terms = ("consist", "编组", "多机车", "拖车", "多人编组", "mixed_consist")
     station_terms = ("station", "platform", "站台", "股道", "车站")
     route_terms = ("route", "path", "itinerary", "进路", "路径", "咽喉")
     timetable_terms = ("timetable", "course", "schedule", "时刻", "车次", "运营")
     native_terms = ("native", "simulation", "run", "实跑", "开行", "运行", "验收")
     candidate_terms = ("candidate", "候选")
     action_terms = ("复刻", "搭建", "配置", "生成", "创建", "准备", "验证", "检查", "构建", "编译")
+    topology_terms = ("topology", "拓扑", "站场", "布局", "连接")
+    signal_terms = ("signal", "信号", "联锁", "道岔", "interlocking", "switch", "turnout")
+    shunting_terms = ("shunting", "调车", "转线", "调轨")
+    vehicle_terms = ("vehicle", "车辆", "机车", "rolling", "stock", "车厢")
+    publication_terms = ("publish", "发布", "preview", "预览", "rollback", "回滚", "execute", "执行")
+    evaluation_terms = ("evaluate", "评测", "评估", "matrix", "矩阵", "outcome", "结果")
     expanded_groups = []
     # Check for Chinese terms in the query and expand to English equivalents.
     query_lower = expanded.casefold()
     if any(term in query_lower for term in formation_terms):
-        expanded_groups.append(("formation", "train", "engine", "trailer"))
+        expanded_groups.append(("engine", "trailer", "consist"))
     if any(term in query_lower for term in station_terms):
         expanded_groups.append(("station", "platform", "track"))
     if any(term in query_lower for term in route_terms):
@@ -255,13 +267,25 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
         expanded_groups.append(("native", "run", "evaluate", "evidence", "output"))
     if any(term in query_lower for term in candidate_terms):
         expanded_groups.append(("candidate", "project", "run"))
+    if any(term in query_lower for term in topology_terms):
+        expanded_groups.append(("topology", "track", "edge", "vertex", "connectivity"))
+    if any(term in query_lower for term in signal_terms):
+        expanded_groups.append(("signal", "interlocking", "route", "protection"))
+    if any(term in query_lower for term in shunting_terms):
+        expanded_groups.append(("shunting", "movement", "track"))
+    if any(term in query_lower for term in vehicle_terms):
+        expanded_groups.append(("vehicle", "engine", "formation", "stock"))
+    if any(term in query_lower for term in publication_terms):
+        expanded_groups.append(("publish", "preview", "rollback", "execute", "candidate", "project"))
+    if any(term in query_lower for term in evaluation_terms):
+        expanded_groups.append(("evaluate", "outcome", "evidence", "verify"))
     # Chinese action verbs expand to generic prepare/validate effects.
     if any(term in query_lower for term in action_terms):
         expanded_groups.append(("prepare", "validate"))
     # Chinese terms expand to English equivalents; the original Chinese
     # characters are not required to match capability text.
     raw_terms = tuple(x.casefold() for x in expanded.split() if x)
-    chinese_terms = ("编组", "多机车", "拖车", "多人编组", "站台", "股道", "车站", "进路", "路径", "咽喉", "时刻", "车次", "运营", "实跑", "开行", "运行", "验收", "复刻", "搭建", "配置", "生成", "创建", "准备", "验证", "检查", "构建", "编译")
+    chinese_terms = ("编组", "多机车", "拖车", "多人编组", "站台", "股道", "车站", "进路", "路径", "咽喉", "时刻", "车次", "运营", "实跑", "开行", "运行", "验收", "复刻", "搭建", "配置", "生成", "创建", "准备", "验证", "检查", "构建", "编译", "拓扑", "站场", "布局", "连接", "信号", "联锁", "道岔", "调车", "转线", "调轨", "车辆", "机车", "车厢", "发布", "预览", "回滚", "执行", "评测", "评估", "矩阵", "结果")
     has_chinese = any(t in query_lower for t in chinese_terms)
     if has_chinese:
         terms = tuple(t for t in raw_terms if t not in chinese_terms)
@@ -280,9 +304,9 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
             (capability.capability_id, capability.title, *capability.objects)
         ).casefold()
         if use_group_or:
-            # At least one expanded group must have all its terms match.
+            # At least one term from each expanded group must match.
             group_match = any(
-                all(term in text for term in group) for group in expanded_groups
+                any(_word_match(term, text) for term in group) for group in expanded_groups
             )
             if not group_match:
                 continue
