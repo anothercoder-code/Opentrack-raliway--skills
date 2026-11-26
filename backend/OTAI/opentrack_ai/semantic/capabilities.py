@@ -238,16 +238,17 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
     route_terms = ("route", "path", "itinerary", "进路", "路径", "咽喉")
     timetable_terms = ("timetable", "course", "schedule", "时刻", "车次", "运营")
     native_terms = ("native", "simulation", "run", "实跑", "开行", "运行", "验收")
+    expanded_groups = []
     if any(term in expanded.casefold() for term in formation_terms):
-        expanded += " formation train engine trailer"
+        expanded_groups.append(("formation", "train", "engine", "trailer"))
     if any(term in expanded.casefold() for term in station_terms):
-        expanded += " station platform track"
+        expanded_groups.append(("station", "platform", "track"))
     if any(term in expanded.casefold() for term in route_terms):
-        expanded += " route path itinerary"
+        expanded_groups.append(("route", "path", "itinerary"))
     if any(term in expanded.casefold() for term in timetable_terms):
-        expanded += " timetable course service"
+        expanded_groups.append(("timetable", "course", "service"))
     if any(term in expanded.casefold() for term in native_terms):
-        expanded += " native run evaluate evidence output"
+        expanded_groups.append(("native", "run", "evaluate", "evidence", "output"))
     # Chinese terms expand to English equivalents; the original Chinese
     # characters are not required to match capability text.
     raw_terms = tuple(x.casefold() for x in expanded.split() if x)
@@ -257,6 +258,9 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
         terms = tuple(t for t in raw_terms if t not in chinese_terms)
     else:
         terms = raw_terms
+    # If Chinese terms were expanded, use OR logic within each group
+    # and require at least one group to match.
+    use_group_or = bool(expanded_groups) and has_chinese
     wanted_objects = {x.casefold() for x in objects}
     wanted_effects = set(effects)
     rows = []
@@ -266,7 +270,14 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
         text = " ".join(
             (capability.capability_id, capability.title, *capability.objects)
         ).casefold()
-        if terms and not all(term in text for term in terms):
+        if use_group_or:
+            # At least one expanded group must have all its terms match.
+            group_match = any(
+                all(term in text for term in group) for group in expanded_groups
+            )
+            if not group_match:
+                continue
+        elif terms and not all(term in text for term in terms):
             continue
         if wanted_objects and not wanted_objects.intersection(capability.objects):
             continue
