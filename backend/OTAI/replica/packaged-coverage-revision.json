@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "interface_version": "0.33.1-zeroaccept1-v4",
-  "created_at": "2026-11-27T14:05:38.197001+00:00",
+  "created_at": "2026-11-27T15:30:08.427291+00:00",
   "content_sha256": "9b8b3b0d871298145a5ec740c4acccd07fc081339580b3a2d37a347cd4add7f5",
   "path_root": "skill",
   "scope": "Package code/report freshness only; metadata does not re-certify native behavior",
