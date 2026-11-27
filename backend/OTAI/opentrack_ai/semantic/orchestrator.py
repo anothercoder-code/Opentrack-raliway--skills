@@ -435,7 +435,12 @@ def execute_plan(
             break
 
         # Force publication mode for steps that require it.
-        if action.publication == "explicit_publish" and not allow_explicit_publish:
+        is_read_only = bool(getattr(tool, "read_only", False))
+        if (
+            action.publication == "explicit_publish"
+            and not is_read_only
+            and not allow_explicit_publish
+        ):
             receipts.append(
                 _make_receipt(
                     step_hash=_step_hash(action, arguments, tool_name),
@@ -452,7 +457,7 @@ def execute_plan(
         try:
             # Delegate to the single-writer publication gateway for
             # steps that are bound to a reviewed writer.
-            if action.publication == "explicit_publish":
+            if action.publication == "explicit_publish" and not is_read_only:
                 publish_request = InvokeRailwayWriterRequest(
                     plan=plan,
                     expected_plan_id=expected_plan_id,
@@ -474,7 +479,11 @@ def execute_plan(
                     step_hash=step_hash,
                     action=action,
                     tool_name=tool_name,
-                    status="published" if action.publication == "explicit_publish" else "completed",
+                    status=(
+                        "published"
+                        if action.publication == "explicit_publish" and not is_read_only
+                        else "completed"
+                    ),
                     result=result,
                     rollback_action=rollback_action,
                 )

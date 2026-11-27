@@ -86,26 +86,50 @@ def test_unsupported_example_preserves_the_missing_native_capability():
 @pytest.mark.parametrize(
     ("kind", "expected"),
     [
-        ("compound_turnout", "UNSUPPORTED_COMPOUND_TURNOUT"),
-        ("crossover", "UNSUPPORTED_COMPOUND_TURNOUT"),
-        ("diamond_crossing", "UNSUPPORTED_COMPOUND_TURNOUT"),
-        ("ladder_track", "UNSUPPORTED_COMPOUND_TURNOUT"),
+        ("compound_turnout", "TURNOUT_LINK_INCOMPLETE"),
+        ("crossover", "TURNOUT_LINK_INCOMPLETE"),
+        ("diamond_crossing", "TURNOUT_LINK_INCOMPLETE"),
+        ("single_slip_switch", "TURNOUT_LINK_INCOMPLETE"),
+        ("double_slip_switch", "TURNOUT_LINK_INCOMPLETE"),
+        ("scissors_crossover", "TURNOUT_LINK_INCOMPLETE"),
+        ("ladder_track", "TURNOUT_LINK_INCOMPLETE"),
     ],
 )
-def test_compound_throat_kinds_are_fail_closed(kind, expected):
+def test_compound_throat_kinds_need_turnout_id_and_leg(kind, expected):
     plan = example()
-    plan["directed_links"][1]["kind"] = kind
+    link = plan["directed_links"][1]
+    link["kind"] = kind
+    link["turnout_id"] = None
+    link["turnout_leg"] = None
     report = validate_reality_station_plan(plan)
 
-    assert report["status"] == "unsupported"
+    assert report["status"] == "invalid"
     assert expected in codes(report)
     assert report["ready_for_offline_composition"] is False
-    assertion = next(
-        row
-        for row in report["assertions"]
-        if row["assertion_id"] == "throats.explicit_directed_connectivity"
-    )
-    assert assertion["status"] == "unsupported"
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "compound_turnout",
+        "crossover",
+        "diamond_crossing",
+        "single_slip_switch",
+        "double_slip_switch",
+        "scissors_crossover",
+        "ladder_track",
+    ],
+)
+def test_compound_throat_kinds_accepted_with_turnout_metadata(kind):
+    plan = example()
+    link = plan["directed_links"][1]
+    link["kind"] = kind
+    link["turnout_id"] = "tw_01"
+    link["turnout_leg"] = "main"
+    report = validate_reality_station_plan(plan)
+
+    assert report["status"] == "valid_for_offline_planning"
+    assert report["ready_for_offline_composition"] is True
 
 
 def test_noncontiguous_platform_span_is_not_inferred_from_nearby_edges():
@@ -138,7 +162,7 @@ def test_noncontiguous_platform_span_is_not_inferred_from_nearby_edges():
 def test_platform_crossing_a_turnout_is_rejected_as_an_internal_boundary():
     plan = example()
     plan["platform_spans"][0]["ordered_native_edges"][0]["transition_after"] = (
-        "compound_turnout"
+        "turnout"
     )
     report = validate_reality_station_plan(plan)
     assert report["status"] == "unsupported"

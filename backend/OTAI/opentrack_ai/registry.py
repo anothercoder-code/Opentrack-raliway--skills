@@ -200,6 +200,17 @@ class Registry:
             raise APIError('UNKNOWN_TOOL','The selected reviewed writer is not registered.',name)
         return self._dispatch(name,arguments,self._writer_tools)
 
+    def dispatch_reader(self,name,arguments):
+        """Dispatch a hidden reviewed read-only inspector or analyzer from the semantic bridge."""
+        if self.profile not in ('ai', 'all'):
+            raise APIError('UNKNOWN_TOOL','The read-only inspection bridge is not available in this profile.',name)
+        if name not in self._writer_tools:
+            raise APIError('UNKNOWN_TOOL','The selected reviewed reader is not registered.',name)
+        tool=self._writer_tools[name]
+        if not getattr(tool,'read_only',False):
+            raise APIError('INSPECTOR_TOOL_REFUSED','The selected tool is not read-only.',name)
+        return self._dispatch(name,arguments,self._writer_tools)
+
     def _dispatch(self,name,arguments,available):
         if name not in available:raise APIError('UNKNOWN_TOOL','Use the tools endpoint/list command to discover supported tool names.',name)
         tool=available[name]

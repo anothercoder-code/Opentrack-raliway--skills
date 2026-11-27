@@ -75,6 +75,18 @@
       "physical_coupling_status": "not_run"
     }
   ],
+  "occupied_entry": [
+    {
+      "route_id": "REPLACE_route_id",
+      "entrance_signal_id": "REPLACE_signal_id_or_null",
+      "mode": "speed | time | speed_and_time",
+      "occupied_entry_speed_kmh": "REPLACE_number_or_null",
+      "occupied_entry_wait_s": "REPLACE_number_or_null",
+      "signal_allow_occupied_entry": true,
+      "static_status": "not_run | planned | unsupported",
+      "native_status": "not_run"
+    }
+  ],
   "run_configuration": {
     "window_days": "REPLACE_integer_or_null",
     "simulation_start_s": "REPLACE_integer_seconds_or_null",

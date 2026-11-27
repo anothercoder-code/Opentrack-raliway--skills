@@ -51,6 +51,7 @@ MODULES += (
     'dispatching_rules_otd',
     'pathfinding_tools',
     'signal_operating_tools',
+    'circulation_preflight',
 )
 
 def tool_definitions(root):

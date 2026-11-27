@@ -87,7 +87,9 @@ def add_platform_rectangle(blob, area, drawing_side, width_m=None):
         'class': 'OTRectModel',
         'drawing_side': drawing_side,
         'drawing_rect': [x, y, width_drawn, height_drawn],
+        'length_m': area['length_m'],
         'width_m': width_m,
+        'nominal_area_m2': round(float(area['length_m']) * float(width_m), 6) if width_m is not None else None,
         'width_scale': 'relative_to_platform_edge' if width_m is not None else 'schematic',
         'area_edge_id': area['area_edge_id'],
     }

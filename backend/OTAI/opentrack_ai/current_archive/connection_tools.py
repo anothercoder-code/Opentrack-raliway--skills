@@ -25,6 +25,7 @@ class Bound(Input):
     course_id: Name
     index: Ordinal
     target_course_id: Name
+    target_visit_index: Ordinal | None = None
 Operation=Annotated[Delete|Bound,Field(discriminator='action')]
 class ApplyConnections(Save):
     sources: Sources

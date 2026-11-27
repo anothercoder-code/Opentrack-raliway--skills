@@ -20,24 +20,24 @@ denominator and do not require one dedicated solver per original method.
 | Item | Current count |
 |---|---:|
 | `ai` profile entrypoints | 29 |
-| `generation` profile tools | 219 |
-| `all` profile tools | 252 |
-| semantic capabilities | 19 |
-| reviewed publication writers | 66 |
+| `generation` profile tools | 220 |
+| `all` profile tools | 253 |
+| semantic capabilities | 21 |
+| reviewed publication writers | 129 |
 | blocked legacy geometry/editor tools | 8 |
 | historical requirement inventory | 176 |
 | bounded archive-function records | 89 (65 write, 24 read) |
-| capability implementation tools | 83 |
+| capability implementation tools | 195 |
 | direct AI capability tools | 18 |
-| bridge-reachable reviewed writers | 66 |
-| low-level writers hidden from `ai` | 65 |
+| bridge-reachable reviewed writers | 129 |
+| low-level writers hidden from `ai` | 128 |
 
 The `ai` profile exposes planning, inspection, reality-station and bound-run
 validation, operation/route preparation, outcome aggregation, multi-step
 preview/execution orchestration (`opentrack_preview_railway_plan` and
 `opentrack_execute_railway_plan` with `step_inputs`) and
 `opentrack_publish_railway_plan`. Detail-level writers stay hidden behind the
-66-writer allowlist, while `opentrack_get_railway_capabilities` exposes their
+129-writer allowlist, while `opentrack_get_railway_capabilities` exposes their
 live Pydantic input schemas on demand via `include_tool_schemas=true`. The
 single-action bridge executes one action from a hash-bound compiled plan with
 one writer named by that action, and the orchestrator composes those reviewed
@@ -67,7 +67,7 @@ The live machine-readable snapshot is
 | Native evidence analysis | `requires_native_app` | Bound run and verification readers | Only supplied original-run outputs count as native simulation |
 | End-to-end station replication and normal train run | `composed` (offline candidate) / `requires_native_app` (runtime acceptance) | Inspection, topology, facilities, Route, timetable, formation and candidate tools plus original OpenTrack | Offline composition reaches run-candidate preparation while actual load, Save, reload, stop, departure and arrival remain `not_run` |
 | General real-station compiler | `partial` | Validator plus bounded network and RailML writers | No universal source-to-native geometry compiler; see the verified sub-item ledger below |
-| Compound throat geometry | `unreachable` | None proven | Fails with `UNSUPPORTED_COMPOUND_TURNOUT` |
+| Compound throat geometry | `supported` (validation) | `reality_station_semantics.py` accepts `compound_turnout`, `crossover`, `diamond_crossing`, `single_slip_switch`, `double_slip_switch`, `scissors_crossover` and `ladder_track` with required `turnout_id`/`turnout_leg`; unknown kinds still fail closed with `UNSUPPORTED_COMPOUND_TURNOUT` | Validation layer only; native write path requires reviewed geometry builders |
 
 ### General real-station compiler: verified sub-item ledger
 
@@ -91,7 +91,7 @@ a real capability-extension gap.
 ## Native write scope
 
 The current AI toolbox can publish these bounded native domains through the
-66 reviewed writers (65 hidden behind the publication gateway and orchestrator, plus `opentrack_preview_consist_workflow` directly visible):
+129 reviewed writers (128 hidden behind the publication gateway and orchestrator, plus `opentrack_preview_consist_workflow` directly visible):
 
 - Bounded network archives with explicit Vertex, Edge, signal, Route, Path and
   Itinerary identities.
@@ -123,7 +123,9 @@ The current AI toolbox can publish these bounded native domains through the
 The following are not generally native-writable through one arbitrary request:
 
 - A universal source-to-native real-station compiler.
-- Arbitrary compound turnout, slip, diamond-crossing and ladder-throat geometry.
+- Arbitrary compound turnout, slip, diamond-crossing and ladder-throat geometry
+  (validation accepts the seven named compound kinds with turnout metadata;
+  native write requires reviewed geometry builders per kind).
 - General island area and capacity synthesis (platform width drawing and RailML
   height passthrough are covered in the sub-item ledger above).
 - Native visual GUI lamp presentation and complete proprietary signal-system
@@ -215,7 +217,9 @@ Representative implementation tests are
 - General island area and capacity synthesis. Platform width has a
   test-covered native drawing path and height is carried from RailML (see the
   sub-item ledger); only the undefined area/capacity model remains open.
-- Arbitrary compound turnouts, slips, diamond crossings and ladder geometry.
+- Arbitrary compound turnouts, slips, diamond crossings and ladder geometry
+  (semantic validation layer covered; native geometry builders remain the
+  capability-extension boundary).
 - Native visual GUI lamp rendering and proprietary signal-system behavior
   beyond the 32 audited Signal11 types and bounded saved-parameter/aspect tools.
 - General deadlock prevention and static proof of fail-safe behavior.

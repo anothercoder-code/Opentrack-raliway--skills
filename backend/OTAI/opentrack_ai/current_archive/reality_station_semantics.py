@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import date
+import math
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import Annotated, Literal
 
@@ -41,7 +42,7 @@ SUPPORTED_LINK_KINDS = {
     "cross_document_connector",
     "simple_turnout",
 }
-UNSUPPORTED_LINK_KINDS = {
+COMPOUND_LINK_KINDS = {
     "compound_turnout",
     "crossover",
     "diamond_crossing",
@@ -50,13 +51,9 @@ UNSUPPORTED_LINK_KINDS = {
     "scissors_crossover",
     "ladder_track",
 }
+SUPPORTED_LINK_KINDS = SUPPORTED_LINK_KINDS | COMPOUND_LINK_KINDS
+UNSUPPORTED_LINK_KINDS: set[str] = set()
 UNSUPPORTED_PLATFORM_BOUNDARIES = {
-    "compound_turnout",
-    "crossover",
-    "diamond_crossing",
-    "single_slip_switch",
-    "double_slip_switch",
-    "scissors_crossover",
     "turnout",
     "connector",
     "unknown",
@@ -85,6 +82,7 @@ class Track(Input):
 class PlatformFace(Input):
     platform_id: IdText
     island_id: IdText | None = None
+    platform_type: Literal["island", "side"] | None = None
     track_id: IdText
     face: Literal["left", "right"]
     direction: Literal["up", "down"]
@@ -92,7 +90,12 @@ class PlatformFace(Input):
     end_position_m: Number
     usable_length_m: Number
     width_m: Number | None = None
+    effective_width_m: Number | None = None
     height_mm: StrictInt | None = None
+    gross_area_m2: Number | None = None
+    usable_area_m2: Number | None = None
+    standing_density_pax_per_m2: Number | None = None
+    standing_capacity_pax: StrictInt | None = None
     stop_post_id: IdText | None = None
     exit_signal_id: IdText
     source_ids: SourceIds
@@ -656,6 +659,221 @@ def validate_reality_station_plan(plan):
                     {"platform_id": face.platform_id},
                 )
             )
+        if face.platform_type == "island" and face.island_id is None:
+            issues.append(
+                _issue(
+                    "PLATFORM_TYPE_ISLAND_ID_MISMATCH",
+                    "error",
+                    "An island platform face must declare an island_id.",
+                    {"platform_id": face.platform_id},
+                )
+            )
+        elif face.platform_type == "side" and face.island_id is not None:
+            issues.append(
+                _issue(
+                    "PLATFORM_TYPE_ISLAND_ID_MISMATCH",
+                    "error",
+                    "A side platform face cannot declare an island_id.",
+                    {"platform_id": face.platform_id, "island_id": face.island_id},
+                )
+            )
+        if face.width_m is not None and face.width_m <= 0:
+            issues.append(
+                _issue(
+                    "PLATFORM_WIDTH_INVALID",
+                    "error",
+                    "Platform width_m must be positive.",
+                    {"platform_id": face.platform_id, "width_m": face.width_m},
+                )
+            )
+        if face.height_mm is not None and face.height_mm <= 0:
+            issues.append(
+                _issue(
+                    "PLATFORM_HEIGHT_INVALID",
+                    "error",
+                    "Platform height_mm must be positive.",
+                    {"platform_id": face.platform_id, "height_mm": face.height_mm},
+                )
+            )
+        if face.effective_width_m is not None:
+            if face.effective_width_m <= 0:
+                issues.append(
+                    _issue(
+                        "PLATFORM_EFFECTIVE_WIDTH_INVALID",
+                        "error",
+                        "Platform effective_width_m must be positive.",
+                        {
+                            "platform_id": face.platform_id,
+                            "effective_width_m": face.effective_width_m,
+                        },
+                    )
+                )
+            elif (
+                face.width_m is not None
+                and face.width_m > 0
+                and face.effective_width_m > face.width_m + 1e-6
+            ):
+                issues.append(
+                    _issue(
+                        "PLATFORM_EFFECTIVE_WIDTH_EXCEEDS_WIDTH",
+                        "error",
+                        "Platform effective_width_m cannot exceed width_m.",
+                        {
+                            "platform_id": face.platform_id,
+                            "effective_width_m": face.effective_width_m,
+                            "width_m": face.width_m,
+                        },
+                    )
+                )
+        declared_span_len = face.end_position_m - face.start_position_m
+        if face.gross_area_m2 is not None:
+            if face.gross_area_m2 <= 0:
+                issues.append(
+                    _issue(
+                        "PLATFORM_AREA_INVALID",
+                        "error",
+                        "Platform gross_area_m2 must be positive.",
+                        {
+                            "platform_id": face.platform_id,
+                            "gross_area_m2": face.gross_area_m2,
+                        },
+                    )
+                )
+            elif (
+                face.width_m is not None
+                and face.width_m > 0
+                and declared_span_len > 0
+                and face.gross_area_m2 > declared_span_len * face.width_m + 1e-3
+            ):
+                issues.append(
+                    _issue(
+                        "PLATFORM_AREA_EXCEEDS_ENVELOPE",
+                        "error",
+                        "Platform gross_area_m2 exceeds length multiplied by width_m.",
+                        {
+                            "platform_id": face.platform_id,
+                            "gross_area_m2": face.gross_area_m2,
+                            "envelope_area_m2": round(
+                                float(declared_span_len) * float(face.width_m), 6
+                            ),
+                        },
+                    )
+                )
+        if face.usable_area_m2 is not None:
+            if face.usable_area_m2 <= 0:
+                issues.append(
+                    _issue(
+                        "PLATFORM_AREA_INVALID",
+                        "error",
+                        "Platform usable_area_m2 must be positive.",
+                        {
+                            "platform_id": face.platform_id,
+                            "usable_area_m2": face.usable_area_m2,
+                        },
+                    )
+                )
+            if (
+                face.gross_area_m2 is not None
+                and face.gross_area_m2 > 0
+                and face.usable_area_m2 > face.gross_area_m2 + 1e-6
+            ):
+                issues.append(
+                    _issue(
+                        "PLATFORM_USABLE_AREA_EXCEEDS_GROSS",
+                        "error",
+                        "Platform usable_area_m2 cannot exceed gross_area_m2.",
+                        {
+                            "platform_id": face.platform_id,
+                            "usable_area_m2": face.usable_area_m2,
+                            "gross_area_m2": face.gross_area_m2,
+                        },
+                    )
+                )
+            eff_w = (
+                face.effective_width_m
+                if face.effective_width_m is not None
+                else face.width_m
+            )
+            if (
+                eff_w is not None
+                and eff_w > 0
+                and face.usable_length_m > 0
+                and face.usable_area_m2 > face.usable_length_m * eff_w + 1e-3
+            ):
+                issues.append(
+                    _issue(
+                        "PLATFORM_USABLE_AREA_EXCEEDS_ENVELOPE",
+                        "error",
+                        "Platform usable_area_m2 exceeds usable_length_m multiplied by effective width.",
+                        {
+                            "platform_id": face.platform_id,
+                            "usable_area_m2": face.usable_area_m2,
+                            "envelope_usable_area_m2": round(
+                                float(face.usable_length_m) * float(eff_w), 6
+                            ),
+                        },
+                    )
+                )
+        if (
+            face.standing_density_pax_per_m2 is not None
+            and face.standing_density_pax_per_m2 <= 0
+        ):
+            issues.append(
+                _issue(
+                    "PLATFORM_STANDING_DENSITY_INVALID",
+                    "error",
+                    "Platform standing_density_pax_per_m2 must be positive.",
+                    {
+                        "platform_id": face.platform_id,
+                        "standing_density_pax_per_m2": face.standing_density_pax_per_m2,
+                    },
+                )
+            )
+        if face.standing_capacity_pax is not None and face.standing_capacity_pax < 0:
+            issues.append(
+                _issue(
+                    "PLATFORM_STANDING_CAPACITY_INVALID",
+                    "error",
+                    "Platform standing_capacity_pax must be nonnegative.",
+                    {
+                        "platform_id": face.platform_id,
+                        "standing_capacity_pax": face.standing_capacity_pax,
+                    },
+                )
+            )
+        ref_usable_area = face.usable_area_m2
+        if ref_usable_area is None:
+            eff_w = (
+                face.effective_width_m
+                if face.effective_width_m is not None
+                else face.width_m
+            )
+            if eff_w is not None and eff_w > 0 and face.usable_length_m > 0:
+                ref_usable_area = float(face.usable_length_m) * float(eff_w)
+        if (
+            face.standing_capacity_pax is not None
+            and face.standing_capacity_pax >= 0
+            and face.standing_density_pax_per_m2 is not None
+            and face.standing_density_pax_per_m2 > 0
+            and ref_usable_area is not None
+            and ref_usable_area > 0
+        ):
+            max_capacity = math.floor(
+                float(ref_usable_area) * float(face.standing_density_pax_per_m2) + 1e-6
+            )
+            if face.standing_capacity_pax > max_capacity + 1:
+                issues.append(
+                    _issue(
+                        "PLATFORM_STANDING_CAPACITY_EXCEEDS_DENSITY",
+                        "error",
+                        "Platform standing_capacity_pax exceeds usable area multiplied by standing_density_pax_per_m2.",
+                        {
+                            "platform_id": face.platform_id,
+                            "standing_capacity_pax": face.standing_capacity_pax,
+                            "max_capacity_pax": max_capacity,
+                        },
+                    )
+                )
     checks["platforms.track_direction_binding"] = not any(
         row["code"]
         in {
@@ -689,8 +907,153 @@ def validate_reality_station_plan(plan):
                     "track_ids": sorted(track_ids),
                 },
             )
+        widths = [face.width_m for face in island_faces if face.width_m is not None]
+        if len(widths) == 2 and abs(float(widths[0]) - float(widths[1])) > 1e-6:
+            issues.append(
+                _issue(
+                    "ISLAND_WIDTH_MISMATCH",
+                    "error",
+                    "Two faces on the same island must share the same width_m.",
+                    {"island_id": island_id, "widths_m": widths},
+                )
+            )
+        heights = [face.height_mm for face in island_faces if face.height_mm is not None]
+        if len(heights) == 2 and heights[0] != heights[1]:
+            issues.append(
+                _issue(
+                    "ISLAND_HEIGHT_MISMATCH",
+                    "error",
+                    "Two faces on the same island must share the same height_mm.",
+                    {"island_id": island_id, "heights_mm": heights},
+                )
+            )
+        for attr in ("gross_area_m2", "usable_area_m2", "standing_capacity_pax"):
+            vals = [getattr(face, attr) for face in island_faces if getattr(face, attr) is not None]
+            if len(vals) == 2 and abs(float(vals[0]) - float(vals[1])) > 1e-6:
+                issues.append(
+                    _issue(
+                        "ISLAND_AREA_CAPACITY_MISMATCH",
+                        "error",
+                        f"Two faces on the same island must declare matching shared {attr}.",
+                        {"island_id": island_id, "field": attr, "values": vals},
+                    )
+                )
     if not island_problem:
         checks["platforms.island_two_face"] = True
+
+    def _face_area_capacity(group_faces):
+        primary = group_faces[0]
+        length_m = min(
+            float(f.end_position_m - f.start_position_m)
+            for f in group_faces
+            if f.end_position_m > f.start_position_m
+        ) if any(f.end_position_m > f.start_position_m for f in group_faces) else None
+        usable_length_m = min(
+            float(f.usable_length_m) for f in group_faces if f.usable_length_m > 0
+        ) if any(f.usable_length_m > 0 for f in group_faces) else None
+        width_m = next((float(f.width_m) for f in group_faces if f.width_m is not None and f.width_m > 0), None)
+        eff_width_m = next(
+            (float(f.effective_width_m) for f in group_faces if f.effective_width_m is not None and f.effective_width_m > 0),
+            width_m,
+        )
+        gross_area = next(
+            (float(f.gross_area_m2) for f in group_faces if f.gross_area_m2 is not None and f.gross_area_m2 > 0),
+            None,
+        )
+        gross_source = "declared" if gross_area is not None else None
+        if gross_area is None and length_m is not None and width_m is not None:
+            gross_area = round(length_m * width_m, 6)
+            gross_source = "derived_length_x_width"
+        usable_area = next(
+            (float(f.usable_area_m2) for f in group_faces if f.usable_area_m2 is not None and f.usable_area_m2 > 0),
+            None,
+        )
+        usable_source = "declared" if usable_area is not None else None
+        if usable_area is None and usable_length_m is not None and eff_width_m is not None:
+            usable_area = round(usable_length_m * eff_width_m, 6)
+            usable_source = "derived_usable_length_x_effective_width"
+        density = next(
+            (
+                float(f.standing_density_pax_per_m2)
+                for f in group_faces
+                if f.standing_density_pax_per_m2 is not None and f.standing_density_pax_per_m2 > 0
+            ),
+            None,
+        )
+        capacity = next(
+            (
+                int(f.standing_capacity_pax)
+                for f in group_faces
+                if f.standing_capacity_pax is not None and f.standing_capacity_pax >= 0
+            ),
+            None,
+        )
+        capacity_source = "declared" if capacity is not None else None
+        if capacity is None and usable_area is not None and density is not None:
+            capacity = math.floor(usable_area * density + 1e-6)
+            capacity_source = "derived_usable_area_x_density"
+        return {
+            "platform_key": primary.island_id or primary.platform_id,
+            "platform_type": "island" if primary.island_id is not None else "side",
+            "face_ids": [f.platform_id for f in group_faces],
+            "track_ids": [f.track_id for f in group_faces],
+            "usable_length_m": usable_length_m,
+            "width_m": width_m,
+            "effective_width_m": eff_width_m,
+            "gross_area_m2": gross_area,
+            "gross_area_source": gross_source,
+            "usable_area_m2": usable_area,
+            "usable_area_source": usable_source,
+            "standing_density_pax_per_m2": density,
+            "standing_capacity_pax": capacity,
+            "standing_capacity_source": capacity_source,
+        }
+
+    physical_platforms = []
+    seen_islands = set()
+    for face in value.platform_faces:
+        if face.island_id is not None:
+            if face.island_id in seen_islands:
+                continue
+            seen_islands.add(face.island_id)
+            physical_platforms.append(_face_area_capacity(islands[face.island_id]))
+        else:
+            physical_platforms.append(_face_area_capacity([face]))
+    gross_values = [row["gross_area_m2"] for row in physical_platforms if row["gross_area_m2"] is not None]
+    usable_values = [row["usable_area_m2"] for row in physical_platforms if row["usable_area_m2"] is not None]
+    cap_values = [row["standing_capacity_pax"] for row in physical_platforms if row["standing_capacity_pax"] is not None]
+    platform_capacity_summary = {
+        "physical_platform_count": len(physical_platforms),
+        "island_platform_count": sum(1 for row in physical_platforms if row["platform_type"] == "island"),
+        "side_platform_count": sum(1 for row in physical_platforms if row["platform_type"] == "side"),
+        "total_gross_area_m2": round(sum(gross_values), 6) if gross_values else None,
+        "total_usable_area_m2": round(sum(usable_values), 6) if usable_values else None,
+        "total_standing_capacity_pax": sum(cap_values) if cap_values else None,
+        "shared_island_deduplicated": True,
+        "native_binary_capacity_field_present": False,
+        "platforms": physical_platforms,
+    }
+    checks["platforms.area_and_capacity_semantics"] = not any(
+        row["code"]
+        in {
+            "PLATFORM_TYPE_ISLAND_ID_MISMATCH",
+            "PLATFORM_WIDTH_INVALID",
+            "PLATFORM_HEIGHT_INVALID",
+            "PLATFORM_EFFECTIVE_WIDTH_INVALID",
+            "PLATFORM_EFFECTIVE_WIDTH_EXCEEDS_WIDTH",
+            "PLATFORM_AREA_INVALID",
+            "PLATFORM_AREA_EXCEEDS_ENVELOPE",
+            "PLATFORM_USABLE_AREA_EXCEEDS_GROSS",
+            "PLATFORM_USABLE_AREA_EXCEEDS_ENVELOPE",
+            "PLATFORM_STANDING_DENSITY_INVALID",
+            "PLATFORM_STANDING_CAPACITY_INVALID",
+            "PLATFORM_STANDING_CAPACITY_EXCEEDS_DENSITY",
+            "ISLAND_WIDTH_MISMATCH",
+            "ISLAND_HEIGHT_MISMATCH",
+            "ISLAND_AREA_CAPACITY_MISMATCH",
+        }
+        for row in issues
+    )
 
     spans = {}
     span_problem = False
@@ -1043,14 +1406,14 @@ def validate_reality_station_plan(plan):
                     "reason": "unknown directed-link kind",
                 }
             )
-        elif link.kind == "simple_turnout" and (
+        elif link.kind in ("simple_turnout", *COMPOUND_LINK_KINDS) and (
             link.turnout_id is None or link.turnout_leg is None
         ):
             issues.append(
                 _issue(
                     "TURNOUT_LINK_INCOMPLETE",
                     "error",
-                    "A simple-turnout link needs its turnout ID and selected leg.",
+                    "A turnout link needs its turnout ID and selected leg.",
                     {"source": list(source), "target": list(target)},
                 )
             )
@@ -1092,6 +1455,11 @@ def validate_reality_station_plan(plan):
     route_duplicates = Counter(row.route_id for row in value.routes)
     route_link_problem = False
     resource_problem = False
+    track_span_ends = defaultdict(set)
+    for span in value.platform_spans:
+        for edge in span.ordered_native_edges:
+            track_span_ends[span.track_id].add((edge.document, edge.start_end_id))
+            track_span_ends[span.track_id].add((edge.document, edge.end_end_id))
     for route in value.routes:
         routes[route.route_id] = route
         if route_duplicates[route.route_id] > 1:
@@ -1120,6 +1488,60 @@ def validate_reality_station_plan(plan):
                     "error",
                     "A Route references an unknown signal.",
                     {"route_id": route.route_id, "signal_id": route.signal_id},
+                )
+            )
+        elif signal.track_id != route.from_track_id:
+            issues.append(
+                _issue(
+                    "ROUTE_SIGNAL_TRACK_MISMATCH",
+                    "error",
+                    "A Route's controlling signal must belong to its from_track_id.",
+                    {
+                        "route_id": route.route_id,
+                        "signal_id": route.signal_id,
+                        "signal_track_id": signal.track_id,
+                        "from_track_id": route.from_track_id,
+                    },
+                )
+            )
+        start_end = (
+            route.ordered_native_ends[0].document,
+            route.ordered_native_ends[0].end_id,
+        )
+        end_end = (
+            route.ordered_native_ends[-1].document,
+            route.ordered_native_ends[-1].end_id,
+        )
+        if (
+            track_span_ends.get(route.from_track_id)
+            and start_end not in track_span_ends[route.from_track_id]
+        ):
+            issues.append(
+                _issue(
+                    "THROAT_ROUTE_ENDPOINT_MISMATCH",
+                    "error",
+                    "A Route's first native End must belong to its declared from_track_id span.",
+                    {
+                        "route_id": route.route_id,
+                        "from_track_id": route.from_track_id,
+                        "start_end": list(start_end),
+                    },
+                )
+            )
+        if (
+            track_span_ends.get(route.to_track_id)
+            and end_end not in track_span_ends[route.to_track_id]
+        ):
+            issues.append(
+                _issue(
+                    "THROAT_ROUTE_ENDPOINT_MISMATCH",
+                    "error",
+                    "A Route's last native End must belong to its declared to_track_id span.",
+                    {
+                        "route_id": route.route_id,
+                        "to_track_id": route.to_track_id,
+                        "end_end": list(end_end),
+                    },
                 )
             )
         for source, target in zip(
@@ -1166,7 +1588,7 @@ def validate_reality_station_plan(plan):
                     (target.document, target.end_id),
                 )
             ][0].kind
-            == "simple_turnout"
+            in {"simple_turnout", *COMPOUND_LINK_KINDS}
             for source, target in zip(
                 route.ordered_native_ends, route.ordered_native_ends[1:]
             )
@@ -1198,6 +1620,11 @@ def validate_reality_station_plan(plan):
     )
 
     throat_problem = False
+    turnout_link_ends = set()
+    for link in value.directed_links:
+        if link.kind not in {"normal_track", "cross_document_connector"}:
+            turnout_link_ends.add((link.source.document, link.source.end_id))
+            turnout_link_ends.add((link.target.document, link.target.end_id))
     for throat in value.throats:
         unknown_entries = sorted(set(throat.entry_track_ids) - tracks.keys())
         unknown_exits = sorted(set(throat.exit_track_ids) - tracks.keys())
@@ -1234,11 +1661,26 @@ def validate_reality_station_plan(plan):
                         {"throat_id": throat.throat_id, "route_id": route_id},
                     )
                 )
+        for turnout_end in throat.turnout_end_ids:
+            key = (turnout_end.document, turnout_end.end_id)
+            if key not in turnout_link_ends:
+                throat_problem = True
+                issues.append(
+                    _issue(
+                        "THROAT_TURNOUT_END_UNLINKED",
+                        "error",
+                        "Every Throat turnout_end_id must map to a declared turnout directed link.",
+                        {"throat_id": throat.throat_id, "turnout_end": list(key)},
+                    )
+                )
     checks["throats.explicit_boundaries"] = not throat_problem and not any(
         row["code"]
         in {
             "THROAT_REFERENCE_UNKNOWN",
             "THROAT_ROUTE_BOUNDARY_CONFLICT",
+            "THROAT_TURNOUT_END_UNLINKED",
+            "ROUTE_SIGNAL_TRACK_MISMATCH",
+            "THROAT_ROUTE_ENDPOINT_MISMATCH",
         }
         for row in issues
     )
@@ -1426,6 +1868,25 @@ def validate_reality_station_plan(plan):
             {"island_count": len(islands)},
         ),
         _assertion(
+            "platforms.area_and_capacity_semantics",
+            (
+                "verified"
+                if checks.get("platforms.area_and_capacity_semantics")
+                else "failed"
+            ),
+            {
+                "physical_platform_count": platform_capacity_summary[
+                    "physical_platform_count"
+                ],
+                "total_usable_area_m2": platform_capacity_summary[
+                    "total_usable_area_m2"
+                ],
+                "total_standing_capacity_pax": platform_capacity_summary[
+                    "total_standing_capacity_pax"
+                ],
+            },
+        ),
+        _assertion(
             "platforms.contiguous_unbranched_span",
             (
                 "verified"
@@ -1538,6 +1999,7 @@ def validate_reality_station_plan(plan):
             "station_code": value.site_identity.station_code,
         },
         "issues": issues,
+        "platform_capacity_summary": platform_capacity_summary,
         "issue_counts": {
             "errors": sum(error_codes.values()),
             "unsupported": sum(unsupported_codes.values()),

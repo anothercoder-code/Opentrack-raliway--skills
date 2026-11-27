@@ -91,6 +91,7 @@ class CompositionEvent(Input):
         ge=1, le=998, description='Zero-based timetable row of the main Course, required for a repeated station sign.'
     )] | None = None
     occupied_entry_speed_kmh: Annotated[Num, Field(gt=0, le=1000)] | None = None
+    occupied_entry_wait_s: Annotated[Num, Field(ge=0, le=86400)] | None = None
     reverse_split: ReverseSplit | None = None
 
     @model_validator(mode='after')
@@ -818,7 +819,7 @@ def build_catalogs(state, project, args, connection_template=None, *, first_serv
 
     if args.composition_events:
         out_timetable, composition_report = bind_composition(
-            project, [event.model_dump(exclude={'occupied_entry_speed_kmh', 'reverse_split'}, exclude_none=True)
+            project, [event.model_dump(exclude={'occupied_entry_speed_kmh', 'occupied_entry_wait_s', 'reverse_split'}, exclude_none=True)
                       for event in args.composition_events],
             by_course, itineraries, {
                 'courses': out_courses, 'trains': blobs[roles['trains']], 'stations': blobs[roles['stations']],

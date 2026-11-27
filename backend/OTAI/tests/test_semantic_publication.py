@@ -15,7 +15,11 @@ from opentrack_ai.semantic.models import (
     InvokeRailwayWriterRequest,
     RequirementNormalForm,
 )
-from opentrack_ai.semantic.publication import REVIEWED_WRITERS, publish
+from opentrack_ai.semantic.publication import (
+    REVIEWED_READERS,
+    REVIEWED_WRITERS,
+    publish,
+)
 from opentrack_ai.service import Service
 
 
@@ -337,8 +341,11 @@ def test_non_ai_profiles_do_not_expose_the_semantic_bridge(tmp_path, profile):
 def test_reviewed_writer_allowlist_excludes_quarantined_and_unknown_tools():
     from opentrack_ai.legacy_geometry_guard import BLOCKED_TOOLS
 
-    assert len(REVIEWED_WRITERS) == 66
+    assert len(REVIEWED_WRITERS) == 129
+    assert len(REVIEWED_READERS) == 49
     assert REVIEWED_WRITERS.isdisjoint(BLOCKED_TOOLS)
+    assert REVIEWED_READERS.isdisjoint(BLOCKED_TOOLS)
+    assert REVIEWED_WRITERS.isdisjoint(REVIEWED_READERS)
     assert "opentrack_edit_current_route_approach_batch" not in REVIEWED_WRITERS
 
 
@@ -392,13 +399,17 @@ def test_ai_toolbox_status_matches_live_registry_and_task_families(tmp_path):
     assert status["profiles"]["all"] == len(all_tools.tools)
     assert status["semantic_capabilities"] == len(CAPABILITIES)
     assert status["reviewed_writers"] == len(REVIEWED_WRITERS)
+    assert status["reviewed_readers"] == len(REVIEWED_READERS)
     direct = implementation_tools & ai.tools.keys()
     bridged = implementation_tools & REVIEWED_WRITERS
+    bridged_readers = implementation_tools & REVIEWED_READERS
     assert status["capability_implementation_tools"] == len(implementation_tools)
     assert status["direct_ai_capability_tools"] == len(direct)
     assert status["bridge_reachable_writers"] == len(bridged)
+    assert status["bridge_reachable_readers"] == len(bridged_readers)
     # hidden excludes preview_consist_workflow which is directly visible
     assert status["hidden_low_level_writers"] == len(bridged) - 1
+    assert status["hidden_standalone_readers"] == len(bridged_readers)
     assert status["historical_requirement_inventory"] == 176
     assert status["requirements_meaning"] == "historical_source_inventory"
     assert set(status["native_acceptance"].values()) == {"not_run"}
@@ -464,7 +475,9 @@ def test_ai_toolbox_status_matches_live_registry_and_task_families(tmp_path):
             capability.capability_id for capability in CAPABILITIES
         )
 
-    reachable = implementation_tools & (ai.tools.keys() | REVIEWED_WRITERS)
+    reachable = implementation_tools & (
+        ai.tools.keys() | REVIEWED_WRITERS | REVIEWED_READERS
+    )
     assert implementation_tools == reachable
     by_family = {
         family["task_family"]: family for family in status["task_families"]
@@ -487,10 +500,12 @@ def test_capability_catalog_resolves_to_registered_implementation_families(tmp_p
         for tool_name in capability.implementation_tools
     }
 
-    assert len(CAPABILITIES) == 19
+    assert len(CAPABILITIES) == 21
     assert implementation_tools <= registry._writer_tools.keys()
     assert REVIEWED_WRITERS <= registry._writer_tools.keys()
+    assert REVIEWED_READERS <= registry._writer_tools.keys()
     assert all(not registry._writer_tools[name].read_only for name in REVIEWED_WRITERS)
+    assert all(registry._writer_tools[name].read_only for name in REVIEWED_READERS)
 
 
 def test_sequential_plan_calls_are_each_bound_to_the_same_hash():
@@ -592,13 +607,15 @@ def test_every_capability_tool_is_directly_or_bridge_reachable_in_ai_profile(
     }
     direct = implementation_tools & registry.tools.keys()
     bridged = implementation_tools & REVIEWED_WRITERS
+    bridged_readers = implementation_tools & REVIEWED_READERS
 
     assert len(registry.tools) == 29
-    assert len(implementation_tools) == 83
-    assert implementation_tools == direct | bridged
+    assert len(implementation_tools) == 195
+    assert implementation_tools == direct | bridged | bridged_readers
     # preview_consist_workflow is both directly visible and a reviewed writer
     overlap = direct & bridged
     assert overlap == {"opentrack_preview_consist_workflow"}
+    assert direct.isdisjoint(bridged_readers)
     # preview_consist_workflow is both a reviewed writer and directly visible in ai profile
     visible_writers = REVIEWED_WRITERS & registry.tools.keys()
     assert visible_writers == {"opentrack_preview_consist_workflow"}
@@ -1059,3 +1076,153 @@ def test_real_ai_registry_scaffolds_project_and_reads_back_with_ai_inspectors(
     assert project_summary["domain"] == "multi_document"
     assert project_summary["counts"]["documents"] == 2
     assert project_summary["native_execution"] is False
+
+
+def test_real_ai_registry_dispatches_reviewed_readers_and_publishes_page_layout(
+    tmp_path,
+):
+    """Stage 1 E2E: schema discovery, page layout publish, reviewed-reader dispatch & guards."""
+    import hashlib
+    from test_saved_page_layout import worksheet as make_page_worksheet
+
+    _authorize_test_workspace(tmp_path)
+    registry = Registry(Service(tmp_path, False, False), profile="ai")
+    assert len(registry.tools) < 30
+
+    # 1. Live schema lookup marks hidden standalone readers cleanly.
+    caps = registry.dispatch(
+        "opentrack_get_railway_capabilities",
+        {
+            "query": "",
+            "tool_names": [
+                "opentrack_discover_network_routes",
+                "opentrack_inspect_saved_page_layout",
+                "opentrack_edit_saved_page_layout",
+                "opentrack_edit_current_route_approach_batch",
+            ],
+        },
+    )
+    schemas = caps["tool_schemas"]
+    assert schemas["opentrack_discover_network_routes"]["reviewed_reader"] is True
+    assert (
+        schemas["opentrack_discover_network_routes"]["callable_via_inspect_railway"]
+        is True
+    )
+    assert schemas["opentrack_inspect_saved_page_layout"]["reviewed_reader"] is True
+    assert schemas["opentrack_edit_saved_page_layout"]["reviewed_writer"] is True
+    assert "opentrack_edit_current_route_approach_batch" not in schemas
+
+    # 2. Publish saved page layout via railway.worksheet_presentation and read back via inspector_calls.
+    src_bytes = make_page_worksheet(4)
+    src_rel = "OTAI/workspaces/PageLayout/original.opentrack"
+    dst_rel = "OTAI/workspaces/PageLayout/updated.opentrack"
+    (tmp_path / src_rel).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / src_rel).write_bytes(src_bytes)
+    src_sha = hashlib.sha256(src_bytes).hexdigest()
+
+    plan = registry.dispatch(
+        "opentrack_compile_railway_plan",
+        {
+            "requirement": {
+                "request_id": "ai-page-layout-e2e",
+                "objective": "Update worksheet page layout to landscape and inspect result.",
+                "acceptance_wanted": "offline_candidate",
+                "requested_capabilities": ["railway.worksheet_presentation"],
+            }
+        },
+    )
+    published = registry.dispatch(
+        "opentrack_publish_railway_plan",
+        {
+            "plan": plan,
+            "expected_plan_id": plan["plan_id"],
+            "action_id": "railway_worksheet_presentation",
+            "tool_name": "opentrack_edit_saved_page_layout",
+            "allow_explicit_publish": True,
+            "arguments": {
+                "worksheet": {"path": src_rel, "sha256": src_sha},
+                "orientation": "landscape",
+                "target_path": dst_rel,
+            },
+        },
+    )
+    assert published["publication"]["saved"] is True
+    dst_sha = hashlib.sha256((tmp_path / dst_rel).read_bytes()).hexdigest()
+
+    inspected = registry.dispatch(
+        "opentrack_inspect_railway",
+        {
+            "requirement": {
+                "request_id": "ai-reader-e2e",
+                "objective": "Read updated worksheet layout and parse an engine curve.",
+                "acceptance_wanted": "offline_candidate",
+            },
+            "inspector_calls": [
+                {
+                    "tool_name": "opentrack_inspect_saved_page_layout",
+                    "arguments": {
+                        "worksheet": {"path": dst_rel, "sha256": dst_sha}
+                    },
+                },
+                {
+                    "tool_name": "opentrack_parse_engine_curve_text",
+                    "arguments": {"content": "0\t120\r\n100\t80\r\n"},
+                },
+            ],
+        },
+    )
+    assert len(inspected["inspector_results"]) == 2
+    layout_result = inspected["inspector_results"][0]["result"]
+    assert layout_result["orientation"] == "landscape"
+    curve_result = inspected["inspector_results"][1]["result"]
+    assert len(curve_result["diagram"]["points"]) == 2
+    assert any(
+        obs.get("source") == "reviewed_reader"
+        and obs.get("tool") == "opentrack_inspect_saved_page_layout"
+        for obs in inspected["tool_observations"]
+    )
+
+    # 3. Execute a mixed-capability step using a read-only reader via step_inputs (no write).
+    executed_ro = registry.dispatch(
+        "opentrack_execute_railway_plan",
+        {
+            "plan": plan,
+            "expected_plan_id": plan["plan_id"],
+            "allow_explicit_publish": False,
+            "step_inputs": {
+                "railway_inspect_project": {
+                    "tool_name": "opentrack_get_function_coverage",
+                    "arguments": {},
+                },
+                "railway_worksheet_presentation": {
+                    "tool_name": "opentrack_inspect_saved_page_layout",
+                    "arguments": {
+                        "worksheet": {"path": dst_rel, "sha256": dst_sha}
+                    },
+                },
+            },
+        },
+    )
+    assert executed_ro["overall"] == "published", executed_ro["steps"]
+    assert executed_ro["native_archive_written"] is False
+    assert all(step["status"] == "completed" for step in executed_ro["steps"])
+
+    # 4. opentrack_inspect_railway refuses writers, blocked legacy tools and self-recursion.
+    for bad_tool, expected_code in (
+        ("opentrack_edit_native_preferences", "INSPECTOR_TOOL_REFUSED"),
+        ("opentrack_create_project", "INSPECTOR_TOOL_BLOCKED"),
+        ("opentrack_inspect_railway", "INSPECTOR_TOOL_REFUSED"),
+    ):
+        with pytest.raises(APIError) as excinfo:
+            registry.dispatch(
+                "opentrack_inspect_railway",
+                {
+                    "requirement": {
+                        "request_id": "ai-reader-guard",
+                        "objective": "Reject unsafe inspector call.",
+                        "acceptance_wanted": "offline_candidate",
+                    },
+                    "inspector_calls": [{"tool_name": bad_tool, "arguments": {}}],
+                },
+            )
+        assert excinfo.value.code == expected_code

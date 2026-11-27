@@ -35,6 +35,7 @@ class ProtectionChanges(Changes):
     discrete_for_moving_block: StrictBool | None = None
     occupied_entry_speed_kmh: Speed | None = None
     occupied_entry_wait_s: Seconds | None = None
+    sync_entrance_signal_occupied_entry: StrictBool | None = None
     slow_speed_only_for_head: StrictBool | None = None
     release_group_end_ids: Annotated[list[I32], Field(min_length=2, max_length=1000)] | None = None
     slow_speed_zone_end_ids: Annotated[list[I32], Field(min_length=2, max_length=2)] | None = None
@@ -241,6 +242,9 @@ def edit_protection(data, reference, changes):
     group = flags + 1
     snapshots = {index: list(route.contents[index].values) for index in (4, 6, flags, group)}
     expected = dict(changes)
+    sync_signal = bool(expected.pop('sync_entrance_signal_occupied_entry', False))
+    signal_snapshot = None
+    signal_sync_report = None
 
     if OCCUPIED_FLAGS.keys() & changes.keys():
         old = route.contents[6].values[0]
@@ -252,6 +256,24 @@ def edit_protection(data, reference, changes):
     for field, index in (('occupied_entry_speed_kmh', 1), ('occupied_entry_wait_s', 2)):
         if field in changes:
             expected[field] = route.contents[6].values[index] = real(changes[field])
+    if sync_signal:
+        owner = nodes[0]
+        signal = owner.contents[11].value
+        route_factory.layout(signal, 'OTSignalModel', 11, route_factory.SIGNAL, graphic=True)
+        require(signal.contents[7].value is owner and by_id.get(signal.contents[0].value) is signal,
+                'Route lacks a reciprocal local entrance signal for occupied-entry sync')
+        prior_sig_values = list(signal.contents[9].values)
+        sig_flags = prior_sig_values[2]
+        require(type(sig_flags) is int, 'Entrance signal flags must be int32')
+        allow_occ = bool(route.contents[6].values[0] & 1)
+        new_sig_flags = (sig_flags | 1) if allow_occ else (sig_flags & ~1)
+        signal_snapshot = (signal, prior_sig_values)
+        signal.contents[9].values[2] = new_sig_flags
+        signal_sync_report = {
+            'signal_id': signal.contents[0].value,
+            'before_allow_occupied_entry': bool(sig_flags & 1),
+            'after_allow_occupied_entry': bool(new_sig_flags & 1),
+        }
     if 'slow_speed_only_for_head' in changes:
         value = route.contents[flags].value
         require(type(value) is int and 0 <= value <= 3, 'Unknown Route reservation/head flag encoding')
@@ -279,16 +301,29 @@ def edit_protection(data, reference, changes):
 
     output = writer.dump_verified(root, version)
     reloaded, _ = writer.load_next_compatible(output)
-    saved, saved_flags, *_ = _select_route(reloaded, reference)
+    saved, saved_flags, saved_nodes, *_ = _select_route(reloaded, reference)
     after = _protection_values(saved, saved_flags)
     require(after == {**before, **expected}, 'Route protection fields differ after archive reload')
+    if signal_sync_report is not None:
+        reloaded_signal = saved_nodes[0].contents[11].value
+        require(
+            reloaded_signal is not None
+            and bool(reloaded_signal.contents[9].values[2] & 1)
+            == signal_sync_report['after_allow_occupied_entry'],
+            'Entrance signal occupied-entry bit differs after archive reload',
+        )
     for index, values in snapshots.items():
         route.contents[index].values[:] = values
+    if signal_snapshot is not None:
+        signal_snapshot[0].contents[9].values[:] = signal_snapshot[1]
     old_root, old_version = writer.load_next_compatible(data)
     require(writer.dump_verified(root, version) == writer.dump_verified(old_root, old_version),
             'Unexpected change outside the selected Route protection fields')
-    return output, {'operation': 'edit_route_protection', 'route': reference, 'before': before,
-                    'after': after, 'running_time_revalidation_required': True, 'native_runtime_verified': False}
+    receipt = {'operation': 'edit_route_protection', 'route': reference, 'before': before,
+               'after': after, 'running_time_revalidation_required': True, 'native_runtime_verified': False}
+    if signal_sync_report is not None:
+        receipt['entrance_signal_sync'] = signal_sync_report
+    return output, receipt
 
 
 def _path_movements(project):

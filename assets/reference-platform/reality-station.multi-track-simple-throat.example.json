@@ -1,0 +1,495 @@
+{
+  "contract_version": 1,
+  "contract_kind": "reality_station_semantic_plan",
+  "satisfies_single_corridor_builder": false,
+  "site_identity": {
+    "station_name": "Example Three-Track Island-Plus-Side Junction",
+    "station_code": "EX3",
+    "coordinate_datum": "Synthetic three-track example, local station chainage",
+    "source_ids": [
+      "example_diagram"
+    ]
+  },
+  "tracks": [
+    {
+      "track_id": "WestApproach",
+      "purpose": "up approach track",
+      "directions": ["up"],
+      "entry_position_m": -400,
+      "exit_position_m": 0,
+      "usable_length_m": 400,
+      "gradient_permille": 0.0,
+      "speed_limit_kmh": 80,
+      "source_ids": ["example_diagram"]
+    },
+    {
+      "track_id": "Platform1",
+      "purpose": "up island platform track",
+      "directions": ["up"],
+      "entry_position_m": 0,
+      "exit_position_m": 500,
+      "usable_length_m": 400,
+      "gradient_permille": 0.0,
+      "speed_limit_kmh": 80,
+      "source_ids": ["example_diagram"]
+    },
+    {
+      "track_id": "Platform2",
+      "purpose": "down island platform track",
+      "directions": ["down"],
+      "entry_position_m": 0,
+      "exit_position_m": 500,
+      "usable_length_m": 400,
+      "gradient_permille": 0.0,
+      "speed_limit_kmh": 80,
+      "source_ids": ["example_diagram"]
+    },
+    {
+      "track_id": "Platform3",
+      "purpose": "up side platform track",
+      "directions": ["up"],
+      "entry_position_m": 0,
+      "exit_position_m": 500,
+      "usable_length_m": 320,
+      "gradient_permille": 0.0,
+      "speed_limit_kmh": 60,
+      "source_ids": ["example_diagram"]
+    }
+  ],
+  "platform_faces": [
+    {
+      "platform_id": "IslandFace1",
+      "island_id": "IslandA",
+      "platform_type": "island",
+      "track_id": "Platform1",
+      "face": "left",
+      "direction": "up",
+      "start_position_m": 50,
+      "end_position_m": 350,
+      "usable_length_m": 300,
+      "width_m": 10.0,
+      "effective_width_m": 8.0,
+      "height_mm": 550,
+      "gross_area_m2": 3000.0,
+      "usable_area_m2": 2400.0,
+      "standing_density_pax_per_m2": 2.0,
+      "standing_capacity_pax": 4800,
+      "stop_post_id": "Stop1",
+      "exit_signal_id": "Exit1",
+      "source_ids": ["example_platform_table"]
+    },
+    {
+      "platform_id": "IslandFace2",
+      "island_id": "IslandA",
+      "platform_type": "island",
+      "track_id": "Platform2",
+      "face": "right",
+      "direction": "down",
+      "start_position_m": 50,
+      "end_position_m": 350,
+      "usable_length_m": 300,
+      "width_m": 10.0,
+      "effective_width_m": 8.0,
+      "height_mm": 550,
+      "gross_area_m2": 3000.0,
+      "usable_area_m2": 2400.0,
+      "standing_density_pax_per_m2": 2.0,
+      "standing_capacity_pax": 4800,
+      "stop_post_id": "Stop2",
+      "exit_signal_id": "Exit2",
+      "source_ids": ["example_platform_table"]
+    },
+    {
+      "platform_id": "SideFace3",
+      "island_id": null,
+      "platform_type": "side",
+      "track_id": "Platform3",
+      "face": "left",
+      "direction": "up",
+      "start_position_m": 60,
+      "end_position_m": 300,
+      "usable_length_m": 240,
+      "width_m": 5.0,
+      "effective_width_m": 4.0,
+      "height_mm": 550,
+      "gross_area_m2": 1200.0,
+      "usable_area_m2": 960.0,
+      "standing_density_pax_per_m2": 2.0,
+      "standing_capacity_pax": 1920,
+      "stop_post_id": "Stop3",
+      "exit_signal_id": "Exit3",
+      "source_ids": ["example_platform_table"]
+    }
+  ],
+  "platform_spans": [
+    {
+      "platform_id": "IslandFace1",
+      "platform_edge_id": "RailMLPlatform1",
+      "track_id": "Platform1",
+      "ordered_native_edges": [
+        {
+          "document": "Station",
+          "edge_id": 201,
+          "start_end_id": 10,
+          "end_end_id": 11,
+          "length_m": 300,
+          "direction": "up",
+          "transition_after": "ordinary",
+          "branch_end_ids": [],
+          "internal_signal_ids": [],
+          "source_ids": ["example_native"]
+        }
+      ],
+      "source_ids": ["example_platform_table"]
+    },
+    {
+      "platform_id": "IslandFace2",
+      "platform_edge_id": "RailMLPlatform2",
+      "track_id": "Platform2",
+      "ordered_native_edges": [
+        {
+          "document": "Station",
+          "edge_id": 202,
+          "start_end_id": 20,
+          "end_end_id": 21,
+          "length_m": 300,
+          "direction": "down",
+          "transition_after": "ordinary",
+          "branch_end_ids": [],
+          "internal_signal_ids": [],
+          "source_ids": ["example_native"]
+        }
+      ],
+      "source_ids": ["example_platform_table"]
+    },
+    {
+      "platform_id": "SideFace3",
+      "platform_edge_id": "RailMLPlatform3",
+      "track_id": "Platform3",
+      "ordered_native_edges": [
+        {
+          "document": "Station",
+          "edge_id": 203,
+          "start_end_id": 30,
+          "end_end_id": 31,
+          "length_m": 240,
+          "direction": "up",
+          "transition_after": "ordinary",
+          "branch_end_ids": [],
+          "internal_signal_ids": [],
+          "source_ids": ["example_native"]
+        }
+      ],
+      "source_ids": ["example_platform_table"]
+    }
+  ],
+  "signals": [
+    {
+      "signal_id": "HomeWest",
+      "track_id": "WestApproach",
+      "direction": "up",
+      "end_id": 1,
+      "type": "main",
+      "function": "home",
+      "virtual": false,
+      "source_ids": ["example_diagram"]
+    },
+    {
+      "signal_id": "Exit1",
+      "track_id": "Platform1",
+      "direction": "up",
+      "end_id": 11,
+      "type": "main",
+      "function": "exit",
+      "virtual": false,
+      "source_ids": ["example_diagram"]
+    },
+    {
+      "signal_id": "Exit2",
+      "track_id": "Platform2",
+      "direction": "down",
+      "end_id": 21,
+      "type": "main",
+      "function": "exit",
+      "virtual": false,
+      "source_ids": ["example_diagram"]
+    },
+    {
+      "signal_id": "Exit3",
+      "track_id": "Platform3",
+      "direction": "up",
+      "end_id": 31,
+      "type": "main",
+      "function": "exit",
+      "virtual": false,
+      "source_ids": ["example_diagram"]
+    }
+  ],
+  "stop_posts": [
+    {
+      "stop_post_id": "Stop1",
+      "platform_id": "IslandFace1",
+      "track_id": "Platform1",
+      "direction": "up",
+      "end_id": 11,
+      "position_m": 350,
+      "signal_id": "Exit1",
+      "source_ids": ["example_platform_table"]
+    },
+    {
+      "stop_post_id": "Stop2",
+      "platform_id": "IslandFace2",
+      "track_id": "Platform2",
+      "direction": "down",
+      "end_id": 21,
+      "position_m": 350,
+      "signal_id": "Exit2",
+      "source_ids": ["example_platform_table"]
+    },
+    {
+      "stop_post_id": "Stop3",
+      "platform_id": "SideFace3",
+      "track_id": "Platform3",
+      "direction": "up",
+      "end_id": 31,
+      "position_m": 300,
+      "signal_id": "Exit3",
+      "source_ids": ["example_platform_table"]
+    }
+  ],
+  "directed_links": [
+    {
+      "source": {"document": "Station", "end_id": 1},
+      "target": {"document": "Station", "end_id": 10},
+      "kind": "simple_turnout",
+      "turnout_id": "SW_W1",
+      "turnout_leg": "main",
+      "source_ids": ["example_native"]
+    },
+    {
+      "source": {"document": "Station", "end_id": 1},
+      "target": {"document": "Station", "end_id": 30},
+      "kind": "simple_turnout",
+      "turnout_id": "SW_W1",
+      "turnout_leg": "diverging",
+      "source_ids": ["example_native"]
+    },
+    {
+      "source": {"document": "Station", "end_id": 10},
+      "target": {"document": "Station", "end_id": 11},
+      "kind": "normal_track",
+      "turnout_id": null,
+      "turnout_leg": null,
+      "source_ids": ["example_native"]
+    },
+    {
+      "source": {"document": "Station", "end_id": 11},
+      "target": {"document": "Station", "end_id": 20},
+      "kind": "simple_turnout",
+      "turnout_id": "SW_E1",
+      "turnout_leg": "diverging",
+      "source_ids": ["example_native"]
+    },
+    {
+      "source": {"document": "Station", "end_id": 20},
+      "target": {"document": "Station", "end_id": 21},
+      "kind": "normal_track",
+      "turnout_id": null,
+      "turnout_leg": null,
+      "source_ids": ["example_native"]
+    },
+    {
+      "source": {"document": "Station", "end_id": 30},
+      "target": {"document": "Station", "end_id": 31},
+      "kind": "normal_track",
+      "turnout_id": null,
+      "turnout_leg": null,
+      "source_ids": ["example_native"]
+    },
+    {
+      "source": {"document": "Station", "end_id": 31},
+      "target": {"document": "Station", "end_id": 20},
+      "kind": "simple_turnout",
+      "turnout_id": "SW_E2",
+      "turnout_leg": "diverging",
+      "source_ids": ["example_native"]
+    }
+  ],
+  "shared_resources": [
+    {
+      "resource_id": "WestThroatSW1",
+      "kind": "turnout",
+      "native_refs": ["Station:1"],
+      "source_ids": ["example_native"]
+    },
+    {
+      "resource_id": "EastThroatSW1",
+      "kind": "turnout",
+      "native_refs": ["Station:11"],
+      "source_ids": ["example_native"]
+    },
+    {
+      "resource_id": "EastThroatSW2",
+      "kind": "turnout",
+      "native_refs": ["Station:31"],
+      "source_ids": ["example_native"]
+    }
+  ],
+  "throats": [
+    {
+      "throat_id": "WestSimpleThroat",
+      "document": "Station",
+      "entry_track_ids": ["WestApproach"],
+      "exit_track_ids": ["Platform1", "Platform3"],
+      "turnout_end_ids": [
+        {"document": "Station", "end_id": 1}
+      ],
+      "route_ids": ["RouteWestToP1", "RouteWestToP3"],
+      "source_ids": ["example_diagram"]
+    },
+    {
+      "throat_id": "EastSimpleThroat",
+      "document": "Station",
+      "entry_track_ids": ["Platform1", "Platform3"],
+      "exit_track_ids": ["Platform2"],
+      "turnout_end_ids": [
+        {"document": "Station", "end_id": 11},
+        {"document": "Station", "end_id": 31}
+      ],
+      "route_ids": ["RouteP1ToP2", "RouteP3ToP2"],
+      "source_ids": ["example_diagram"]
+    }
+  ],
+  "routes": [
+    {
+      "route_id": "RouteWestToP1",
+      "from_track_id": "WestApproach",
+      "to_track_id": "Platform1",
+      "signal_id": "HomeWest",
+      "ordered_native_ends": [
+        {"document": "Station", "end_id": 1},
+        {"document": "Station", "end_id": 10},
+        {"document": "Station", "end_id": 11}
+      ],
+      "shared_resource_groups": ["WestThroatSW1"],
+      "source_ids": ["example_diagram"]
+    },
+    {
+      "route_id": "RouteWestToP3",
+      "from_track_id": "WestApproach",
+      "to_track_id": "Platform3",
+      "signal_id": "HomeWest",
+      "ordered_native_ends": [
+        {"document": "Station", "end_id": 1},
+        {"document": "Station", "end_id": 30},
+        {"document": "Station", "end_id": 31}
+      ],
+      "shared_resource_groups": ["WestThroatSW1"],
+      "source_ids": ["example_diagram"]
+    },
+    {
+      "route_id": "RouteP1ToP2",
+      "from_track_id": "Platform1",
+      "to_track_id": "Platform2",
+      "signal_id": "Exit1",
+      "ordered_native_ends": [
+        {"document": "Station", "end_id": 10},
+        {"document": "Station", "end_id": 11},
+        {"document": "Station", "end_id": 20},
+        {"document": "Station", "end_id": 21}
+      ],
+      "shared_resource_groups": ["EastThroatSW1"],
+      "source_ids": ["example_diagram"]
+    },
+    {
+      "route_id": "RouteP3ToP2",
+      "from_track_id": "Platform3",
+      "to_track_id": "Platform2",
+      "signal_id": "Exit3",
+      "ordered_native_ends": [
+        {"document": "Station", "end_id": 30},
+        {"document": "Station", "end_id": 31},
+        {"document": "Station", "end_id": 20},
+        {"document": "Station", "end_id": 21}
+      ],
+      "shared_resource_groups": ["EastThroatSW2"],
+      "source_ids": ["example_diagram"]
+    }
+  ],
+  "movements": [
+    {
+      "course_id": "G101",
+      "train": "EMU8",
+      "train_length_m": 200,
+      "from_station_id": "West",
+      "to_station_id": "East",
+      "direction": "up",
+      "arrival_s": 28800,
+      "departure_s": 28980,
+      "arrival_day_offset": 0,
+      "departure_day_offset": 0,
+      "stop": true,
+      "service_platform_id": "IslandFace1",
+      "route_ids": ["RouteWestToP1"],
+      "source_ids": ["example_timetable"]
+    },
+    {
+      "course_id": "C202",
+      "train": "Regional4",
+      "train_length_m": 150,
+      "from_station_id": "West",
+      "to_station_id": "East",
+      "direction": "up",
+      "arrival_s": 29400,
+      "departure_s": 29580,
+      "arrival_day_offset": 0,
+      "departure_day_offset": 0,
+      "stop": true,
+      "service_platform_id": "SideFace3",
+      "route_ids": ["RouteWestToP3"],
+      "source_ids": ["example_timetable"]
+    }
+  ],
+  "source_register": [
+    {
+      "id": "example_diagram",
+      "type": "owner_diagram",
+      "uri_or_path": "assets/reference-platform/example-owner-diagram.pdf",
+      "retrieved_on": "2026-11-27",
+      "sha256": null,
+      "supports": ["multi-track island and side platform layout"]
+    },
+    {
+      "id": "example_platform_table",
+      "type": "platform_length_table",
+      "uri_or_path": "assets/reference-platform/example-platform-table.xlsx",
+      "retrieved_on": "2026-11-27",
+      "sha256": null,
+      "supports": ["platform dimensions, usable area and standing capacity"]
+    },
+    {
+      "id": "example_native",
+      "type": "native_archive",
+      "uri_or_path": "OTAI/workspaces/example/Station3T.opentrack",
+      "retrieved_on": "2026-11-27",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "supports": ["native Edge, End, simple turnout and route references"]
+    },
+    {
+      "id": "example_timetable",
+      "type": "timetable",
+      "uri_or_path": "assets/reference-platform/example-timetable.pdf",
+      "retrieved_on": "2026-11-27",
+      "sha256": null,
+      "supports": ["multi-track service stop plan"]
+    }
+  ],
+  "assumptions": [],
+  "acceptance": {
+    "preview": ["Validate three-track island-plus-side area, standing capacity and simple-throat connectivity"],
+    "native_editor": ["Inspect generated platform rectangles and simple turnouts"],
+    "gui_save_and_true_reload": ["Reload candidate cleanly"],
+    "actual_run": ["Run G101 on IslandFace1 and C202 on SideFace3"],
+    "outputs": ["Verify station statistics and train trajectories"]
+  }
+}

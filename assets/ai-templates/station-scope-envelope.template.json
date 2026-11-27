@@ -49,9 +49,16 @@
   "platform_faces": [
     {
       "platform_id": "REPLACE_platform_id",
+      "platform_type": "REPLACE_island_or_side",
+      "island_id": "REPLACE_island_id_or_null",
       "track_id": "REPLACE_track_id",
       "face": "REPLACE_left_right_side_or_island",
       "direction": "REPLACE_direction",
+      "width_m": "REPLACE_number_or_null",
+      "effective_width_m": "REPLACE_number_or_null",
+      "usable_area_m2": "REPLACE_number_or_null",
+      "standing_density_pax_per_m2": "REPLACE_number_or_null",
+      "standing_capacity_pax": "REPLACE_integer_or_null",
       "status": "included | excluded | unresolved | unsupported",
       "source_ids": [
         "REPLACE_source_id"

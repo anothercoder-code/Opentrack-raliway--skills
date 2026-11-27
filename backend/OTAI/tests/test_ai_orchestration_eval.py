@@ -428,3 +428,31 @@ class TestAIEndToEndPublishReachability:
         assert "railway_reality_station_plan" in action_ids
         # Unsupported requirements are flagged
         assert "复式交分道岔" in result["unsupported"]
+
+    def test_stage1_exchange_presentation_and_pathfinding_queries(self):
+        """阶段1新增能力（外部格式交换、工作表展示、自动搜路）中英文查询与推理."""
+        assert any(
+            r["capability_id"] == "railway.external_data_exchange"
+            for r in query(query="falko")
+        )
+        assert any(
+            r["capability_id"] == "railway.worksheet_presentation"
+            for r in query(query="图表")
+        )
+        assert any(
+            r["capability_id"] == "railway.route_interlocking_edit"
+            for r in query(query="自动搜路")
+        )
+        req = RequirementNormalForm(
+            request_id="test-stage1-infer",
+            objective="导入Falko时刻表并自动搜路后配置图表与页面排版",
+            acceptance_wanted="offline_candidate",
+            stations=["中心站"],
+        )
+        plan = compile_plan(CompilePlanRequest(requirement=req))
+        cap_ids = {action["capability_id"] for action in plan["actions"]}
+        assert {
+            "railway.external_data_exchange",
+            "railway.route_interlocking_edit",
+            "railway.worksheet_presentation",
+        } <= cap_ids

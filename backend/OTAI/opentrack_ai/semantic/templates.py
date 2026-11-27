@@ -46,7 +46,10 @@ def _is_placeholder(value: Any) -> bool:
         return True
     # Enum-hint strings like "not_run | passed | failed" are editable hints.
     return "|" in value and ENUM_SEPARATOR.split(value)[0].strip() in (
-        CHECK_STATUSES | STATUSES | set(EVIDENCE_RANK) | {"fresh_target", "per_file"}
+        CHECK_STATUSES
+        | STATUSES
+        | set(EVIDENCE_RANK)
+        | {"fresh_target", "per_file", "not_configured", "join", "speed"}
     )
 
 
@@ -305,6 +308,228 @@ def _operation_chain(
                     document=document,
                     path=f"$.native_acceptance_plan.{name}",
                 )
+    evidence = value.get("evidence_boundary")
+    native_started = (
+        bool(evidence.get("native_application_started"))
+        if isinstance(evidence, dict)
+        else False
+    )
+    if isinstance(evidence, dict):
+        for field in ("physical_coupling_observed", "physical_split_observed"):
+            obs = evidence.get(field)
+            if template_mode and _is_placeholder(obs):
+                continue
+            if obs not in STATUSES:
+                _issue(
+                    issues,
+                    "OPERATION_EVIDENCE_STATUS",
+                    f"{field} must use verified, not_run, unsupported or failed.",
+                    document=document,
+                    path=f"$.evidence_boundary.{field}",
+                )
+            elif obs == "verified" and not native_started:
+                _issue(
+                    issues,
+                    "OFFLINE_PHYSICAL_COUPLING_CLAIM",
+                    f"{field} cannot be verified while native_application_started is false.",
+                    document=document,
+                    path=f"$.evidence_boundary.{field}",
+                )
+    continuation = value.get("continuation")
+    if isinstance(continuation, dict):
+        turnround = continuation.get("turnround")
+        if isinstance(turnround, dict):
+            tr_status = turnround.get("status")
+            if not (template_mode and _is_placeholder(tr_status)):
+                if tr_status not in {"not_configured", "planned", "not_run", "unsupported"}:
+                    _issue(
+                        issues,
+                        "OPERATION_TURNROUND_STATUS",
+                        "turnround.status must be not_configured, planned, not_run or unsupported.",
+                        document=document,
+                        path="$.continuation.turnround.status",
+                    )
+                elif tr_status == "planned":
+                    next_cid = turnround.get("next_course_id")
+                    min_tr = turnround.get("minimum_turnround_s")
+                    if not isinstance(next_cid, str) or not next_cid.strip():
+                        _issue(
+                            issues,
+                            "OPERATION_TURNROUND_TARGET",
+                            "A planned turnround requires a non-empty next_course_id.",
+                            document=document,
+                            path="$.continuation.turnround.next_course_id",
+                        )
+                    if type(min_tr) is not int or min_tr < 0:
+                        _issue(
+                            issues,
+                            "OPERATION_TURNROUND_INTERVAL",
+                            "A planned turnround requires a nonnegative integer minimum_turnround_s.",
+                            document=document,
+                            path="$.continuation.turnround.minimum_turnround_s",
+                        )
+        connections = continuation.get("connections")
+        if connections is not None:
+            if not isinstance(connections, list):
+                _issue(
+                    issues,
+                    "OPERATION_CONNECTIONS_TYPE",
+                    "continuation.connections must be a list.",
+                    document=document,
+                    path="$.continuation.connections",
+                )
+            else:
+                for idx, conn in enumerate(connections):
+                    cpath = f"$.continuation.connections[{idx}]"
+                    if not isinstance(conn, dict):
+                        _issue(
+                            issues,
+                            "OPERATION_CONNECTION_TYPE",
+                            "Each continuation connection must be an object.",
+                            document=document,
+                            path=cpath,
+                        )
+                        continue
+                    target_course = conn.get("target_course_id")
+                    if not (template_mode and _is_placeholder(target_course)):
+                        if not isinstance(target_course, str) or not target_course.strip() or target_course in {"0", "-1"}:
+                            _issue(
+                                issues,
+                                "OPERATION_CONNECTION_TARGET",
+                                "A continuation connection requires an explicit bound target_course_id.",
+                                document=document,
+                                path=f"{cpath}.target_course_id",
+                            )
+                    min_wait = conn.get("minimum_wait_s")
+                    if min_wait is not None and not (template_mode and _is_placeholder(min_wait)):
+                        if type(min_wait) is not int or min_wait < 0:
+                            _issue(
+                                issues,
+                                "OPERATION_CONNECTION_WAIT",
+                                "minimum_wait_s must be a nonnegative integer.",
+                                document=document,
+                                path=f"{cpath}.minimum_wait_s",
+                            )
+    join_split = value.get("join_split_plans")
+    if isinstance(join_split, list):
+        for idx, ev in enumerate(join_split):
+            epath = f"$.join_split_plans[{idx}]"
+            if not isinstance(ev, dict):
+                _issue(
+                    issues,
+                    "OPERATION_JOIN_SPLIT_TYPE",
+                    "Each join_split_plans entry must be an object.",
+                    document=document,
+                    path=epath,
+                )
+                continue
+            kind = ev.get("kind")
+            if not (template_mode and _is_placeholder(kind)):
+                if kind not in {"join", "split"}:
+                    _issue(
+                        issues,
+                        "OPERATION_JOIN_SPLIT_KIND",
+                        "join_split_plans kind must be join or split.",
+                        document=document,
+                        path=f"{epath}.kind",
+                    )
+            phys = ev.get("physical_coupling_status")
+            if not (template_mode and _is_placeholder(phys)):
+                if phys not in STATUSES:
+                    _issue(
+                        issues,
+                        "OPERATION_PHYSICAL_STATUS",
+                        "physical_coupling_status must use verified, not_run, unsupported or failed.",
+                        document=document,
+                        path=f"{epath}.physical_coupling_status",
+                    )
+                elif phys == "verified" and not native_started:
+                    _issue(
+                        issues,
+                        "OFFLINE_PHYSICAL_COUPLING_CLAIM",
+                        "physical_coupling_status cannot be verified before native simulation runs.",
+                        document=document,
+                        path=f"{epath}.physical_coupling_status",
+                    )
+    occupied_entries = value.get("occupied_entry")
+    if occupied_entries is not None:
+        if not isinstance(occupied_entries, list):
+            _issue(
+                issues,
+                "OPERATION_OCCUPIED_ENTRY_TYPE",
+                "occupied_entry must be a list.",
+                document=document,
+                path="$.occupied_entry",
+            )
+        else:
+            for idx, entry in enumerate(occupied_entries):
+                opath = f"$.occupied_entry[{idx}]"
+                if not isinstance(entry, dict):
+                    _issue(
+                        issues,
+                        "OPERATION_OCCUPIED_ENTRY_ITEM",
+                        "Each occupied_entry entry must be an object.",
+                        document=document,
+                        path=opath,
+                    )
+                    continue
+                mode = entry.get("mode")
+                if not (template_mode and _is_placeholder(mode)):
+                    if mode not in {"speed", "time", "speed_and_time"}:
+                        _issue(
+                            issues,
+                            "OPERATION_OCCUPIED_ENTRY_MODE",
+                            "occupied_entry mode must be speed, time or speed_and_time.",
+                            document=document,
+                            path=f"{opath}.mode",
+                        )
+                    else:
+                        speed = entry.get("occupied_entry_speed_kmh")
+                        wait = entry.get("occupied_entry_wait_s")
+                        if mode in {"speed", "speed_and_time"} and not (template_mode and _is_placeholder(speed)):
+                            if type(speed) not in (int, float) or isinstance(speed, bool) or speed <= 0:
+                                _issue(
+                                    issues,
+                                    "OPERATION_OCCUPIED_ENTRY_SPEED",
+                                    "speed mode requires positive occupied_entry_speed_kmh.",
+                                    document=document,
+                                    path=f"{opath}.occupied_entry_speed_kmh",
+                                )
+                        if mode in {"time", "speed_and_time"} and not (template_mode and _is_placeholder(wait)):
+                            if type(wait) not in (int, float) or isinstance(wait, bool) or wait < 0:
+                                _issue(
+                                    issues,
+                                    "OPERATION_OCCUPIED_ENTRY_WAIT",
+                                    "time mode requires nonnegative occupied_entry_wait_s.",
+                                    document=document,
+                                    path=f"{opath}.occupied_entry_wait_s",
+                                )
+                if entry.get("signal_allow_occupied_entry") is False:
+                    _issue(
+                        issues,
+                        "OPERATION_OCCUPIED_ENTRY_SIGNAL_DISABLED",
+                        "Occupied entry requires entrance signal allow_occupied_entry bit enabled.",
+                        document=document,
+                        path=f"{opath}.signal_allow_occupied_entry",
+                    )
+                nstat = entry.get("native_status")
+                if not (template_mode and _is_placeholder(nstat)):
+                    if nstat not in STATUSES:
+                        _issue(
+                            issues,
+                            "OPERATION_OCCUPIED_ENTRY_STATUS",
+                            "occupied_entry native_status must use verified, not_run, unsupported or failed.",
+                            document=document,
+                            path=f"{opath}.native_status",
+                        )
+                    elif nstat == "verified" and not native_started:
+                        _issue(
+                            issues,
+                            "OFFLINE_PHYSICAL_COUPLING_CLAIM",
+                            "occupied_entry native_status cannot be verified before native execution.",
+                            document=document,
+                            path=f"{opath}.native_status",
+                        )
 
 
 def _composition_plan(

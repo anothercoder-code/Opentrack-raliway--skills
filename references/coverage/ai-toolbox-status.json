@@ -2,19 +2,22 @@
   "schema": "opentrack-ai-toolbox-coverage/1",
   "acceptance_model": "toolbox_coverage_and_ai_orchestration_reachability",
   "generated_from": "live_registry_and_source",
-  "snapshot_date": "2026-11-26",
+  "snapshot_date": "2026-11-27",
   "profiles": {
     "ai": 29,
-    "generation": 219,
-    "all": 252,
+    "generation": 220,
+    "all": 253,
     "simulation_evidence": 3
   },
-  "semantic_capabilities": 19,
-  "reviewed_writers": 66,
-  "capability_implementation_tools": 83,
+  "semantic_capabilities": 21,
+  "reviewed_writers": 129,
+  "reviewed_readers": 49,
+  "capability_implementation_tools": 195,
   "direct_ai_capability_tools": 18,
-  "bridge_reachable_writers": 66,
-  "hidden_low_level_writers": 65,
+  "bridge_reachable_writers": 129,
+  "bridge_reachable_readers": 49,
+  "hidden_low_level_writers": 128,
+  "hidden_standalone_readers": 49,
   "blocked_legacy_tools": 8,
   "historical_requirement_inventory": 176,
   "requirements_meaning": "historical_source_inventory",
@@ -38,7 +41,8 @@
         "opentrack_inspect_multi_document_project",
         "opentrack_inspect_current_archive",
         "opentrack_list_current_route_objects",
-        "opentrack_query_native_worksheet"
+        "opentrack_query_native_worksheet",
+        "opentrack_get_function_coverage"
       ],
       "prerequisites": [],
       "evidence_level": "static",
@@ -154,7 +158,18 @@
         "opentrack_initialize_empty_current_project",
         "opentrack_initialize_station_documents_project",
         "opentrack_preview_multistation_line_project",
-        "opentrack_preview_three_station_branch_project"
+        "opentrack_preview_three_station_branch_project",
+        "opentrack_initialize_project",
+        "opentrack_preview_initialize_project",
+        "opentrack_generate_multi_document_topology",
+        "opentrack_preview_finite_explicit_topology",
+        "opentrack_preview_full_multidocument_grid",
+        "opentrack_preview_infrastructure_chain",
+        "opentrack_preview_operating_chain",
+        "opentrack_preview_final_stop_chain",
+        "opentrack_preview_multistation_operating_plan",
+        "opentrack_preview_multistation_timetable",
+        "opentrack_preview_relocated_project"
       ],
       "prerequisites": [
         "railway.inspect_project"
@@ -177,7 +192,10 @@
         "opentrack_convert_native_railml_infrastructure",
         "opentrack_export_native_railml_220_timetable",
         "opentrack_export_native_railml_geometry",
-        "opentrack_export_native_railml_facilities"
+        "opentrack_export_native_railml_facilities",
+        "opentrack_import_current_rolling_stock_railml",
+        "opentrack_export_native_railml_100_timetable",
+        "opentrack_export_native_railml_cross_document_platform"
       ],
       "prerequisites": [
         "railway.inspect_project"
@@ -187,6 +205,45 @@
       "limitations": [
         "Covers bounded reviewed RailML 2.2 timetable import/export and infrastructure/facility conversions.",
         "Full native GUI importer/exporter parity remains outside offline writes."
+      ]
+    },
+    {
+      "task_family": "external_format_data_exchange",
+      "status": "composed",
+      "capability_ids": [
+        "railway.external_data_exchange"
+      ],
+      "required_tools": [
+        "opentrack_import_current_timetable_exchange",
+        "opentrack_import_native_falko_timetable",
+        "opentrack_import_native_fbs_timetable",
+        "opentrack_import_native_protim_pif_timetable",
+        "opentrack_import_native_simu_vii_timetable",
+        "opentrack_import_native_ivt_infrastructure",
+        "opentrack_convert_bentley_railtrack_to_ivt",
+        "opentrack_import_native_sbb_zlr_infrastructure",
+        "opentrack_import_native_siemens_infrastructure",
+        "opentrack_materialize_native_gmodel_worksheet",
+        "opentrack_import_native_station_catalog",
+        "opentrack_export_native_station_catalog",
+        "opentrack_import_native_station_catalog_archive",
+        "opentrack_import_native_rolling_stock_archives",
+        "opentrack_import_native_timetable_archive",
+        "opentrack_import_native_itinerary_archive",
+        "opentrack_import_native_service_archives",
+        "opentrack_import_native_incident_text",
+        "opentrack_export_native_incident_text",
+        "opentrack_export_native_movement_descriptions",
+        "opentrack_export_native_worksheet_description"
+      ],
+      "prerequisites": [
+        "railway.inspect_project"
+      ],
+      "evidence_level": "fresh_archive_reload",
+      "native_acceptance": "not_run",
+      "limitations": [
+        "Covers bounded Falko, FBS, Protim/PIF, SIMU VII, IVT, SBB ZLR, Siemens, Bentley, GModel, TSV/XML and archive-merge exchange paths.",
+        "Writes only to explicit fresh target paths or directories with exact source SHA bindings."
       ]
     },
     {
@@ -202,7 +259,13 @@
         "opentrack_edit_native_station_catalog",
         "opentrack_relocate_native_station_reference",
         "opentrack_edit_current_edge",
-        "opentrack_edit_power_and_measurement"
+        "opentrack_edit_current_station",
+        "opentrack_prepare_geometry_edit_candidate",
+        "opentrack_edit_power_and_measurement",
+        "opentrack_inspect_current_edge",
+        "opentrack_inspect_current_station",
+        "opentrack_inspect_saved_vertex",
+        "opentrack_inspect_power_and_measurement"
       ],
       "prerequisites": [
         "railway.inspect_project"
@@ -215,6 +278,36 @@
       ]
     },
     {
+      "task_family": "worksheet_presentation_and_annotation",
+      "status": "composed",
+      "capability_ids": [
+        "railway.worksheet_presentation"
+      ],
+      "required_tools": [
+        "opentrack_create_saved_plot",
+        "opentrack_edit_saved_plot_settings",
+        "opentrack_edit_saved_plot_series",
+        "opentrack_edit_saved_temporary_labels",
+        "opentrack_edit_saved_worksheet_rich_label",
+        "opentrack_import_saved_worksheet_rich_label",
+        "opentrack_embed_saved_worksheet_picture",
+        "opentrack_embed_saved_worksheet_png",
+        "opentrack_edit_saved_page_layout",
+        "opentrack_inspect_saved_plot_settings",
+        "opentrack_inspect_saved_page_layout",
+        "opentrack_inspect_saved_worksheet_bitmap",
+        "opentrack_inspect_saved_worksheet_rich_label"
+      ],
+      "prerequisites": [
+        "railway.inspect_project"
+      ],
+      "evidence_level": "fresh_archive_reload",
+      "native_acceptance": "not_run",
+      "limitations": [
+        "Edits saved non-topology presentation objects only; interactive GUI rendering and printing remain outside offline writes."
+      ]
+    },
+    {
       "task_family": "signal_authoring_and_configuration",
       "status": "composed",
       "capability_ids": [
@@ -224,7 +317,9 @@
         "opentrack_preview_signal_type_configuration",
         "opentrack_append_all_route_signal_aspects",
         "opentrack_edit_train_category_signals",
-        "opentrack_preview_signal_saved_parameters"
+        "opentrack_preview_signal_saved_parameters",
+        "opentrack_inspect_signal_protection",
+        "opentrack_inspect_signal_saved_parameters"
       ],
       "prerequisites": [
         "railway.inspect_project"
@@ -274,7 +369,15 @@
         "opentrack_replace_current_route_movement",
         "opentrack_replace_current_cross_document_route_movement",
         "opentrack_create_multi_document_paths_itineraries",
-        "opentrack_edit_occupation_groups"
+        "opentrack_edit_occupation_groups",
+        "opentrack_fetch_discovered_routes",
+        "opentrack_find_and_save_exit_paths",
+        "opentrack_append_current_path",
+        "opentrack_preview_finite_explicit_itinerary",
+        "opentrack_prepare_reviewed_movement_application",
+        "opentrack_discover_network_routes",
+        "opentrack_inspect_native_buffer_routes",
+        "opentrack_inspect_occupation_groups"
       ],
       "prerequisites": [
         "railway.inspect_project",
@@ -305,10 +408,24 @@
         "opentrack_rebind_native_course_platforms",
         "opentrack_edit_native_join_entry_mode",
         "opentrack_edit_current_category_dwell",
+        "opentrack_batch_current_catalogs",
+        "opentrack_transform_current_archive",
+        "opentrack_inspect_current_category_dwell",
+        "opentrack_inspect_connection_records",
+        "opentrack_decode_timetable_text",
+        "opentrack_encode_timetable_text",
         "opentrack_preview_consist_workflow",
         "opentrack_edit_current_formation",
         "opentrack_edit_current_engine_physics",
-        "opentrack_edit_current_engine_curve"
+        "opentrack_edit_current_engine_curve",
+        "opentrack_clone_current_train",
+        "opentrack_preview_rename_train_references",
+        "opentrack_edit_current_stock_fields",
+        "opentrack_patch_current_engine",
+        "opentrack_inspect_current_formation",
+        "opentrack_inspect_current_stock_fields",
+        "opentrack_parse_engine_curve_text",
+        "opentrack_render_engine_curve_text"
       ],
       "prerequisites": [
         "railway.route_interlocking_edit"
@@ -333,7 +450,14 @@
         "opentrack_edit_segmented_shunting_itinerary",
         "opentrack_preview_shunting_connections",
         "opentrack_write_dispatching_rules_otd",
-        "opentrack_rebind_dispatching_rules_otd"
+        "opentrack_rebind_dispatching_rules_otd",
+        "opentrack_rebind_single_boundary_shunting_project",
+        "opentrack_rebind_multi_boundary_shunting_project",
+        "opentrack_rename_current_shunting",
+        "opentrack_replace_current_linked_shunting_movement",
+        "opentrack_preview_spatial_shunting",
+        "opentrack_inspect_dispatching_rule_bindings",
+        "opentrack_preview_current_shunting"
       ],
       "prerequisites": [
         "railway.inspect_project",
@@ -342,8 +466,8 @@
       "evidence_level": "fresh_archive_reload",
       "native_acceptance": "not_run",
       "limitations": [
-        "Covers bounded local shunting, single-hop route overlaps, segmented shunting itineraries and OTD dispatching rules.",
-        "Cross-document shunting synthesis, recursive overlaps and physical coupling proofs remain outside offline writes."
+        "Covers bounded local and cross-boundary shunting rebinds, single-hop route overlaps, segmented shunting itineraries and OTD dispatching rules.",
+        "Recursive overlaps and physical coupling proofs remain outside offline writes."
       ]
     },
     {
@@ -356,11 +480,18 @@
         "opentrack_edit_runfile_parameters",
         "opentrack_edit_native_preferences",
         "opentrack_edit_named_distributions",
+        "opentrack_edit_named_distribution_lifecycle",
         "opentrack_preview_disturbance_scenario",
         "opentrack_preview_incident_sets",
         "opentrack_preview_infrastructure_incidents",
         "opentrack_create_current_train_incident",
-        "opentrack_edit_current_train_incident"
+        "opentrack_edit_current_train_incident",
+        "opentrack_inspect_runfile_parameters",
+        "opentrack_inspect_native_preferences",
+        "opentrack_inspect_named_distributions",
+        "opentrack_audit_distribution_references",
+        "opentrack_inspect_current_train_incidents",
+        "opentrack_inspect_saved_span_incidents"
       ],
       "prerequisites": [
         "railway.inspect_project",
@@ -457,7 +588,22 @@
         "opentrack_verify_native_timetable_visits",
         "opentrack_verify_native_throat_passage",
         "opentrack_verify_native_route_protection",
-        "opentrack_verify_native_turnround_chain"
+        "opentrack_verify_native_turnround_chain",
+        "opentrack_inspect_simulation_evidence",
+        "opentrack_preview_native_results",
+        "opentrack_read_native_evaluation_file",
+        "opentrack_compare_native_edge_exclusion",
+        "opentrack_compare_native_headway_runs",
+        "opentrack_compare_native_incident_effect",
+        "opentrack_compare_native_occupied_entry",
+        "opentrack_compare_native_otd_reservation_effect",
+        "opentrack_evaluate_native_headway_sweep",
+        "opentrack_measure_native_headway_trace",
+        "opentrack_measure_native_station_throughput",
+        "opentrack_summarize_native_delay_batch",
+        "opentrack_verify_native_interlocking",
+        "opentrack_verify_native_platform_choice",
+        "opentrack_verify_native_platform_join"
       ],
       "prerequisites": [
         "railway.station_run_candidate"
@@ -548,12 +694,13 @@
     "workflow_templates": true,
     "publication_gateway": true,
     "hidden_writer_schema_lookup": true,
+    "reviewed_reader_dispatch": true,
     "step_inputs_orchestration": true,
     "real_ai_registry_publish_readback": true,
     "outcome_matrix": true,
     "missing_facts_handling": true,
     "ai_orchestration_tests": true,
-    "verified_at": "2026-11-26",
-    "test_count": 39
+    "verified_at": "2026-11-27",
+    "test_count": 40
   }
 }

@@ -53,7 +53,12 @@ def compile_plan(args):
 
 
 def inspect_railway(args):
-    return compiler.inspect(args)
+    inspector_results = (
+        registry_bridge.run_inspectors(args.inspector_calls)
+        if args.inspector_calls
+        else None
+    )
+    return compiler.inspect(args, inspector_results=inspector_results)
 
 
 def apply_plan(args):
@@ -119,7 +124,7 @@ def tool_definitions(registry=None):
     return shared + [
         (
             "opentrack_get_railway_capabilities",
-            "Query railway semantic capabilities by object, effect or text. Each result declares dependencies, audited implementation tools and evidence limits. Set include_tool_schemas=true or pass tool_names to inspect the live Pydantic input schemas of matched or hidden reviewed writers before composing gateway calls.",
+            "Query railway semantic capabilities by object, effect or text. Each result declares dependencies, audited implementation tools and evidence limits. Set include_tool_schemas=true or pass tool_names to inspect the live Pydantic input schemas of matched or hidden reviewed writers and read-only inspectors before composing calls.",
             GetCapabilitiesToolInput,
             get_capabilities,
         ),
@@ -131,7 +136,7 @@ def tool_definitions(registry=None):
         ),
         (
             "opentrack_inspect_railway",
-            "Organize supplied source facts and tool outputs into observations, group unresolved design questions and suggest existing capabilities. No topology is inferred from drawing proximity.",
+            "Organize supplied source facts and tool outputs into observations, optionally invoke reviewed standalone read-only inspectors/analyzers via inspector_calls, group unresolved design questions and suggest existing capabilities. Read-only; no topology is inferred from drawing proximity.",
             InspectRailwayRequest,
             inspect_railway,
         ),

@@ -166,6 +166,28 @@ class CompiledPlan(SemanticInput):
 class InspectRailwayRequest(SemanticInput):
     requirement: RequirementNormalForm
     tool_results: list[dict] = Field(default_factory=list, max_length=10000)
+    inspector_calls: list["InspectorInvocation"] = Field(
+        default_factory=list,
+        max_length=32,
+        description=(
+            "Optional reviewed standalone read-only inspector or evaluation tool "
+            "calls dispatched safely inside the ai profile."
+        ),
+    )
+
+
+class InspectorInvocation(SemanticInput):
+    tool_name: str = Field(
+        pattern=r"^opentrack_[a-z0-9_]+$",
+        description=(
+            "Reviewed standalone read-only inspector or evaluation tool name "
+            "from the capability catalog."
+        ),
+    )
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+InspectRailwayRequest.model_rebuild()
 
 
 class AppliedStepResult(SemanticInput):

@@ -2,7 +2,7 @@
   "contract_version": 1,
   "contract_kind": "reality_station_semantic_plan",
   "satisfies_single_corridor_builder": false,
-  "purpose": "Minimal fail-closed example for a station throat that the current semantic validator cannot prove safe. The compound turnout remains unsupported even when adjacent source records exist.",
+  "purpose": "Minimal fail-closed example for a station throat that the current semantic validator cannot prove safe. The unrecognized turnout kind remains unsupported even when adjacent source records exist.",
   "site_identity": {
     "station_name": "Unsupported Junction Example",
     "station_code": "UNS",
@@ -112,7 +112,7 @@
         "document": "Station",
         "end_id": 31
       },
-      "kind": "compound_turnout",
+      "kind": "unrecognized_turnout_kind",
       "turnout_id": "CompoundTurnout1",
       "turnout_leg": "diverging",
       "source_ids": [

@@ -34,22 +34,26 @@ def _infer(requirement):
     ).casefold()
     if not selected:
         selected.append("railway.inspect_project")
-        if any(word in corpus for word in ("platform", "platform face", "站台", "股道")):
+        if any(word in corpus for word in ("platform", "platform face", "站台", "股道", "候车容量")):
             selected.append("railway.reality_station_plan")
         if any(word in corpus for word in ("initialize project", "empty project", "station documents", "multistation line", "three-station branch", "初始化", "新建项目", "空项目", "多站线路", "三站支线")):
             selected.append("railway.project_scaffold")
         if any(word in corpus for word in ("railml", "import timetable", "export timetable", "export geometry", "数据交换", "导入railml", "导出railml")):
             selected.append("railway.railml_data_exchange")
-        if any(word in corpus for word in ("turnout", "switch", "throat", "道岔", "咽喉")):
+        if any(word in corpus for word in ("falko", "fbs", "protim", "simu vii", "ivt", "sbb zlr", "siemens", "bentley", "gmodel", "incident tsv", "merge archive", "外部格式", "存档合并")):
+            selected.append("railway.external_data_exchange")
+        if any(word in corpus for word in ("turnout", "switch", "throat", "discover route", "exit path", "pathfinding", "道岔", "咽喉", "自动搜路", "自动寻径")):
             selected.append("railway.network_archive_build")
             selected.append("railway.route_interlocking_edit")
         if any(word in corpus for word in ("signal", "aspect", "lamp", "balise", "coasting", "信号", "灯位", "色灯", "应答器", "惰行")):
             selected.append("railway.signal_authoring")
         if any(word in corpus for word in ("reroute", "resize platform", "saved geometry", "cross-document platform", "power supply", "catenary", "改线", "站台改造", "跨文档站台", "牵引供电", "接触网")):
             selected.append("railway.station_geometry_edit")
-        if any(word in corpus for word in ("shunting", "overlap", "otd", "dispatching rule", "调车", "重叠", "调度规则")):
+        if any(word in corpus for word in ("plot", "rich label", "temporary label", "embed png", "embed picture", "page layout", "图表", "富文本标签", "贴图", "页面排版")):
+            selected.append("railway.worksheet_presentation")
+        if any(word in corpus for word in ("shunting", "overlap", "otd", "dispatching rule", "split", "join", "调车", "重叠", "调度规则", "解编", "联挂", "重联")):
             selected.append("railway.shunting_and_dispatching")
-        if any(word in corpus for word in ("course", "timetable", "train", "service", "车次", "时刻")):
+        if any(word in corpus for word in ("course", "timetable", "train", "service", "turnround", "occupied entry", "车次", "时刻", "折返", "车底周转", "接续", "占用接车")):
             selected.append("railway.operating_plan_write")
         if any(word in corpus for word in ("disturbance", "incident", "preferences", "runfile", "delay distribution", "扰动", "故障", "延误分布", "运行文件")):
             selected.append("railway.simulation_config_and_disturbances")
@@ -278,7 +282,7 @@ def _generate_alternatives(unsupported, requirement):
     return suggestions
 
 
-def inspect(args):
+def inspect(args, *, inspector_results=None):
     requirement = args.requirement
     observations = []
     for result in args.tool_results:
@@ -292,7 +296,21 @@ def inspect(args):
                 ),
             }
         )
-    return {
+    if inspector_results:
+        for entry in inspector_results:
+            observations.append(
+                {
+                    "source": "reviewed_reader",
+                    "tool": entry["tool"],
+                    "result": entry["result"],
+                    "status": "observed",
+                    "evidence_limitation": (
+                        "Read-only saved-data or supplied-output inspection only; "
+                        "does not launch OpenTrack or establish native GUI acceptance."
+                    ),
+                }
+            )
+    payload = {
         "schema_version": 1,
         "requirement_id": requirement.request_id,
         "facts": [row.model_dump(mode="json") for row in requirement.facts],
@@ -309,4 +327,7 @@ def inspect(args):
         "evidence_level": "requirement_and_supplied_tool_results",
         "native_application_started": False,
     }
+    if inspector_results is not None:
+        payload["inspector_results"] = inspector_results
+    return payload
 

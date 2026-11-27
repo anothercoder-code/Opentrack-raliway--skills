@@ -10,7 +10,11 @@ from ..legacy_geometry_guard import BLOCKED_TOOLS
 from .capabilities import CAPABILITIES
 from .models import ExecutePlanRequest, InvokeRailwayWriterRequest, PreviewPlanRequest
 from .orchestrator import execute_plan, preview_plan
-from .publication import REVIEWED_WRITERS, publish as _publish_gateway
+from .publication import (
+    REVIEWED_READERS,
+    REVIEWED_WRITERS,
+    publish as _publish_gateway,
+)
 
 
 _REGISTRY: ContextVar[Any | None] = ContextVar(
@@ -74,9 +78,59 @@ def describe_tools(tool_names: list[str] | tuple[str, ...]) -> tuple[dict[str, A
             "inputSchema": tool.model.model_json_schema(),
             "read_only": bool(getattr(tool, "read_only", True)),
             "reviewed_writer": tool.name in REVIEWED_WRITERS,
+            "reviewed_reader": tool.name in REVIEWED_READERS,
             "directly_callable_in_ai_profile": tool.name in registry.tools,
+            "callable_via_inspect_railway": (
+                tool.name in REVIEWED_READERS and tool.name not in registry.tools
+            ),
         }
     return schemas, unavailable
+
+
+def run_inspectors(inspector_calls) -> list[dict[str, Any]]:
+    """Dispatch reviewed standalone read-only inspectors inside the ai profile."""
+    registry = _REGISTRY.get()
+    if registry is None:
+        raise APIError(
+            "REGISTRY_NOT_BOUND",
+            "Read-only inspector dispatch requires a bound Registry instance.",
+        )
+    allowed_readers = set(REVIEWED_READERS) | {
+        name
+        for name, tool in registry.tools.items()
+        if getattr(tool, "read_only", False) and name != "opentrack_inspect_railway"
+    }
+    outputs: list[dict[str, Any]] = []
+    for call in inspector_calls:
+        name = call.tool_name
+        if name in BLOCKED_TOOLS:
+            raise APIError(
+                "INSPECTOR_TOOL_BLOCKED",
+                "Quarantined legacy tools cannot be called via opentrack_inspect_railway.",
+                {"tool": name},
+            )
+        if name not in allowed_readers:
+            raise APIError(
+                "INSPECTOR_TOOL_REFUSED",
+                "The selected tool is not in the reviewed read-only inspector allowlist.",
+                {"tool": name},
+            )
+        tool = registry._writer_tools.get(name)
+        if tool is None or not getattr(tool, "read_only", False):
+            raise APIError(
+                "INSPECTOR_TOOL_REFUSED",
+                "Only registered read-only tools can be called via opentrack_inspect_railway.",
+                {"tool": name},
+            )
+        result = registry.dispatch_reader(name, dict(call.arguments))
+        outputs.append(
+            {
+                "tool": name,
+                "read_only": True,
+                "result": result,
+            }
+        )
+    return outputs
 
 
 def preview(args: PreviewPlanRequest):

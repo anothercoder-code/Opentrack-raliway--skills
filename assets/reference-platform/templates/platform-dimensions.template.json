@@ -5,8 +5,26 @@
   "platforms": [
     {
       "island_id": "island_1",
+      "platform_type": "island",
       "width_m": 8.0,
+      "effective_width_m": 6.5,
       "height_mm": 550,
+      "gross_area_m2": 1600.0,
+      "usable_area_m2": 1300.0,
+      "standing_density_pax_per_m2": 2.0,
+      "standing_capacity_pax": 2600,
+      "source_ids": ["source_platform_table"]
+    },
+    {
+      "island_id": null,
+      "platform_type": "side",
+      "width_m": 5.0,
+      "effective_width_m": 4.0,
+      "height_mm": 550,
+      "gross_area_m2": 1000.0,
+      "usable_area_m2": 800.0,
+      "standing_density_pax_per_m2": 2.0,
+      "standing_capacity_pax": 1600,
       "source_ids": ["source_platform_table"]
     }
   ],
@@ -14,6 +32,7 @@
     {
       "platform_id": "platform_face_1",
       "island_id": "island_1",
+      "platform_type": "island",
       "track_id": "platform_track_1",
       "face": "left",
       "direction": "up",
@@ -21,7 +40,12 @@
       "end_position_m": 220,
       "usable_length_m": 200,
       "width_m": 8.0,
+      "effective_width_m": 6.5,
       "height_mm": 550,
+      "gross_area_m2": 1600.0,
+      "usable_area_m2": 1300.0,
+      "standing_density_pax_per_m2": 2.0,
+      "standing_capacity_pax": 2600,
       "stop_post_id": "stop_1",
       "exit_signal_id": "exit_1",
       "source_ids": ["source_platform_table"]
@@ -53,6 +77,8 @@
     "Record total platform length and usable stopping length separately.",
     "A face may span contiguous Edges only.",
     "Reject gaps, branches and interior signals as UNSUPPORTED_NONCONTIGUOUS_PLATFORM.",
-    "Width and drawing geometry do not change physical stopping length."
+    "Width and drawing geometry do not change physical stopping length.",
+    "Shared island area and standing capacity are counted once per island_id, never double-counted across both faces.",
+    "OpenTrack archives store no native passenger-capacity binary field; area and standing capacity remain semantic planning evidence."
   ]
 }

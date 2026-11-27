@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "template_id": "operation_chain",
+  "template_status": "resolved_offline_example",
+  "purpose": "Resolved offline operation-chain example covering turnround, split, join and occupied-entry planning without claiming native runtime verification.",
+  "request_ref": "req-turnround-split-join-demo",
+  "task_refs": ["AI-A08", "AI-A10", "AI-A11", "AI-A14", "AI-A23", "AI-A24"],
+  "chain_id": "chain-turnround-split-join-01",
+  "station_scope_ref": "scope-station-hub-01",
+  "formation_refs": ["form-emu-8car", "form-emu-4car-a", "form-emu-4car-b"],
+  "route_bundle_ref": "routes-hub-01",
+  "course_train_itinerary": {
+    "course_id": "IC100",
+    "train_id": "EMU8",
+    "itinerary_id": "IT_WEST_TO_HUB",
+    "path_ids": ["P_WEST_HUB"]
+  },
+  "visits": [
+    {
+      "visit_id": "v1",
+      "station_id": "WEST",
+      "direction": "up",
+      "service_platform_id": "WestP1",
+      "planned_track_id": "W1",
+      "stop_post_id": "StopW1",
+      "route_ids": ["R_W1_OUT"],
+      "native_edge_span": {"from_edge_id": 10, "to_edge_id": 11},
+      "arrival_s": 28800,
+      "departure_s": 28860,
+      "arrival_day_offset": 0,
+      "departure_day_offset": 0,
+      "dwell_s": 60,
+      "stop": true,
+      "train_length_fit_status": "passed",
+      "source_ids": ["src_tt"]
+    },
+    {
+      "visit_id": "v2",
+      "station_id": "HUB",
+      "direction": "up",
+      "service_platform_id": "HubP2",
+      "planned_track_id": "H2",
+      "stop_post_id": "StopH2",
+      "route_ids": ["R_HUB_IN", "R_HUB_OCC_IN"],
+      "native_edge_span": {"from_edge_id": 20, "to_edge_id": 22},
+      "arrival_s": 30000,
+      "departure_s": 30600,
+      "arrival_day_offset": 0,
+      "departure_day_offset": 0,
+      "dwell_s": 600,
+      "stop": true,
+      "train_length_fit_status": "passed",
+      "source_ids": ["src_tt"]
+    }
+  ],
+  "continuation": {
+    "downstream_station_id": "WEST",
+    "downstream_condition": "turnround_to_IC101_at_HUB",
+    "turnround": {
+      "status": "planned",
+      "next_course_id": "IC101",
+      "minimum_turnround_s": 420
+    },
+    "connections": [
+      {
+        "kind": "turnround_to",
+        "target_course_id": "IC101",
+        "station_id": "HUB",
+        "minimum_wait_s": 420
+      }
+    ]
+  },
+  "join_split_plans": [
+    {
+      "event_id": "ev-split-hub",
+      "kind": "split",
+      "formation_refs": ["form-emu-4car-a", "form-emu-4car-b"],
+      "station_id": "HUB",
+      "planned_at_s": 30180,
+      "day_offset": 0,
+      "static_status": "planned",
+      "physical_coupling_status": "not_run"
+    },
+    {
+      "event_id": "ev-join-hub",
+      "kind": "join",
+      "formation_refs": ["form-emu-4car-a", "form-emu-4car-b"],
+      "station_id": "HUB",
+      "planned_at_s": 30420,
+      "day_offset": 0,
+      "static_status": "planned",
+      "physical_coupling_status": "not_run"
+    }
+  ],
+  "occupied_entry": [
+    {
+      "route_id": "R_HUB_OCC_IN",
+      "entrance_signal_id": "SigHubIn",
+      "mode": "speed_and_time",
+      "occupied_entry_speed_kmh": 20.0,
+      "occupied_entry_wait_s": 15.0,
+      "signal_allow_occupied_entry": true,
+      "static_status": "planned",
+      "native_status": "not_run"
+    }
+  ],
+  "run_configuration": {
+    "window_days": 1,
+    "simulation_start_s": 28200,
+    "simulation_stop_s": 32400,
+    "step_s": 1.0,
+    "output_directory": "OTAI/workspaces/hub_demo/output",
+    "candidate_ref": "OTAI/workspaces/hub_demo/Hub.run"
+  },
+  "static_checks": {
+    "chronology_check": "passed",
+    "day_offset_check": "passed",
+    "reference_closure_check": "passed",
+    "route_path_continuity_check": "passed",
+    "formation_length_fit_check": "passed",
+    "downstream_continuation_check": "passed"
+  },
+  "native_acceptance_plan": {
+    "gui_open": "not_run",
+    "object_inspector": "not_run",
+    "route_reservation": "not_run",
+    "route_release": "not_run",
+    "gui_save": "not_run",
+    "true_unload_reload": "not_run",
+    "arrival_at_platform": "not_run",
+    "zero_speed_stop": "not_run",
+    "planned_departure": "not_run",
+    "downstream_arrival": "not_run",
+    "complex_formation_run": "not_run"
+  },
+  "evidence_boundary": {
+    "operation_chain_compiled": true,
+    "native_archive_written": false,
+    "native_application_started": false,
+    "physical_coupling_observed": "not_run",
+    "physical_split_observed": "not_run"
+  }
+}

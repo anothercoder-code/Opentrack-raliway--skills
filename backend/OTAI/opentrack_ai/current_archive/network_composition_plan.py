@@ -328,12 +328,13 @@ def _route_name(route):
 
 
 def configure_join_approaches(state, project, settings):
-    """Set explicit occupied-entry speed on the exact incoming primary/continuation Route."""
+    """Set explicit occupied-entry speed and/or wait time on the incoming primary/continuation Route."""
     plans = {item.course_id: item for item in settings.courses}
     itineraries = {writer.string(item.contents[1].value): item for item in project.dests}
     chosen, signal_edits = {}, {}
     for event in settings.composition_events:
-        if event.occupied_entry_speed_kmh is None:
+        event_wait = getattr(event, 'occupied_entry_wait_s', None)
+        if event.occupied_entry_speed_kmh is None and event_wait is None:
             continue
         need(event.kind == 'join', 'Only a physical join can configure an occupied-entry approach')
         donor = plans[event.other_course]
@@ -346,18 +347,35 @@ def configure_join_approaches(state, project, settings):
         signal_edits[id(signal)] = signal_owner, signal
         for _, route in occupied_entry_route_parts(project, primary):
             obj_id = id(route)
-            speed = float(event.occupied_entry_speed_kmh)
-            need(obj_id not in chosen or chosen[obj_id][1] == speed, 'Conflicting speeds for the same native arrival Route')
-            chosen[obj_id] = route, speed
+            speed = float(event.occupied_entry_speed_kmh) if event.occupied_entry_speed_kmh is not None else None
+            wait_s = float(event_wait) if event_wait is not None else None
+            spec = (speed, wait_s)
+            need(obj_id not in chosen or chosen[obj_id][1] == spec,
+                 'Conflicting occupied-entry settings for the same native arrival Route')
+            chosen[obj_id] = route, spec
     if not chosen:
         return state, project, []
     edits, restoration = [], {}
-    for route, speed in chosen.values():
+    for route, (speed, wait_s) in chosen.values():
         owner = project.owners[id(route)][0]
-        flags, _, wait = route.contents[6].values
+        flags, cur_speed, cur_wait = route.contents[6].values
         need(type(flags) is int and 0 <= flags <= 15, 'Unknown occupied-entry flags')
-        restoration.setdefault(owner, []).append((route.contents[6], list(route.contents[6].values), [flags | 3, speed, wait]))
-        edits.append({'document': owner, 'route': _route_name(route), 'occupied_entry_speed_kmh': speed})
+        new_flags = flags | 1
+        new_speed = cur_speed
+        new_wait = cur_wait
+        edit_item = {'document': owner, 'route': _route_name(route)}
+        if speed is not None:
+            new_flags |= 2
+            new_speed = speed
+            edit_item['occupied_entry_speed_kmh'] = speed
+        if wait_s is not None:
+            new_flags |= 4
+            new_wait = wait_s
+            edit_item['occupied_entry_wait_s'] = wait_s
+        restoration.setdefault(owner, []).append(
+            (route.contents[6], list(route.contents[6].values), [new_flags, new_speed, new_wait])
+        )
+        edits.append(edit_item)
     for owner, signal in signal_edits.values():
         group = signal.contents[9]
         prior_flags = list(group.values)
