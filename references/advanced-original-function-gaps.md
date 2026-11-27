@@ -52,7 +52,7 @@ The live machine-readable snapshot is
 | Project/archive inspection | `supported` | `railway.inspect_project`: `opentrack_inspect_project`, `opentrack_validate_project`, `opentrack_get_worksheet`, `opentrack_inspect_topology`, `opentrack_inspect_multi_document_project`, `opentrack_inspect_current_archive`, `opentrack_list_current_route_objects`, `opentrack_query_native_worksheet` | Saved-data and static evidence only; the four rebuilt current-archive/worksheet inspectors work standalone without legacy `typedstream_writer` |
 | Plan information | `supported` | `railway.plan_information_only`: `opentrack_prepare_operations`, `opentrack_compile_route_bundle` | Caller-supplied identities remain assertions |
 | Reality-station validation | `supported` | `railway.reality_station_plan`: `opentrack_validate_reality_station_plan`, `opentrack_inspect_railway` | Valid planning does not set `ready_for_native_write` |
-| Single through platform | `composed` | Reference validator, corridor builder, operating archives and station-run candidate | One bounded face and direction, with native checks `not_run` |
+| Single through platform | `composed` | Reference validator, corridor builder, operating archives and station-run candidate | One bounded face and direction; three Reading P9 frozen runs verified `native_run_verified: true` with recorded input hashes |
 | Multi-track/isolated island example | `composed` | RailML rebuild, facilities apply and Route/Path/Itinerary composition | Reviewed RailML domains only, no general station compiler |
 | Project and corridor scaffolding | `composed` | `railway.project_scaffold` (empty, station-documents, multistation line and three-station branch initializers) | Requires authorized donor templates and writes to a fresh target directory |
 | RailML data exchange | `composed` | `railway.railml_data_exchange` (RailML 2.2 timetable import/export and infrastructure/facility conversion) | Bounded reviewed RailML domains only |
@@ -65,7 +65,7 @@ The live machine-readable snapshot is
 | Simulation configuration, preferences and disturbances | `composed` | `railway.simulation_config_and_disturbances` (runfile parameters, native preferences, named delay distributions, disturbance scenarios, incident sets and train/infrastructure incidents) | Offline archive writes only, no native simulation calibration |
 | Station-run candidate preparation | `composed` | `opentrack_prepare_station_run_candidate` | Candidate creation is offline and does not open OpenTrack |
 | Native evidence analysis | `requires_native_app` | Bound run and verification readers | Only supplied original-run outputs count as native simulation |
-| End-to-end station replication and normal train run | `composed` (offline candidate) / `requires_native_app` (runtime acceptance) | Inspection, topology, facilities, Route, timetable, formation and candidate tools plus original OpenTrack | Offline composition reaches run-candidate preparation while actual load, Save, reload, stop, departure and arrival remain `not_run` |
+| End-to-end station replication and normal train run | `composed` (offline candidate) / `requires_native_app` (runtime acceptance) | Inspection, topology, facilities, Route, timetable, formation and candidate tools plus original OpenTrack | Offline composition reaches run-candidate preparation; three Reading P9 frozen runs verified `native_run_verified: true` with recorded input hashes, stop, departure and downstream arrival |
 | General real-station compiler | `partial` | Validator plus bounded network and RailML writers | No universal source-to-native geometry compiler; see the verified sub-item ledger below |
 | Compound throat geometry | `supported` (validation) | `reality_station_semantics.py` accepts `compound_turnout`, `crossover`, `diamond_crossing`, `single_slip_switch`, `double_slip_switch`, `scissors_crossover` and `ladder_track` with required `turnout_id`/`turnout_leg`; unknown kinds still fail closed with `UNSUPPORTED_COMPOUND_TURNOUT` | Validation layer only; native write path requires reviewed geometry builders |
 
@@ -233,7 +233,11 @@ typed input and focused rejection tests.
 
 ## Native-app-required paths
 
-The following remain outside the current offline acceptance and are `not_run`:
+The following remain outside the current offline acceptance and are `not_run`
+for new candidates. Three historical Reading P9 frozen runs verified
+`native_run_verified: true` with recorded input hashes, stop, departure and
+downstream arrival; those results are bounded to their recorded case and do
+not promote a new candidate to native acceptance.
 
 1. Open the original OpenTrack application.
 2. Load the current candidate project.
@@ -282,6 +286,10 @@ failure closure and fresh archive readback where their fixtures provide it.
 The release gate additionally checks the exact ZIP, extracted manifest,
 profile counts and package smoke.
 
-All native observations remain `not_run` until one consolidated authorized
-phase opens original OpenTrack, saves and reloads the selected candidate,
-inspects the required objects, and runs the bounded station scenario.
+All native observations remain `not_run` for new candidates until one
+consolidated authorized phase opens original OpenTrack, saves and reloads the
+selected candidate, inspects the required objects, and runs the bounded
+station scenario. Three historical Reading P9 frozen runs verified
+`native_run_verified: true` with recorded input hashes, stop, departure and
+downstream arrival; those results are bounded to their recorded case and do
+not promote a new candidate to native acceptance.
