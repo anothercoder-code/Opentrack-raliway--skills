@@ -123,7 +123,10 @@ python -X utf8 -B scripts/native_validation_queue.py --root D:/RailWork --queue 
 ## 原版交互运行
 
 启动请求加上 `"mode": "interactive"`，只运行一个场景。源 `.run` 需要配置一个严格
-处在运行窗口内的 `Break Time`。跨日时同时配置 `Break Day Offset`。交互任务打开原版
+处在运行窗口内的 `Break Time`，或在启动请求提供
+`"breakpoint": {"clock": "10:22:27", "day_offset": 0}`。显式断点只写入该任务的运行副本。
+跨日时用断点的 `day_offset` 或原 `.run` 的 `Break Day Offset`。原版断点以整秒为单位。
+交互任务打开原版
 窗口，保留断点和模拟步长，在隔离副本启用多线程、当前时钟、列车及消息显示。
 `timeout_s` 按真实时间计算，包含暂停期间。
 
@@ -139,6 +142,95 @@ python -X utf8 -B scripts/native_validation_queue.py --root D:/RailWork --queue 
 
 使用 `status` 查看所属任务及最终验收，实时操作从原版窗口进行。局部人工进路按下节操作。
 独立远程控制接口和共享输出目录的多轮累计统计仍待验证。
+
+### 准备成对试验与灯色观察
+
+`opentrack_prepare_native_experiment` 在 `ai`、`simulation-evidence` 和 `all` 配置下
+接收源工程目录、`.run` 名称、新任务目录、预期车次和试验参数。它只读冻结源输入，
+返回 `cases[].request`、`evidence_checks` 和 `plan_sha256`。把完整返回对象放到
+`opentrack_read_native_experiment_progress` 的 `prepared` 中，可核对任务请求、当前状态、
+缺少的原版回执和下一条可提交的请求。Defined 与 OTD 的两组输入齐备后会调用对应回读器。
+后续实跑时，把 `next_job.arguments` 交给 `simulation-evidence` 的
+`opentrack_simulation_control`。进度入口只读取证据，也可用于定位失败或超时。
+
+```json
+{
+  "project_directory": "OTAI/workspaces/MyDefinedCandidate",
+  "run_file": "project.run",
+  "job_directory": "OTAI/workspaces/MyDefinedComparison",
+  "courses": [
+    {"course_id": "RDG09", "origin_station": "Origin", "terminal_station": "Terminal", "distance_m": 4225}
+  ],
+  "experiment": {"kind": "defined_delay"}
+}
+```
+
+- `defined_delay` 生成同一封存工程的 `[0, -1]` 批任务，并返回 Defined 输入预检。
+  完程后交给 `opentrack_compare_native_defined_delay`。它对照两场的封存输入和 Preferences，
+  按车次、站点、事件、访问次序和计划时刻对齐原版实绩，列出 Defined 相对基准的逐事件时差
+  及无法对齐的记录。
+- `otd_toggle` 接收 `dispatching_rules` 的相对 `path` 与 `sha256`，以及两份进路见证
+  `target`、`holder`。见证填写 `course_id`，在 `route` 内填写 `document`、
+  `start_end_id`、`route_name` 和 `array_id`。两个任务都固定场景 `0`，只有启用组
+  附规则；结果附上 [OTD 比较器](native-otd-reservation-effect.md) 的完整参数。
+- `signal_observation` 接收 `signals` 数组，每项给出 `document` 与原生 `model_id`。
+  `expected_family` 默认为 `main`，独立预告信号选 `distant`。
+  `checkpoints` 数组用 `label`、仿真绝对秒 `event_s` 和可选 `lead_s` 定位观察。
+  例如 `37347.66` 会准备 `10:22:27` 的原版断点；到断点后按原版 Step 观察，
+  以当前时钟和两架实际灯头为证据。输入的事件秒数和静态信号字段只用于定位。
+
+## 按原版证据验收几何与行车
+
+这些入口在 `ai` 和 `all` 配置下可用。准备结果与验收回读的参数可分别保存，便于按同样
+哈希重放。原版操作和证据回读留在实际验收阶段。
+
+| 功能 | 入口与参数 | 验收依据 |
+|---|---|---|
+| 原版 Inspector 修改轨段坡度并保存 | `opentrack_prepare_native_track_property_save` 传入完整已哈希 `source_project`、新 `target_directory`、有序轨段身份 `track`（工作表、Edge ID、End 1/2 ID）和 `new_gradient_per_mille`。默认预览。 | 用原版 Inspector 核对轨段与方向、修改坡度、保存副本并冷重开。将后档 SHA 补进 `opentrack_compare_native_track_property_save`。回读核对坡度、前后文件、进路引用及防护字段。Inspector 与冷重开的观察由验收者记录。 |
+| 菱形交叉优先级 | `opentrack_prepare_native_diamond_priority` 传入同刻发车的两趟车、源输入哈希、工作表与已选占用监视组，以及独立的新候选和任务目录。默认预览，生成同刻、反转 Course 存档顺序、A 提前、B 提前四组候选。 | `opentrack_compare_native_diamond_priority` 核对四份封存原版输出的先行车、实际发车、获权、物理占用和释放。反转存档顺序的实验只说明这组条件下是否改变结果。 |
+| 中间站台停发 | `opentrack_prepare_native_platform_journey` 传入已编组并排定时刻的候选，逐列车选 `visit_index`、最低停时、发车容差及可选占用监视组。 | `opentrack_verify_native_platform_journey` 核对停靠股道、目标里程、零速、最低停时、计划发车时差、恢复运行和下游终到。选定监视组时还核对出清与解锁。 |
+| 咽喉反向与其他股道 | `opentrack_prepare_native_directed_passage` 接收已写入候选的 Course 及精确 `document/edge_id/entry_end_id/exit_end_id`，从交路解析真实方向和里程。 | `opentrack_verify_native_directed_passage` 用同一封存输入的原版 `.st1` 核对逐段通过，逐项标识缺少轨迹见证的走法。 |
+| 信号附近速度 | 用交互断点记录灯面。用 `opentrack_read_native_signal_speed` 选择同一 Course 方向上的 Signal11 及相对信号位置的里程窗口。 | 读取相同时钟的 `.st1` 与 `.vt`，报告与阈值比较的实测速率。灯色和速度变化成因仍需各自证据。 |
+| 扰动传播 | `opentrack_compare_native_disturbance_propagation` 接收只切换一条确定性 Incident 的两份原版回执、见证车、完整车次名单和车站。 | 报告逐列车逐站的到发差、同窗通过量差，并在扰动效应与事件对齐证据充分时计算观测恢复时间。 |
+| 物理折返 | `opentrack_prepare_native_turnround_trials` 接收已绑定的折返工程、按顺序的 Course、每次折返的进路身份与占用监视组。可以提供同一计划的无联结对照。 | `opentrack_verify_prepared_native_turnround_trials` 重核两组输入哈希及唯一的 Connection6 差异，再交给原版折返证据读取器。 |
+| 站台联挂 | `opentrack_prepare_native_platform_join_trial` 选择已配置联挂的工程、接收车与供车、站点标识和准确站台 End，生成所需启动及证据参数与哈希。 | `opentrack_verify_native_platform_join` 回读同向同股道的原版联挂。 |
+| 跨图档调车 | 用 `opentrack_rebind_multi_boundary_shunting_project` 准备明确的多边界调车交路，选定原版占用监视组。 | 把冻结运行、完整路径顺序、局部 Shunting Path 和至少两处有向边界交给 `opentrack_verify_native_segmented_shunting`，核对占用、终到前释放和可选的限速采样。 |
+
+比较源工程和候选的引用时，用 `opentrack_audit_project_references` 提供各自完整文件清单与
+SHA-256。可逐页查看方向 End、Edge、Route、Path、Itinerary、站台所属 StationModel、
+Course 和时刻表引用的改动。RailML 2.2 往返完成后，用 `opentrack_compare_railml_roundtrip`
+读取导入前与再导出两组 XML，逐字段检查股道、站台边、XML 进路、列车和站次。发生 ID 重编时
+填写显式映射 `after_id_to_before_id`。
+
+### 同站双股道编组
+
+用 `opentrack_generate_existing_network_operating_plan` 的 `composition_events` 提交同站的两组
+联挂或两组解编，四趟车的 Course ID 各自独立。另填 `double_track_formation`，其中
+`kind` 为 `join` 或 `split`，`tracks` 每项填写 `main_course`、`station_end`
+（工作表与有向 End ID）、`stop_edge_id` 和 `track_id`。生成过程核对两组停车覆盖的实轨与
+安全单元，并在新候选中开启原版信号位置输出。
+
+联挂时，用 `opentrack_prepare_native_double_track_join` 绑定两组接收车、供车和精确站台端点。
+在同一次封存运行中，`opentrack_verify_native_double_track_join` 按股道读取接触位置、联挂消息、
+接收车继续运行和下游终到。每组车在各自的股道上完成联挂。
+
+解编时，在两个 `composition_events` 中分别给出 `reverse_split`。使用
+`opentrack_prepare_native_double_track_split` 绑定四个固定闭塞车次的独立候选、两条有向股道、
+母车停车端、子车反向出生端及各自前后轨段的占用监视组。准备入口默认预览。统一验收时，
+`opentrack_verify_native_double_track_split` 从封存原版输出核对两组停车、子车激活、前后区段
+占用、子车反向开出与四趟车的终到。两组可以在不同时间解编。原版后部占用监视有可能在
+子车激活后继续记录母车，直到母车向前开出。分别记录子车后部占用开始、母车后部释放及两者的
+记录重叠时间。仅在两者的释放和接管时钟相符时认定即时独占移交。
+
+将咽喉接到既有工作表时，`opentrack_build_native_throat` 的可选 `attachments` 逐项指定
+`existing_free_end_id`、`expected_related_end_id`、`expected_approach_edge_id`、
+`template_vertex`、`template_half`、`length_m` 和 `speed_kmh`。
+只接同一工作表中有一条准确接近轨、未被既有进路使用且无信号、站台或检测对象的自由端。
+原版另存后核对连接轨及既有站台、信号、轨段和运行引用。目标工作表的进路搜索、运行工程绑定
+和第二个站场的复验需各自建立。
+
+独立咽喉图档用 `opentrack_attach_cross_worksheet_throat` 接入所选运行工程，详见
+[跨图档咽喉与在用端点改接](saved-geometry-editing.md#跨图档咽喉与在用端点改接)。
 
 ### 使用原版运行固定、移动闭塞或 CBTC 案例
 

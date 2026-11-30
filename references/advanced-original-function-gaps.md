@@ -19,16 +19,17 @@ denominator and do not require one dedicated solver per original method.
 
 | Item | Current count |
 |---|---:|
-| `ai` profile entrypoints | 29 |
-| `generation` profile tools | 220 |
-| `all` profile tools | 253 |
-| semantic capabilities | 21 |
+| `ai` profile entrypoints | 55 |
+| `generation` profile tools | 221 |
+| `all` profile tools | 279 |
+| `simulation-evidence` profile tools | 5 |
+| semantic capabilities | 22 |
 | reviewed publication writers | 129 |
 | blocked legacy geometry/editor tools | 8 |
 | historical requirement inventory | 176 |
 | bounded archive-function records | 89 (65 write, 24 read) |
-| capability implementation tools | 195 |
-| direct AI capability tools | 18 |
+| capability implementation tools | 221 |
+| direct AI capability tools | 44 |
 | bridge-reachable reviewed writers | 129 |
 | low-level writers hidden from `ai` | 128 |
 
@@ -67,7 +68,7 @@ The live machine-readable snapshot is
 | Native evidence analysis | `requires_native_app` | Bound run and verification readers | Only supplied original-run outputs count as native simulation |
 | End-to-end station replication and normal train run | `composed` (offline candidate) / `requires_native_app` (runtime acceptance) | Inspection, topology, facilities, Route, timetable, formation and candidate tools plus original OpenTrack | Offline composition reaches run-candidate preparation; three Reading P9 frozen runs verified `native_run_verified: true` with recorded input hashes, stop, departure and downstream arrival |
 | General real-station compiler | `partial` | Validator plus bounded network and RailML writers | No universal source-to-native geometry compiler; see the verified sub-item ledger below |
-| Compound throat geometry | `supported` (validation) | `reality_station_semantics.py` accepts `compound_turnout`, `crossover`, `diamond_crossing`, `single_slip_switch`, `double_slip_switch`, `scissors_crossover` and `ladder_track` with required `turnout_id`/`turnout_leg`; unknown kinds still fail closed with `UNSUPPORTED_COMPOUND_TURNOUT` | Validation layer only; native write path requires reviewed geometry builders |
+| Compound throat geometry | `supported` (five native templates) | `railway.native_throat_build` discovers `opentrack_build_native_throat` for diamond, single slip, double slip, scissors and four-track ladder | Explicit native action on a SHA-bound non-empty seed and fresh target. Arbitrary compound topology remains outside the reviewed templates. |
 
 ### General real-station compiler: verified sub-item ledger
 
@@ -217,9 +218,8 @@ Representative implementation tests are
 - General island area and capacity synthesis. Platform width has a
   test-covered native drawing path and height is carried from RailML (see the
   sub-item ledger); only the undefined area/capacity model remains open.
-- Arbitrary compound turnouts, slips, diamond crossings and ladder geometry
-  (semantic validation layer covered; native geometry builders remain the
-  capability-extension boundary).
+- Geometry beyond the five reviewed runtime templates or their automatic graft
+  into arbitrary sourced station throats.
 - Native visual GUI lamp rendering and proprietary signal-system behavior
   beyond the 32 audited Signal11 types and bounded saved-parameter/aspect tools.
 - General deadlock prevention and static proof of fail-safe behavior.

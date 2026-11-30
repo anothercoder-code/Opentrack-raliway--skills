@@ -129,6 +129,36 @@ class Registry:
         definitions.extend(reviewed_project_file_tools(service))
         from .current_archive.reality_station_semantics import tool_definitions as reality_station_tools
         definitions.extend(reality_station_tools(service.root))
+        from .runtime_throat_tools import tool_definitions as runtime_throat_tools
+        definitions.extend(runtime_throat_tools(service.root))
+        from .current_archive.project_reference_audit import tool_definitions as project_reference_audit
+        from .current_archive.native_disturbance_propagation import tool_definitions as disturbance_propagation
+        from .current_archive.native_signal_speed import tool_definitions as native_signal_speed
+        from .current_archive.native_segmented_shunting import tool_definitions as native_segmented_shunting
+        from .native_diamond_priority import tool_definitions as native_diamond_priority
+        from .native_directed_passage import tool_definitions as native_directed_passage
+        from .native_double_track_join import tool_definitions as native_double_track_join
+        from .native_double_track_split import tool_definitions as native_double_track_split
+        from .cross_worksheet_throat import tool_definitions as cross_worksheet_throat
+        from .native_platform_journey import tool_definitions as native_platform_journey
+        from .native_platform_join_trial import tool_definitions as native_platform_join_trial
+        from .native_track_property import tool_definitions as native_track_property
+        from .native_turnround_trials import tool_definitions as native_turnround_trials
+        from .railml_roundtrip import tool_definitions as railml_roundtrip
+        definitions.extend(disturbance_propagation(service.root))
+        definitions.extend(project_reference_audit(service.root))
+        definitions.extend(native_diamond_priority(service.root))
+        definitions.extend(native_directed_passage(service.root))
+        definitions.extend(native_double_track_join(service.root))
+        definitions.extend(native_double_track_split(service.root))
+        definitions.extend(cross_worksheet_throat(service.root))
+        definitions.extend(native_platform_journey(service.root))
+        definitions.extend(native_platform_join_trial(service.root))
+        definitions.extend(native_segmented_shunting(service.root))
+        definitions.extend(native_signal_speed(service.root))
+        definitions.extend(native_track_property(service.root))
+        definitions.extend(native_turnround_trials(service.root))
+        definitions.extend(railml_roundtrip(service.root))
         from .semantic import tool_definitions as semantic_tools
         definitions.extend(semantic_tools(self if profile in ('ai', 'all') else None))
         definitions.extend(tool_definitions(service.root))
@@ -151,6 +181,32 @@ class Registry:
                 'opentrack_preview_railway_plan',
                 'opentrack_execute_railway_plan',
                 'opentrack_validate_reality_station_plan',
+                'opentrack_build_native_throat',
+                'opentrack_search_native_routes',
+                'opentrack_prepare_native_experiment',
+                'opentrack_read_native_experiment_progress',
+                'opentrack_compare_native_defined_delay',
+                'opentrack_prepare_native_diamond_priority',
+                'opentrack_compare_native_diamond_priority',
+                'opentrack_prepare_native_directed_passage',
+                'opentrack_verify_native_directed_passage',
+                'opentrack_prepare_native_double_track_join',
+                'opentrack_verify_native_double_track_join',
+                'opentrack_prepare_native_double_track_split',
+                'opentrack_verify_native_double_track_split',
+                'opentrack_attach_cross_worksheet_throat',
+                'opentrack_prepare_native_platform_journey',
+                'opentrack_verify_native_platform_journey',
+                'opentrack_prepare_native_track_property_save',
+                'opentrack_compare_native_track_property_save',
+                'opentrack_audit_project_references',
+                'opentrack_compare_native_disturbance_propagation',
+                'opentrack_read_native_signal_speed',
+                'opentrack_compare_railml_roundtrip',
+                'opentrack_prepare_native_turnround_trials',
+                'opentrack_verify_prepared_native_turnround_trials',
+                'opentrack_prepare_native_platform_join_trial',
+                'opentrack_verify_native_segmented_shunting',
                 'opentrack_capabilities',
                 'opentrack_inspect_project',
                 'opentrack_validate_project',

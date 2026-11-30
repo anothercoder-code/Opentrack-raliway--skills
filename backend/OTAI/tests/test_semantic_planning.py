@@ -63,6 +63,16 @@ def test_semantic_capabilities_are_composable_and_have_evidence_limits():
     assert all(row.limits for row in BY_ID.values())
 
 
+@pytest.mark.parametrize("name", ["菱形交叉", "单交分", "双交分", "交叉渡线", "梯线"])
+def test_reviewed_throat_intent_selects_explicit_native_entry(name):
+    capability = "railway.native_throat_build"
+    assert any(row["capability_id"] == capability for row in query(name))
+    plan = compile_plan(CompilePlanRequest(requirement=_requirement(objective=f"生成{name}")))
+    action = next(row for row in plan["actions"] if row["capability_id"] == capability)
+    assert action["inputs"]["implementation_tools"] == ["opentrack_build_native_throat"]
+    assert any("separately" in warning for warning in plan["warnings"])
+
+
 def test_plan_is_hash_bound_typed_and_queues_design_questions():
     requirement = _requirement(
         missing_facts=[
@@ -215,4 +225,4 @@ def test_ai_profile_is_minimal_and_registers_semantic_tools(tmp_path):
         "opentrack_verify_railway_outcomes",
         "opentrack_validate_reality_station_plan",
     } <= registry.tools.keys()
-    assert len(registry.tools) < 30
+    assert len(registry.tools) <= 55

@@ -28,20 +28,43 @@ class Capability:
 # This is an intent-to-implementation map, intentionally coarser than the MCP
 # tool inventory. Models select outcomes and compose implementations instead
 # of treating every original function as a separate end-user command.
+NATIVE_THROAT_TERMS = (
+    "diamond_crossing", "diamond crossing", "菱形交叉",
+    "single_slip_switch", "single slip", "单交分",
+    "double_slip_switch", "double slip", "双交分", "复式交分",
+    "scissors_crossover", "scissors crossover", "交叉渡线",
+    "ladder_track", "ladder track", "梯线",
+)
+
+
 CAPABILITIES = (
     Capability(
         "railway.unsupported_compound_turnout",
-        "Explicitly unsupported compound turnout, diamond crossing and ladder track geometry",
+        "Unsupported arbitrary compound turnout geometry outside the reviewed runtime templates",
         ("inspect",),
-        ("compound_turnout", "diamond_crossing", "ladder_track", "crossover"),
+        ("compound_turnout", "crossover"),
         (),
         (),
         ("static",),
         (
-            "Compound turnouts, slips, diamond crossings and ladder tracks fail closed with UNSUPPORTED_COMPOUND_TURNOUT.",
-            "Use simple turnouts or split the crossing into multiple simple turnout groups instead.",
+            "Arbitrary compound geometry remains unsupported by the offline archive writers.",
+            "Select a reviewed native runtime template only if it matches the sourced geometry.",
         ),
         status="unavailable",
+    ),
+    Capability(
+        "railway.native_throat_build",
+        "Build a reviewed compound throat template through stock OpenTrack",
+        ("build", "publish"),
+        ("diamond_crossing", "single_slip_switch", "double_slip_switch", "scissors_crossover", "ladder_track"),
+        ("opentrack_build_native_throat",),
+        ("railway.inspect_project",),
+        ("fresh_archive_reload",),
+        (
+            "Explicit direct native action. The offline plan preview and publication gateway do not launch OpenTrack.",
+            "Requires a SHA-bound non-empty seed, the reviewed Windows OpenTrack 1.7 build and a fresh target.",
+            "Adds one template with fixed reviewed geometry defaults. Explicit attachments accept only reviewed unused single-worksheet End pairs.",
+        ),
     ),
     Capability(
         "railway.inspect_project",
@@ -58,6 +81,7 @@ CAPABILITIES = (
             "opentrack_list_current_route_objects",
             "opentrack_query_native_worksheet",
             "opentrack_get_function_coverage",
+            "opentrack_audit_project_references",
         ),
         (),
         ("static",),
@@ -174,6 +198,7 @@ CAPABILITIES = (
             "opentrack_import_current_rolling_stock_railml",
             "opentrack_export_native_railml_100_timetable",
             "opentrack_export_native_railml_cross_document_platform",
+            "opentrack_compare_railml_roundtrip",
         ),
         ("railway.inspect_project",),
         ("static", "fresh_archive_reload"),
@@ -249,6 +274,9 @@ CAPABILITIES = (
             "opentrack_inspect_current_station",
             "opentrack_inspect_saved_vertex",
             "opentrack_inspect_power_and_measurement",
+            "opentrack_prepare_native_track_property_save",
+            "opentrack_compare_native_track_property_save",
+            "opentrack_attach_cross_worksheet_throat",
         ),
         ("railway.inspect_project",),
         ("static", "fresh_archive_reload"),
@@ -330,6 +358,12 @@ CAPABILITIES = (
             "opentrack_discover_network_routes",
             "opentrack_inspect_native_buffer_routes",
             "opentrack_inspect_occupation_groups",
+            "opentrack_transform_current_archive",
+            "opentrack_search_native_routes",
+            "opentrack_prepare_native_diamond_priority",
+            "opentrack_compare_native_diamond_priority",
+            "opentrack_prepare_native_directed_passage",
+            "opentrack_verify_native_directed_passage",
         ),
         (
             "railway.inspect_project",
@@ -339,6 +373,7 @@ CAPABILITIES = (
         ("static", "fresh_archive_reload"),
         (
             "Supported saved-data domains only.",
+            "Native search is invoked separately; its hash and saved Route selectors feed the offline Path/Itinerary writers.",
             "Static resources do not prove deadlock freedom or continuous clearance.",
         ),
     ),
@@ -440,6 +475,7 @@ CAPABILITIES = (
             "opentrack_preview_disturbance_scenario",
             "opentrack_preview_incident_sets",
             "opentrack_preview_infrastructure_incidents",
+            "opentrack_compare_native_disturbance_propagation",
             "opentrack_create_current_train_incident",
             "opentrack_edit_current_train_incident",
             "opentrack_inspect_runfile_parameters",
@@ -448,6 +484,8 @@ CAPABILITIES = (
             "opentrack_audit_distribution_references",
             "opentrack_inspect_current_train_incidents",
             "opentrack_inspect_saved_span_incidents",
+            "opentrack_prepare_native_experiment",
+            "opentrack_compare_native_defined_delay",
         ),
         ("railway.inspect_project", "railway.operating_plan_write"),
         ("static", "fresh_archive_reload"),
@@ -466,6 +504,7 @@ CAPABILITIES = (
             "opentrack_preflight_simulation_prepare",
             "opentrack_preview_simulation_run_plan",
             "opentrack_simulation_capabilities",
+            "opentrack_prepare_native_platform_journey",
         ),
         ("railway.operating_plan_write", "railway.route_interlocking_edit", "railway.formation_write"),
         ("static", "fresh_archive_reload"),
@@ -497,6 +536,19 @@ CAPABILITIES = (
             "opentrack_verify_native_interlocking",
             "opentrack_verify_native_platform_choice",
             "opentrack_verify_native_platform_join",
+            "opentrack_prepare_native_experiment",
+            "opentrack_compare_native_defined_delay",
+            "opentrack_read_native_experiment_progress",
+            "opentrack_verify_native_platform_journey",
+            "opentrack_read_native_signal_speed",
+            "opentrack_prepare_native_turnround_trials",
+            "opentrack_verify_prepared_native_turnround_trials",
+            "opentrack_prepare_native_platform_join_trial",
+            "opentrack_prepare_native_double_track_join",
+            "opentrack_verify_native_double_track_join",
+            "opentrack_prepare_native_double_track_split",
+            "opentrack_verify_native_double_track_split",
+            "opentrack_verify_native_segmented_shunting",
         ),
         ("railway.station_run_candidate",),
         ("native_simulation",),
@@ -516,6 +568,7 @@ DEPENDENCY_ORDER = {
     "railway.project_scaffold": 3,
     "railway.platform_reference_build": 3,
     "railway.network_archive_build": 3,
+    "railway.native_throat_build": 3,
     "railway.railml_station_build": 3,
     "railway.railml_data_exchange": 3,
     "railway.external_data_exchange": 3,
@@ -563,7 +616,7 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
     vehicle_terms = ("vehicle", "车辆", "机车", "rolling", "stock", "车厢")
     publication_terms = ("publish", "发布", "preview", "预览", "rollback", "回滚", "execute", "执行")
     evaluation_terms = ("evaluate", "headway", "throughput", "评测", "评估", "矩阵", "结果", "间隔", "吞吐")
-    compound_terms = ("compound", "diamond", "ladder", "交叉渡线", "复式交分", "渡线", "交叉")
+    compound_terms = ("compound", "diamond", "ladder", "渡线", "交叉", *NATIVE_THROAT_TERMS)
     protection_terms = ("protection", "保护", "防护", "冲突", "conflict", "overlap", "重叠", "deadlock", "clearance", "deadlock freedom", "continuous clearance")
     expanded_groups = []
     # Check for Chinese terms in the query and expand to English equivalents.
@@ -607,7 +660,7 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
     if any(term in query_lower for term in evaluation_terms):
         expanded_groups.append(("evaluate", "outcome", "evidence", "verify", "headway", "throughput"))
     if any(term in query_lower for term in compound_terms):
-        expanded_groups.append(("compound_turnout", "diamond_crossing", "ladder_track"))
+        expanded_groups.append(("compound_turnout", "diamond_crossing", "single_slip_switch", "double_slip_switch", "scissors_crossover", "ladder_track"))
     if any(term in query_lower for term in protection_terms):
         expanded_groups.append(("protection", "interlocking", "route"))
     # Chinese action verbs expand to generic prepare/validate effects.
@@ -617,6 +670,7 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
     # characters are not required to match capability text.
     raw_terms = tuple(x.casefold() for x in expanded.split() if x)
     chinese_terms = ("编组", "多机车", "拖车", "多人编组", "站台", "股道", "车站", "进路", "路径", "咽喉", "自动搜路", "寻径", "时刻", "车次", "运营", "实跑", "开行", "运行", "验收", "复刻", "搭建", "配置", "生成", "创建", "准备", "验证", "检查", "构建", "编译", "拓扑", "站场", "布局", "连接", "几何", "改线", "站场改造", "站台改造", "跨文档站台", "移岔", "割接", "信号", "联锁", "道岔", "灯位", "色灯", "主信号", "预告", "停车标", "显示", "应答器", "惰行", "调车", "转线", "调轨", "解编", "联挂", "重联", "调度规则", "扰动", "故障", "事件", "延误", "分布", "偏好", "运行文件", "仿真参数", "初始化", "新建项目", "空项目", "脚手架", "多站线路", "三站支线", "导入", "导出", "数据交换", "外部格式", "存档合并", "图表", "曲线图", "标签", "临时标签", "富文本", "贴图", "图片", "排版", "页边距", "版面", "供电", "牵引供电", "接触网", "变电所", "能耗测量", "车辆", "机车", "车厢", "发布", "预览", "回滚", "执行", "评测", "评估", "矩阵", "结果", "间隔", "吞吐", "交叉渡线", "复式交分", "渡线", "交叉", "保护", "防护", "冲突", "重叠", "候选")
+    chinese_terms += tuple(term for term in NATIVE_THROAT_TERMS if not term.isascii())
     has_chinese = any(t in query_lower for t in chinese_terms)
     if has_chinese:
         terms = tuple(t for t in raw_terms if t not in chinese_terms)

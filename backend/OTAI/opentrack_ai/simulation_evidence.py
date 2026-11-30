@@ -40,6 +40,11 @@ class HeadwaySweep(Empty):
         return self
 
 
+class InteractiveBreakpoint(Empty):
+    clock: str = Field(pattern=r'^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$')
+    day_offset: int = Field(default=0, ge=0, le=24854)
+
+
 class Control(Empty):
     action: Literal['start', 'status', 'stop']
     mode: Literal['batch', 'interactive'] = 'batch'
@@ -51,6 +56,7 @@ class Control(Empty):
     dispatching_rules: Source | None = None
     scenarios: list[int] | None = Field(default=None, min_length=1, max_length=1000)
     headway_sweep: HeadwaySweep | None = None
+    breakpoint: InteractiveBreakpoint | None = None
     timeout_s: int = Field(default=180, ge=1, le=86400)
     expectations: dict | None = None
 
@@ -64,6 +70,8 @@ class Control(Empty):
                 raise ValueError('Starting a native job requires the source project and run file')
             if self.mode == 'interactive' and self.scenarios is not None and len(self.scenarios) != 1:
                 raise ValueError('Interactive mode requires exactly one scenario')
+            if self.breakpoint is not None and self.mode != 'interactive':
+                raise ValueError('A breakpoint override requires interactive mode')
             if self.headway_sweep is not None and (self.mode != 'batch' or self.scenarios not in (None, [0])):
                 raise ValueError('Headway sweeps require batch mode and Delay Scenario 0')
         elif self.model_fields_set - {'action', 'job_directory'}:
@@ -226,9 +234,14 @@ class SimulationEvidence:
 def tool_definitions(root):
     """Rows directly compatible with Registry.Tool(*row); append before filtering."""
     service = SimulationEvidence(root)
+    from .native_experiments import NativeExperiment, NativeExperimentTools
+    from .native_experiment_progress import tool_definitions as experiment_progress
+
     return [
         ('opentrack_simulation_capabilities', 'Report supported original script-job controls and evidence contracts.', Empty, service.capabilities),
-        ('opentrack_simulation_control', 'Start a fresh isolated OpenTrack 1.7 job, query state, or request cancellation. Batch mode runs explicit delay scenarios. Interactive mode preserves an in-window breakpoint. An optional source-bound OTD manifest attaches dispatching rules to each run copy.', Control, service.control, False, False),
+        ('opentrack_simulation_control', 'Start a fresh isolated OpenTrack 1.7 job, query state, or request cancellation. Batch mode runs explicit delay scenarios. Interactive mode accepts a whole-second in-window breakpoint, applied only to the job copy. An optional source-bound OTD manifest attaches dispatching rules to each run copy.', Control, service.control, False, False),
+        ('opentrack_prepare_native_experiment', 'Prepare SHA-bound launch requests and evidence checks for a Defined-delay pair, OTD toggle or graphical signal observation. Does not publish files or launch OpenTrack.', NativeExperiment, NativeExperimentTools(root).prepare),
+        *experiment_progress(root),
         ('opentrack_inspect_simulation_evidence', 'Read selected existing native protocol/messages, compare exact required Course IDs, and report unknown train arrival/24h/incident evidence. Cannot certify successful simulation.', InspectEvidence, service.inspect),
     ]
 

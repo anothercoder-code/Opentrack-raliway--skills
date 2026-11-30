@@ -500,7 +500,7 @@ def test_capability_catalog_resolves_to_registered_implementation_families(tmp_p
         for tool_name in capability.implementation_tools
     }
 
-    assert len(CAPABILITIES) == 21
+    assert len(CAPABILITIES) == 22
     assert implementation_tools <= registry._writer_tools.keys()
     assert REVIEWED_WRITERS <= registry._writer_tools.keys()
     assert REVIEWED_READERS <= registry._writer_tools.keys()
@@ -609,8 +609,8 @@ def test_every_capability_tool_is_directly_or_bridge_reachable_in_ai_profile(
     bridged = implementation_tools & REVIEWED_WRITERS
     bridged_readers = implementation_tools & REVIEWED_READERS
 
-    assert len(registry.tools) == 29
-    assert len(implementation_tools) == 195
+    assert len(registry.tools) == 55
+    assert len(implementation_tools) == 221
     assert implementation_tools == direct | bridged | bridged_readers
     # preview_consist_workflow is both directly visible and a reviewed writer
     overlap = direct & bridged
@@ -966,7 +966,7 @@ def test_real_ai_registry_scaffolds_project_and_reads_back_with_ai_inspectors(
         "opentrack_list_current_route_objects",
         "opentrack_query_native_worksheet",
     } <= registry.tools.keys()
-    assert len(registry.tools) < 30
+    assert len(registry.tools) <= 55
 
     header_bytes, shape_bytes = empty_project_sources()
     donor_dir = tmp_path / "OTAI" / "workspaces" / "scaffold_donor"
@@ -1087,7 +1087,7 @@ def test_real_ai_registry_dispatches_reviewed_readers_and_publishes_page_layout(
 
     _authorize_test_workspace(tmp_path)
     registry = Registry(Service(tmp_path, False, False), profile="ai")
-    assert len(registry.tools) < 30
+    assert len(registry.tools) <= 55
 
     # 1. Live schema lookup marks hidden standalone readers cleanly.
     caps = registry.dispatch(

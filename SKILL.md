@@ -9,10 +9,10 @@ OpenTrack is the railway simulation solver. This Skill is the AI-facing
 toolbox and orchestration contract that lets the agent inspect data, choose
 reusable tools, compose a dependency plan, publish a candidate and preserve
 evidence boundaries. It is the single maintained Skill distribution for
-OpenTrack 1.7 railway work, dated 2026-11-26, and its paired backend uses
+OpenTrack 1.7 railway work, and its paired backend uses
 Python 3.13.x. Read [installation](references/local-installation.md) for
 runtime, resources and layout, and
-[operation scope](references/operation-scope.md) before claiming a general
+[capability scope and evidence](references/capability-scope.md) before claiming a general
 capability. The Skill does not supply the commercial application, private
 templates or user data, and it does not certify railway safety.
 
@@ -51,14 +51,14 @@ save or export limits.
    distinct evidence levels.
 
 Use discovered `opentrack_*` tools or [scripts/ot.py](scripts/ot.py). When
-available, the `ai` profile exposes 29 compact entrypoints covering 19 semantic
-capabilities (18 available plus 1 explicit unsupported boundary), reality-station
+available, the `ai` profile exposes 55 entrypoints covering 22 semantic
+capabilities, reality-station
 validation, project/catalog/archive/route/schema inspection, route and operation preparation, AI
 workflow template validation, bound native-run verification, outcome
 aggregation, multi-step preview/execution orchestration and the hash-bound
-single-writer publication gateway. Across those capabilities, 66 reviewed
+single-writer publication gateway. Across those capabilities, 129 reviewed
 publication writers are wired into the gateway. While
-`opentrack_preview_consist_workflow` stays directly visible, 65 low-level
+`opentrack_preview_consist_workflow` stays directly visible, 128 low-level
 writers stay hidden behind `opentrack_publish_railway_plan` and
 `opentrack_execute_railway_plan`. Call `opentrack_get_railway_capabilities`
 with `include_tool_schemas=true` (and optional `tool_names`) to inspect live
@@ -71,6 +71,31 @@ this installed profile lacks them, use the detailed
 [task routing](references/task-routing.md) through the discovered tools without
 pretending the semantic profile is installed. Registration is not execution,
 and preview is not native acceptance.
+
+For diamond crossings, single/double slips, scissors crossovers or a four-track
+ladder, discover `railway.native_throat_build` and use
+`opentrack_build_native_throat` with an explicitly authorized native launch,
+a SHA-bound non-empty seed and a fresh target. This separately invoked tool
+uses the [runtime bridge](native-runtime-bridge/README.md) and verifies a native
+save and fresh-process reopen. The offline gateway continues to use archive-only
+writers.
+
+For native route discovery, use `opentrack_search_native_routes` with explicit
+start End IDs. Use the resulting worksheet SHA and saved Route selectors in
+the reviewed Path and Itinerary writers. Review directional End sequences
+before selecting a movement: one pair of signals can have multiple routes.
+
+Use `opentrack_prepare_native_experiment` to prepare one Defined-delay pair,
+one OTD toggle pair, or a sequence of native signal observation checkpoints.
+It returns launch requests and the evidence checks to perform after the run.
+Use the [native simulation workflow](references/native-simulation-jobs.md)
+for separately authorized execution.
+
+The [live SOAP/OTD workflow](references/native-otd-live-control.md) has a
+separate client and requires original OTD module authorization. For the
+current joint trial, the candidate and ordinary simulation passed while the
+tested OTD startup was rejected before the SOAP listener opened. Report
+live reservation, cancellation and release/hand-off as pending.
 
 Do not launch OpenTrack, load the selected project, invoke GUI Save, perform
 Inspector checks or run a station merely because a plan exists. Keep those

@@ -1,7 +1,7 @@
 """Aggregate timetable and resource evidence from isolated original scenario runs."""
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from math import ceil
 from pathlib import Path
 from statistics import mean, median
@@ -36,6 +36,29 @@ class SummarizeBatch(Input):
     )] = 180
     original_delay_plots: StrictBool = False
     confidence_level: Annotated[float, Field(ge=.5, lt=1, allow_inf_nan=False)] = .95
+
+
+class CompareDefinedDelay(Input):
+    job_directory: PathText
+
+
+def visit_index(courses):
+    occurrences = Counter()
+    matched, untimed = {}, []
+    for course in courses:
+        for event in course['events']:
+            identity = (course['course_id'], event['station'], event['kind'])
+            occurrences[identity] += 1
+            row = {
+                'course_id': identity[0], 'station': identity[1], 'event': identity[2],
+                'occurrence': occurrences[identity], 'planned_s': event.get('planned_s'),
+                'actual_s': event['time_s'],
+            }
+            if row['planned_s'] is None:
+                untimed.append(row)
+            else:
+                matched[(*identity, row['occurrence'], row['planned_s'])] = row
+    return matched, untimed
 
 
 def distribution(samples):
@@ -78,7 +101,7 @@ def timing_samples(evaluation, threshold):
 
 class NativeDelayBatch(EvaluateNativeRunTools):
     def examine_scenario(self, job, scenario, run_file, expectation, requested, window_threshold, source,
-                         include_original_plots=False):
+                         include_original_plots=False, *, include_visit_events=False):
         trial = job / 'runs' / str(scenario)
         frozen_dir = trial / 'evidence'
         output = trial / 'project' / 'output'
@@ -146,6 +169,12 @@ class NativeDelayBatch(EvaluateNativeRunTools):
             'errors': evaluation['errors'],
             'simulation_window_s': window, 'native_occupation_time_slot': results['slot'], 'resources': results['rows'],
             'input_sha256': manifest, 'output_sha256': {**evaluation['output_sha256'], **files.hashes}, **plots,
+            **({
+                'courses': evaluation['courses'],
+                'prefs_sha256_before': evidence.get('prefs_sha256_before'),
+                'prefs_sha256_after': evidence.get('prefs_sha256_after'),
+                'prefs_file_changed': evidence.get('prefs_file_changed'),
+            } if include_visit_events else {}),
         }
 
     @staticmethod
@@ -246,6 +275,75 @@ class NativeDelayBatch(EvaluateNativeRunTools):
             raise APIError('NATIVE_DELAY_BATCH_INVALID', 'Could not summarize sealed original delay scenarios',
                            str(exc)[:500]) from exc
 
+    def compare_defined(self, args):
+        job = self.directory(args.job_directory)
+        try:
+            request = json.loads(read_member(job, 'request.json', secure_bytes=self.secure_bytes))
+            state = json.loads(read_member(job, 'state.json', secure_bytes=self.secure_bytes))
+            scenarios = request['scenarios']
+            fmt.require(request['mode'] == 'batch' and scenarios == [0, -1] and request.get('dispatching_rules') is None
+                        and request.get('headway_sweep') is None,
+                        'Select a dedicated batch with scenarios [0, -1] and no other experimental override')
+            fmt.require(state['state'] == 'completed' and [row['scenario'] for row in state['runs']] == scenarios,
+                        'Both declared scenarios must have finished')
+            expectation = request['expectations']
+            selected = plan(expectation)
+            fmt.require(all(course.get('origin_station') and course.get('terminal_station') for course in selected),
+                        'Give a named origin and terminal for each selected Course')
+            source = FrozenJobInputs(self.root, job, self.path(request['project_directory']), request, self.secure_bytes)
+            observations = {}
+            common_config = None
+            preferences = None
+            for scenario in scenarios:
+                config, observed = self.examine_scenario(
+                    job, scenario, request['run_file'], expectation, {}, 0, source, include_visit_events=True,
+                )
+                fmt.require(observed['all_selected_courses_verified'],
+                            f'Original Course completion could not be established for scenario {scenario}')
+                expected = source.reproduce(job / 'runs' / str(scenario) / 'project', scenario)
+                fmt.require(observed['input_sha256'] == expected and (common_config is None or config == common_config),
+                            'Frozen scenario inputs differ outside the Delay Scenario option or cannot be reproduced')
+                common_config = config
+                current = observed['prefs_sha256_before']
+                fmt.require(isinstance(current, str) and len(current) == 64
+                            and current == observed['prefs_sha256_after']
+                            and observed['prefs_file_changed'] is False
+                            and (preferences is None or preferences == current),
+                            'Both original trials must have the same stable Preferences')
+                preferences = current
+                observations[scenario] = observed
+
+            control, control_untimed = visit_index(observations[0]['courses'])
+            defined, defined_untimed = visit_index(observations[-1]['courses'])
+            pairs = [
+                {
+                    **{key: value for key, value in row.items() if key != 'actual_s'},
+                    'control_actual_s': row['actual_s'], 'defined_actual_s': defined[identity]['actual_s'],
+                    'defined_minus_control_s': round(defined[identity]['actual_s'] - row['actual_s'], 3),
+                }
+                for identity, row in control.items() if identity in defined
+            ]
+            unmatched = {
+                'control_only': [row for identity, row in control.items() if identity not in defined],
+                'defined_only': [row for identity, row in defined.items() if identity not in control],
+                'control_without_planned_clock': control_untimed,
+                'defined_without_planned_clock': defined_untimed,
+            }
+            return {
+                'job_directory': args.job_directory, 'native_pair_verified': True,
+                'all_observed_events_aligned': bool(pairs) and not any(unmatched.values()),
+                'matched_events': pairs, 'unmatched_events': unmatched,
+                'changed_event_count': sum(row['defined_minus_control_s'] != 0 for row in pairs),
+                'source_sha256': source.inventory, 'preferences_sha256': preferences,
+                'scenarios': [
+                    {key: observed[key] for key in ('scenario', 'input_sha256', 'output_sha256', 'course_count_verified')}
+                    for observed in observations.values()
+                ],
+            }
+        except (ValueError, OSError, KeyError, IndexError, TypeError, OverflowError) as exc:
+            raise APIError('NATIVE_DEFINED_DELAY_COMPARISON_INVALID', 'Could not compare the two sealed original scenarios',
+                           str(exc)[:500]) from exc
+
 
 def aggregate(threshold, path, observed, verified):
     timings = defaultdict(list)
@@ -299,4 +397,8 @@ def tool_definitions(root):
              'Course punctuality and track occupation. Optionally corroborate the nine original delay plots and '
              'summarize fractional terminal lateness and conditional scenario-level confidence. '
              'Scenario zero is a separate control. Read only.',
-             SummarizeBatch, service.summarize)]
+             SummarizeBatch, service.summarize),
+            ('opentrack_compare_native_defined_delay',
+             'Compare launcher-sealed original batch scenarios [0, -1]. Match timetable events by Course, '
+             'station, event kind, occurrence and planned clock; report per-event differences and unmatched records. Read only.',
+             CompareDefinedDelay, service.compare_defined)]

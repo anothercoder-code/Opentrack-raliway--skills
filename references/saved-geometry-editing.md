@@ -519,6 +519,24 @@ Reading 三图档验收同时改写 EA–RDG 和 RDG–WB 边界，保留中间�
 及两组空安全分组，双边界分别删除四条、四处及四组。另存后回读的进路、调车、径路与交路
 走行剖面等同于各自已完成原版运行的改线版本，车次和时刻表文件逐字节相同。退役版原版运行待验。
 
+### 跨图档咽喉与在用端点改接
+
+`opentrack_attach_cross_worksheet_throat` 接收哈希绑定的目标工程和独立咽喉图档。通过
+`throat_member` 保留原图档文件名。在 `attachments` 逐项提供既有图档与咽喉图档两侧的
+`free_end_id`、`related_end_id` 和 `approach_edge_id`，既有一侧还需 `document`。
+默认预览。另存时生成一个新工程，在 `.run` 声明新增图档，并写入互反连接器。
+接入点须为空闲普通端。工具回读连接器以及既有进路、径路和交路，保留原有运营目录内容。
+新咽喉的进路和行车需求仍须按方向明确编入。
+
+在用端点改接先通过 `opentrack_edit_saved_geometry` 按精确轨段、方向和进路提交替代走行。
+同图档可用 `reroute_used_track_span`，涉及多个图档时可用跨图档或咽喉改接选项。已有 A–B
+在用连接器需要穿过中间图档时，使用下面的 `insert_operational_document_span`。
+把输出的 `bundle-manifest.json` 连同选定运行工程送入
+`opentrack_prepare_geometry_edit_candidate`，选择 `profile: in_use_reconnection`。
+`witnesses` 每项填写启用车次、唯一交路，以及改接前后按走行顺序排列的
+`{document, edge_id}`。新工程回读核对旧走行已迁移、在用车次及计划表保持，并重放明示的
+事故目标迁移。回执给出候选输入哈希和新轨段的有向端点，供后续原版运行与轨迹验收。
+
 ### 在既有跨图档走行中插入中间图档
 
 `insert_operational_document_span` 可将既有 A–B 连接器直接改接成 A–M 和 M–B。先把中间图档 M

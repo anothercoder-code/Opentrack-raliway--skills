@@ -8,7 +8,8 @@ import json
 import math
 from pathlib import Path
 import re
-from time import monotonic
+from threading import Lock, Thread
+from time import monotonic, monotonic_ns
 
 from .license_authorization import require_authorization
 from .native_otd import OTDProtocolError, _LOOPBACK, _RESPONSE_LIMIT, _identifier, _soap_element
@@ -68,6 +69,7 @@ class _CallbackServer(HTTPServer):
 
 class _CallbackHandler(BaseHTTPRequestHandler):
     def do_POST(self):
+        payload = None
         try:
             lengths = self.headers.get_all('Content-Length', [])
             if len(lengths) != 1 or not re.fullmatch(r'[0-9]{1,5}', lengths[0]) or self.headers.get('Transfer-Encoding'):
@@ -79,12 +81,21 @@ class _CallbackHandler(BaseHTTPRequestHandler):
             if len(payload) != size:
                 raise OTDProtocolError('Incomplete callback body')
             event = parse_callback(payload)
+            event.update(received_utc=datetime.now(timezone.utc).isoformat(), body_sha256=sha256(payload).hexdigest())
+            capture = getattr(self.server, 'capture', None)
+            if capture is None:
+                self.server.events.append(event)
+            elif not capture._record(event, payload, self.client_address):
+                self._reply(503)
+                return
         except (ValueError, OSError):
-            self.server.rejected += 1
+            capture = getattr(self.server, 'capture', None)
+            if capture is None:
+                self.server.rejected += 1
+            else:
+                capture._reject(payload, self.client_address)
             self._reply(400)
             return
-        event.update(received_utc=datetime.now(timezone.utc).isoformat(), body_sha256=sha256(payload).hexdigest())
-        self.server.events.append(event)
         self._reply(200)
 
     def _reply(self, status):
@@ -95,6 +106,108 @@ class _CallbackHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format, *args):
         pass
+
+
+class CallbackCapture:
+    """Preserve exact originals while a local client drives one OTD trial."""
+
+    def __init__(self, data_root, directory, port, maximum_events=10000):
+        self.root = Path(data_root).resolve(strict=True)
+        selected = Path(directory)
+        self.directory = (selected if selected.is_absolute() else self.root / selected).resolve()
+        if not self.directory.is_relative_to(self.root) or not self.directory.parent.is_dir():
+            raise ValueError('Choose a fresh callback directory below an existing trial directory')
+        if type(port) is not int or not 1 <= port <= 65535:
+            raise ValueError('Choose an explicit loopback callback port from 1 through 65535')
+        if type(maximum_events) is not int or not 1 <= maximum_events <= 100000:
+            raise ValueError('Choose a maximum from 1 through 100000 callback events')
+        self.port = port
+        self.maximum_events = maximum_events
+        self._server = None
+        self._finished = None
+        self._lock = Lock()
+        self._events = []
+        self._unparsed = []
+        self._rejected = 0
+        self._overflow = 0
+        self._started = None
+
+    def __enter__(self):
+        require_authorization(self.root)
+        if self._server is not None or self._started is not None:
+            raise RuntimeError('Callback capture is single-use')
+        server = _CallbackServer((_LOOPBACK, self.port), _CallbackHandler)
+        try:
+            self.directory.mkdir()
+            server.capture = self
+            self._server = server
+            self._started = monotonic_ns()
+            self._thread = Thread(target=server.serve_forever, kwargs={'poll_interval': .05},
+                                  name='OpenTrack-OTD-callbacks', daemon=True)
+            self._thread.start()
+        except BaseException:
+            self._server = None
+            server.server_close()
+            raise
+        return self
+
+    def _record(self, event, payload, peer):
+        received = monotonic_ns()
+        with self._lock:
+            if len(self._events) + len(self._unparsed) >= self.maximum_events:
+                self._overflow += 1
+                return False
+            sequence = len(self._events) + 1
+            target = self.directory / f'callback-{sequence:06d}.bin'
+            with target.open('xb') as stream:
+                stream.write(payload)
+            event.update(sequence=sequence, received_monotonic_ns=received,
+                         body_file=target.relative_to(self.directory.parent).as_posix(),
+                         peer_host=peer[0], peer_port=peer[1])
+            self._events.append(event)
+        return True
+
+    def _reject(self, payload, peer):
+        with self._lock:
+            self._rejected += 1
+            if not payload or len(self._events) + len(self._unparsed) >= self.maximum_events:
+                return
+            target = self.directory / f'rejected-{self._rejected:06d}.bin'
+            try:
+                with target.open('xb') as stream:
+                    stream.write(payload)
+            except OSError:
+                return
+            self._unparsed.append({'body_file': target.relative_to(self.directory.parent).as_posix(),
+                                   'body_sha256': sha256(payload).hexdigest(), 'peer_host': peer[0],
+                                   'peer_port': peer[1], 'received_monotonic_ns': monotonic_ns()})
+
+    def snapshot(self):
+        with self._lock:
+            return {'listen_host': _LOOPBACK, 'listen_port': self.port,
+                    'started_monotonic_ns': self._started, 'events': [dict(row) for row in self._events],
+                    'unparsed_events': [dict(row) for row in self._unparsed],
+                    'callbacks_received': len(self._events), 'rejected_post_count': self._rejected,
+                    'overflow_post_count': self._overflow, 'sender_process_independently_verified': False}
+
+    def finish(self):
+        if self._finished is not None:
+            return self._finished
+        if self._server is None:
+            raise RuntimeError('Callback capture is not running')
+        self._server.shutdown()
+        self._thread.join()
+        self._server.server_close()
+        self._server = None
+        report = {**self.snapshot(), 'finished_monotonic_ns': monotonic_ns()}
+        with (self.directory / 'receipt.json').open('x', encoding='utf-8', newline='\n') as stream:
+            json.dump(report, stream, ensure_ascii=False, indent=2)
+            stream.write('\n')
+        self._finished = report
+        return report
+
+    def __exit__(self, exc_type, exc, traceback):
+        self.finish()
 
 
 def record_callbacks(data_root, output_path, port, duration_s, maximum_events):

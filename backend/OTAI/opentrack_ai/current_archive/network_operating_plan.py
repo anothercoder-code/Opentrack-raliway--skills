@@ -23,7 +23,7 @@ from .operating_plan_edit_tools import Id, _selected_paths
 from .prepare_contract import auxiliary, preflight
 from .project_candidate_publication import ProjectSave, project_target, publish_candidate, require_external_target
 from .project_workflow.relocation import relocate_project
-from .runfile_parameters import inspect_runfile
+from .runfile_parameters import edit_runfile, inspect_runfile
 from .shunting_workflow.core import vehicles
 from .signal_type_workflow.core import MAIN, ROLES, STOP_LENGTHS, TYPES
 from .stock_operations import CATEGORY_LAYOUT
@@ -101,6 +101,26 @@ class CompositionEvent(Input):
         return self
 
 
+class FormationTrack(Input):
+    main_course: Id
+    station_end: DirectedStationEnd
+    stop_edge_id: Annotated[StrictInt, Field(ge=0, le=2**31 - 1)]
+    track_id: Id
+
+
+class DoubleTrackFormation(Input):
+    kind: Literal['split', 'join']
+    station_sign: Id
+    tracks: Annotated[list[FormationTrack], Field(min_length=2, max_length=2)]
+
+    @model_validator(mode='after')
+    def separate_tracks(self):
+        if len({row.main_course.casefold() for row in self.tracks}) != 2 or len(
+                {row.track_id.casefold() for row in self.tracks}) != 2:
+            raise ValueError('Select two distinct main Courses and track IDs')
+        return self
+
+
 class GenerateNetworkPlan(ProjectSave):
     source_project: Inventory
     course_template_id: Id
@@ -112,6 +132,7 @@ class GenerateNetworkPlan(ProjectSave):
     turnrounds: Annotated[list[Turnround], Field(max_length=1000)] = Field(default_factory=list)
     composition_events: Annotated[list[CompositionEvent], Field(max_length=64)] = Field(default_factory=list)
     connection_template: Source | None = None
+    double_track_formation: DoubleTrackFormation | None = None
 
     @model_validator(mode='after')
     def source_for_links(self):
@@ -126,6 +147,50 @@ class GenerateNetworkPlan(ProjectSave):
         if has_course != has_timetable or (has_course and self.mode != 'append'):
             raise ValueError('Supply both first-service shape archives in append mode')
         return self
+
+    @model_validator(mode='after')
+    def double_track_chain(self):
+        review = self.double_track_formation
+        if review is not None:
+            events = self.composition_events
+            participants = {course.casefold() for event in events for course in (event.main_course, event.other_course)}
+            if (len(events) != 2 or len(participants) != 4 or self.turnrounds
+                    or {event.main_course for event in events} != {row.main_course for row in review.tracks}
+                    or any(event.kind != review.kind or event.station_sign != review.station_sign
+                           for event in events)):
+                raise ValueError('Use two independent formation events of the reviewed kind and station')
+        return self
+
+
+def double_track_report(project, review, composition, courses):
+    events = {event['main_course']: event for event in composition['events']}
+    tracks = []
+    for expected in review.tracks:
+        event = events[expected.main_course]
+        spatial = event['spatial']
+        stop = courses[expected.main_course]['visits'][event['main_visit_index']]
+        edge_key = (expected.station_end[0], expected.stop_edge_id)
+        need(tuple(spatial['station_end_key']) == expected.station_end and tuple(spatial['stop_edge_key']) == edge_key
+             and stop['stopping_track_id'] == expected.track_id,
+             'The saved formation event does not use the exact reviewed berth and track ID')
+        footprint = {tuple(key) for key in stop['stopping_area_edge_keys']} | {edge_key}
+        reverse = spatial.get('native_reverse_split_berth')
+        if reverse is not None:
+            footprint.update(tuple(reverse[name]) for name in ('detached_body_edge_key', 'retained_body_edge_key'))
+        resources = {project.key(project.model(key).contents[7].value.contents[7].value) for key in footprint}
+        tracks.append((footprint, resources, {
+            'main_course': event['main_course'], 'partner_course': event['other_course'],
+            'station_end': expected.station_end, 'track_id': expected.track_id, 'stop_edge': edge_key,
+            'berth_edges': sorted(footprint), 'berth_safety_elements': sorted(resources),
+            'planned_arrival_s': event['main_arrival_s'], 'planned_departure_s': event['main_departure_s'],
+            'partner_event_s': event['other_event_s'], 'main_visit_index': event['main_visit_index'],
+        }))
+    first, second = tracks
+    need(first[0].isdisjoint(second[0]) and first[1].isdisjoint(second[1])
+         and first[2]['station_end'] != second[2]['station_end'],
+         'The two directed berths must use distinct physical Edges and Safety Elements')
+    return {'kind': review.kind, 'station_sign': review.station_sign, 'tracks': [row[2] for row in tracks],
+            'separate_saved_berths_verified': True, 'native_formation_observed': 'not_run'}
 
 
 def _opposing_continued_block(end):
@@ -872,6 +937,9 @@ def build_catalogs(state, project, args, connection_template=None, *, first_serv
         'linked_movements': [item.model_dump() for item in args.turnrounds],
         'native_linked_starts': linked_starts,
         'composition_events': composition_report,
+        **({'double_track_formation': double_track_report(
+            project, args.double_track_formation, composition_report, by_course)}
+           if args.double_track_formation is not None else {}),
         'projected_formation_transfers': list(transfers.values()),
         'static_course_route_validation': True,
         'capacity_deadlock_or_native_runtime_verified': False,
@@ -920,6 +988,10 @@ class ExistingNetworkPlanTools(MultiDocumentTools):
                 }
             report['native_occupied_entry_edits'] = occupied_entry_edits
             members = {name: updates.get(name, candidate['files'][name]) for name in state['selected']}
+            if args.double_track_formation is not None:
+                evidence_options = {b'Output Station- & Signalpositions': b'1'}
+                members[run_name] = edit_runfile(members[run_name], evidence_options)
+                report['double_track_formation']['run_evidence_options'] = {'Output Station- & Signalpositions': '1'}
             execution_root = state['root']
             if target is not None:
                 execution_root = target.as_posix()
@@ -955,6 +1027,7 @@ def tool_definitions(root):
              'Generate and publish a new native .run snapshot for explicit mixed Train and Course plans on one or multiple '
              'existing documents. Empty Course and Timetable catalogues can use two SHA-bound native shape donors. '
              'Validate each ordered branch, merge or finite revisiting itinerary from native Ends, '
-             'directional speed/length and stopping areas. Optional reciprocal reversals, continuations, ordered splits and joins. Static preflight only.',
+             'directional speed/length and stopping areas. Optional reciprocal reversals, continuations, ordered splits and joins. '
+             'A double_track_formation review binds two independent exact berths at one station. Static preflight only.',
              GenerateNetworkPlan, service.generate, False, False)]
 

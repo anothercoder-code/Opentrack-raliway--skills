@@ -30,6 +30,13 @@ EXCLUDED_PARTS = {
 EXCLUDED_NAMES = {
     "software-authorization.json",
 }
+EXCLUDED_SUBTREES = {
+    ("native-inspector-guard", "out"),
+    ("native-runtime-bridge", "out"),
+}
+EXCLUDED_LOCAL_REPORTS = {
+    "evidence/native-runtime-bridge-summary.json",
+}
 PROHIBITED_SUFFIXES = {".dll", ".dylib", ".exe", ".pyd", ".pyc", ".so"}
 
 
@@ -58,6 +65,8 @@ def payload_paths(source: Path) -> list[Path]:
         if not path.is_file() or relative.name in EXCLUDED_NAMES:
             continue
         if any(part in EXCLUDED_PARTS for part in relative.parts):
+            continue
+        if relative.parts[:2] in EXCLUDED_SUBTREES or relative.as_posix() in EXCLUDED_LOCAL_REPORTS:
             continue
         if path.suffix.lower() in PROHIBITED_SUFFIXES:
             raise ValueError(f"Native or generated binary is not distributable: {relative}")

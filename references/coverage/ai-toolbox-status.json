@@ -2,18 +2,18 @@
   "schema": "opentrack-ai-toolbox-coverage/1",
   "acceptance_model": "toolbox_coverage_and_ai_orchestration_reachability",
   "generated_from": "live_registry_and_source",
-  "snapshot_date": "2026-11-27",
+  "snapshot_date": "2026-11-29",
   "profiles": {
-    "ai": 29,
-    "generation": 220,
-    "all": 253,
-    "simulation_evidence": 3
+    "ai": 55,
+    "generation": 221,
+    "all": 279,
+    "simulation_evidence": 5
   },
-  "semantic_capabilities": 21,
+  "semantic_capabilities": 22,
   "reviewed_writers": 129,
   "reviewed_readers": 49,
-  "capability_implementation_tools": 195,
-  "direct_ai_capability_tools": 18,
+  "capability_implementation_tools": 221,
+  "direct_ai_capability_tools": 44,
   "bridge_reachable_writers": 129,
   "bridge_reachable_readers": 49,
   "hidden_low_level_writers": 128,
@@ -42,7 +42,8 @@
         "opentrack_inspect_current_archive",
         "opentrack_list_current_route_objects",
         "opentrack_query_native_worksheet",
-        "opentrack_get_function_coverage"
+        "opentrack_get_function_coverage",
+        "opentrack_audit_project_references"
       ],
       "prerequisites": [],
       "evidence_level": "static",
@@ -195,7 +196,8 @@
         "opentrack_export_native_railml_facilities",
         "opentrack_import_current_rolling_stock_railml",
         "opentrack_export_native_railml_100_timetable",
-        "opentrack_export_native_railml_cross_document_platform"
+        "opentrack_export_native_railml_cross_document_platform",
+        "opentrack_compare_railml_roundtrip"
       ],
       "prerequisites": [
         "railway.inspect_project"
@@ -265,7 +267,10 @@
         "opentrack_inspect_current_edge",
         "opentrack_inspect_current_station",
         "opentrack_inspect_saved_vertex",
-        "opentrack_inspect_power_and_measurement"
+        "opentrack_inspect_power_and_measurement",
+        "opentrack_prepare_native_track_property_save",
+        "opentrack_compare_native_track_property_save",
+        "opentrack_attach_cross_worksheet_throat"
       ],
       "prerequisites": [
         "railway.inspect_project"
@@ -357,6 +362,12 @@
         "railway.route_interlocking_edit"
       ],
       "required_tools": [
+        "opentrack_search_native_routes",
+        "opentrack_prepare_native_diamond_priority",
+        "opentrack_compare_native_diamond_priority",
+        "opentrack_prepare_native_directed_passage",
+        "opentrack_verify_native_directed_passage",
+        "opentrack_transform_current_archive",
         "opentrack_create_current_route",
         "opentrack_edit_current_route",
         "opentrack_edit_current_path",
@@ -477,6 +488,9 @@
         "railway.simulation_config_and_disturbances"
       ],
       "required_tools": [
+        "opentrack_prepare_native_experiment",
+        "opentrack_compare_native_defined_delay",
+        "opentrack_compare_native_disturbance_propagation",
         "opentrack_edit_runfile_parameters",
         "opentrack_edit_native_preferences",
         "opentrack_edit_named_distributions",
@@ -511,7 +525,8 @@
         "railway.station_run_candidate"
       ],
       "required_tools": [
-        "opentrack_prepare_station_run_candidate"
+        "opentrack_prepare_station_run_candidate",
+        "opentrack_prepare_native_platform_journey"
       ],
       "prerequisites": [
         "railway.operating_plan_write",
@@ -584,6 +599,19 @@
         "railway.native_evidence"
       ],
       "required_tools": [
+        "opentrack_prepare_native_experiment",
+        "opentrack_compare_native_defined_delay",
+        "opentrack_read_native_experiment_progress",
+        "opentrack_verify_native_platform_journey",
+        "opentrack_read_native_signal_speed",
+        "opentrack_prepare_native_turnround_trials",
+        "opentrack_verify_prepared_native_turnround_trials",
+        "opentrack_prepare_native_platform_join_trial",
+        "opentrack_prepare_native_double_track_join",
+        "opentrack_verify_native_double_track_join",
+        "opentrack_prepare_native_double_track_split",
+        "opentrack_verify_native_double_track_split",
+        "opentrack_verify_native_segmented_shunting",
         "opentrack_evaluate_native_run",
         "opentrack_verify_native_timetable_visits",
         "opentrack_verify_native_throat_passage",
@@ -642,16 +670,17 @@
     },
     {
       "task_family": "compound_throat_geometry",
-      "status": "unreachable",
-      "capability_ids": [],
-      "required_tools": [],
-      "prerequisites": [],
-      "evidence_level": "static",
+      "status": "supported",
+      "capability_ids": ["railway.native_throat_build"],
+      "required_tools": ["opentrack_build_native_throat"],
+      "prerequisites": ["railway.inspect_project"],
+      "evidence_level": "fresh_archive_reload",
       "native_acceptance": "not_run",
       "limitations": [
-        "Compound turnouts, slips, diamond crossings and ladder tracks fail closed with UNSUPPORTED_COMPOUND_TURNOUT.",
-        "Explicit unavailable capability railway.unsupported_compound_turnout is returned for these queries.",
-        "Alternative: use simple turnouts or split the crossing into multiple simple turnout groups."
+        "Explicit direct Windows runtime action; requires the stock supported build, SHA-bound non-empty seed and a fresh target.",
+        "Five reviewed templates: diamond crossing, single slip, double slip, scissors crossover and four-track ladder.",
+        "Explicit optional attachments support reviewed unused ordinary End pairs on one worksheet; arbitrary station grafting remains outside this profile.",
+        "Visual GUI checks and dynamic train passage require separate observations."
       ]
     }
   ],

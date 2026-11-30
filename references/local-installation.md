@@ -1,6 +1,6 @@
 # Portable paired installation
 
-This is the maintained distribution dated 2026-11-26. It uses paired backend
+This is the maintained distribution. It uses paired backend
 protocol **0.33.1-zeroaccept1-v4**, Python **3.13.x**, and the pinned
 dependencies in the packaged `backend/OTAI/requirements.txt`.
 This archive is named `opentrack-network-rail` and is the only maintained
@@ -62,7 +62,7 @@ backend when versions, layouts, profiles or authorization capabilities do not ma
 The maintained server exposes four profiles: `ai`, `generation`,
 `simulation-evidence` and `all`. Start with the discovered `ai` profile for
 semantic composition. It intentionally exposes a small set of inspection tools,
-eleven semantic capabilities, compact planning and native-evidence verification
+22 semantic capabilities, compact planning and native-evidence verification
 entries, the hash-bound reviewed-writer publication gateway and the pure
 reality-station plan validator.
 Switch to `generation` or `all` only for a specific reviewed implementation

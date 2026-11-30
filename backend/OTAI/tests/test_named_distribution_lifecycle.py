@@ -21,9 +21,7 @@ from opentrack_ai.registry import Registry
 from opentrack_ai.service import Service
 
 
-SOURCE = Path(
-    r"D:\opentrack\OTProjects\EmptyProject\OTData\empty.courses"
-)
+SOURCE = Path(__file__).with_name("fixtures") / "empty.courses"
 
 
 def sha(blob):

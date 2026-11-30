@@ -1,0 +1,1093 @@
+{
+  "schema": 1,
+  "sha256": "f1274d5c03ac7fe07196c999eb088e6de7414a1da55b0276d3956513c866f104",
+  "image_base": 4194304,
+  "image_size": 5693440,
+  "timestamp": 1428671466,
+  "iat_nsrunalertpanel_rva": 5060048,
+  "openstep_dll_sha256": {
+    "nextpdo.dll": "85afaa0c35ee8eab59bf68f9ea9cef0ab8324619245bc87507e382cce233e1e7",
+    "Foundation.dll": "3f33e3e33d144ef265a0e0d7b87b54ec147cdd6aae2838d3977a5763541b1b89",
+    "AppKit.dll": "ccf61f59340d7f4b31664d1f26ef9ee6aa4930439b46c38c26771c5c2af53323"
+  },
+  "classes": [
+    {
+      "name": "OTController",
+      "rva": 4535156,
+      "size": 476
+    },
+    {
+      "name": "OTDocument",
+      "rva": 4618512,
+      "size": 228
+    },
+    {
+      "name": "OTDocView",
+      "rva": 4625016,
+      "size": 128
+    },
+    {
+      "name": "OTGraphicModel",
+      "rva": 4658652,
+      "size": 40
+    },
+    {
+      "name": "OTGraphicView",
+      "rva": 4660752,
+      "size": 124
+    },
+    {
+      "name": "OTEndModel",
+      "rva": 4637080,
+      "size": 120
+    },
+    {
+      "name": "OTEdgeModel",
+      "rva": 4629904,
+      "size": 128
+    },
+    {
+      "name": "OTElement",
+      "rva": 4633092,
+      "size": 60
+    },
+    {
+      "name": "OTRoute",
+      "rva": 4793356,
+      "size": 140
+    },
+    {
+      "name": "OTSecurityArray",
+      "rva": 4815120,
+      "size": 124
+    },
+    {
+      "name": "OTOrgArray",
+      "rva": 4718984,
+      "size": 28
+    },
+    {
+      "name": "OTMutableArray",
+      "rva": 4712476,
+      "size": 8
+    },
+    {
+      "name": "OTSim",
+      "rva": 4843988,
+      "size": 272
+    },
+    {
+      "name": "OTSimCourse",
+      "rva": 4880168,
+      "size": 768
+    },
+    {
+      "name": "OTSimProcess",
+      "rva": 4899792,
+      "size": 12
+    },
+    {
+      "name": "OTSimProcessList",
+      "rva": 4900248,
+      "size": 8
+    },
+    {
+      "name": "OTSimProcessReserveTry",
+      "rva": 4901648,
+      "size": 40
+    },
+    {
+      "name": "OTDestGroup",
+      "rva": 4592768,
+      "size": 56
+    }
+  ],
+  "ivars": [
+    {
+      "class": "OTDocument",
+      "name": "graphicArray",
+      "types": "@\"NSMutableArray\"",
+      "offset": 4
+    },
+    {
+      "class": "OTDocument",
+      "name": "docFileName",
+      "types": "@\"NSString\"",
+      "offset": 8
+    },
+    {
+      "class": "OTDocument",
+      "name": "docWindow",
+      "types": "@",
+      "offset": 24
+    },
+    {
+      "class": "OTDocView",
+      "name": "document",
+      "types": "@",
+      "offset": 80
+    },
+    {
+      "class": "OTDocView",
+      "name": "gList",
+      "types": "@\"NSMutableArray\"",
+      "offset": 84
+    },
+    {
+      "class": "OTGraphicModel",
+      "name": "identification",
+      "types": "i",
+      "offset": 4
+    },
+    {
+      "class": "OTGraphicModel",
+      "name": "graphicView",
+      "types": "@",
+      "offset": 8
+    },
+    {
+      "class": "OTGraphicModel",
+      "name": "loc",
+      "types": "{?=\"origin\"{?=\"x\"f\"y\"f}\"align\"{?=\"x\"i\"y\"i}}",
+      "offset": 16
+    },
+    {
+      "class": "OTGraphicView",
+      "name": "graphicModel",
+      "types": "@",
+      "offset": 80
+    },
+    {
+      "class": "OTEndModel",
+      "name": "related",
+      "types": "@",
+      "offset": 40
+    },
+    {
+      "class": "OTEndModel",
+      "name": "firstEdge",
+      "types": "@",
+      "offset": 44
+    },
+    {
+      "class": "OTEndModel",
+      "name": "secondEdge",
+      "types": "@",
+      "offset": 48
+    },
+    {
+      "class": "OTEndModel",
+      "name": "element",
+      "types": "@",
+      "offset": 52
+    },
+    {
+      "class": "OTEndModel",
+      "name": "routeList",
+      "types": "@\"OTRouteList\"",
+      "offset": 88
+    },
+    {
+      "class": "OTEndModel",
+      "name": "stationEndType",
+      "types": "i",
+      "offset": 112
+    },
+    {
+      "class": "OTEdgeModel",
+      "name": "end1",
+      "types": "@",
+      "offset": 40
+    },
+    {
+      "class": "OTEdgeModel",
+      "name": "end2",
+      "types": "@",
+      "offset": 44
+    },
+    {
+      "class": "OTEdgeModel",
+      "name": "xLinkTo",
+      "types": "@",
+      "offset": 92
+    },
+    {
+      "class": "OTEdgeModel",
+      "name": "xLinkFrom",
+      "types": "@",
+      "offset": 96
+    },
+    {
+      "class": "OTElement",
+      "name": "ends",
+      "types": "@\"NSMutableArray\"",
+      "offset": 40
+    },
+    {
+      "class": "OTElement",
+      "name": "doc",
+      "types": "@\"OTDocument\"",
+      "offset": 44
+    },
+    {
+      "class": "OTSim",
+      "name": "simulationState",
+      "types": "i",
+      "offset": 140
+    },
+    {
+      "class": "OTSimCourse",
+      "name": "courseState",
+      "types": "i",
+      "offset": 464
+    },
+    {
+      "class": "OTSimProcessReserveTry",
+      "name": "destGroup",
+      "types": "@\"OTDestGroup\"",
+      "offset": 16
+    }
+  ],
+  "methods": [
+    {
+      "class": "OTDocument",
+      "selector": "documentList",
+      "types": "@8@0:4",
+      "rva": 628428,
+      "prefix": "5589e5a150858600c9c38d365589e557",
+      "is_class": true
+    },
+    {
+      "class": "OTController",
+      "selector": "doOpen:asGModel:openWithoutImages:",
+      "types": "@17@0:4@8c12c16",
+      "rva": 213576,
+      "prefix": "5589e556538b75088b4d108a45148a55",
+      "is_class": false
+    },
+    {
+      "class": "OTController",
+      "selector": "docClose:ask:",
+      "types": "c13@0:4@8c12",
+      "rva": 213264,
+      "prefix": "5589e556538b5d088b7510807d140074",
+      "is_class": false
+    },
+    {
+      "class": "OTController",
+      "selector": "currentDocument",
+      "types": "@8@0:4",
+      "rva": 139928,
+      "prefix": "5589e553ff3588368500ff3584368500",
+      "is_class": false
+    },
+    {
+      "class": "OTController",
+      "selector": "simulation",
+      "types": "@8@0:4",
+      "rva": 140420,
+      "prefix": "5589e58b45088b805c010000c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTDocument",
+      "selector": "documentView",
+      "types": "@8@0:4",
+      "rva": 641392,
+      "prefix": "5589e58b4508ff35d87c8600ff7018e8",
+      "is_class": false
+    },
+    {
+      "class": "OTDocument",
+      "selector": "graphicArray",
+      "types": "@8@0:4",
+      "rva": 639988,
+      "prefix": "5589e58b45088b4004c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTDocument",
+      "selector": "fileNameWithPathAndExtension",
+      "types": "@8@0:4",
+      "rva": 640988,
+      "prefix": "5589e5ff355c7b8600ff7508e86f4928",
+      "is_class": false
+    },
+    {
+      "class": "OTDocument",
+      "selector": "docFileName",
+      "types": "@8@0:4",
+      "rva": 640580,
+      "prefix": "5589e58b45088b4008c9c3905589e557",
+      "is_class": false
+    },
+    {
+      "class": "OTDocument",
+      "selector": "setFileName:",
+      "types": "v12@0:4@8",
+      "rva": 641636,
+      "prefix": "5589e556538b5d088b7510ff35247e86",
+      "is_class": false
+    },
+    {
+      "class": "OTDocument",
+      "selector": "setDirty:",
+      "types": "v9@0:4c8",
+      "rva": 640172,
+      "prefix": "5589e5538b55088a5d100fbec350ff35",
+      "is_class": false
+    },
+    {
+      "class": "OTDocument",
+      "selector": "save:asGModel:",
+      "types": "c13@0:4c8c12",
+      "rva": 645368,
+      "prefix": "5589e583ec0856538b75088a55108855",
+      "is_class": false
+    },
+    {
+      "class": "OTDocument",
+      "selector": "resetElementsOfArray:andCreateElementsForArray:askToReset:",
+      "types": "v17@0:4@8@12c16",
+      "rva": 638592,
+      "prefix": "5589e583ec10575653807d1800742cff",
+      "is_class": false
+    },
+    {
+      "class": "OTDocument",
+      "selector": "cutVerticesOfArray:",
+      "types": "v12@0:4@8",
+      "rva": 637260,
+      "prefix": "5589e583ec4457565368f85486008b15",
+      "is_class": false
+    },
+    {
+      "class": "OTGraphicModel",
+      "selector": "identification",
+      "types": "i8@0:4",
+      "rva": 901420,
+      "prefix": "5589e58b45088b4004c9c3905589e5ff",
+      "is_class": false
+    },
+    {
+      "class": "OTGraphicModel",
+      "selector": "loc:",
+      "types": "v12@0:4^{?={?=ff}{?=ii}}8",
+      "rva": 901604,
+      "prefix": "5589e58b55088b4d108b421089018b42",
+      "is_class": false
+    },
+    {
+      "class": "OTGraphicModel",
+      "selector": "angle",
+      "types": "f8@0:4",
+      "rva": 901988,
+      "prefix": "5589e58b4508d9400cc9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTGraphicModel",
+      "selector": "document",
+      "types": "@8@0:4",
+      "rva": 902016,
+      "prefix": "5589e58b4508ff353c168700ff7008e8",
+      "is_class": false
+    },
+    {
+      "class": "OTGraphicModel",
+      "selector": "graphicView",
+      "types": "@8@0:4",
+      "rva": 901976,
+      "prefix": "5589e58b45088b4008c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTGraphicModel",
+      "selector": "isEndModel",
+      "types": "c8@0:4",
+      "rva": 902608,
+      "prefix": "5589e531c0c9c3905589e531c0c9c390",
+      "is_class": false
+    },
+    {
+      "class": "OTGraphicModel",
+      "selector": "isEdgeModel",
+      "types": "c8@0:4",
+      "rva": 902616,
+      "prefix": "5589e531c0c9c3905589e531c0c9c390",
+      "is_class": false
+    },
+    {
+      "class": "OTGraphicModel",
+      "selector": "isElement",
+      "types": "c8@0:4",
+      "rva": 902696,
+      "prefix": "5589e531c0c9c3905589e531c0c9c390",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "init::",
+      "types": "@16@0:4r^{?={?=ff}{?=ii}}8@12",
+      "rva": 791160,
+      "prefix": "5589e583ec085756538b7d088b5d14ff",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "setStationEndType:",
+      "types": "v12@0:4i8",
+      "rva": 792712,
+      "prefix": "5589e58b55088b4510894270c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "stationEndType",
+      "types": "i8@0:4",
+      "rva": 792700,
+      "prefix": "5589e58b45088b4070c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "setRelated:",
+      "types": "v12@0:4@8",
+      "rva": 795100,
+      "prefix": "5589e58b55088b451085c07411894228",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "related",
+      "types": "@8@0:4",
+      "rva": 795012,
+      "prefix": "5589e58b45088b4028c9c3905589e553",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "getFirstEdge",
+      "types": "@8@0:4",
+      "rva": 795396,
+      "prefix": "5589e58b45088b402cc9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "getSecondEdge",
+      "types": "@8@0:4",
+      "rva": 795408,
+      "prefix": "5589e58b45088b4030c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "element",
+      "types": "@8@0:4",
+      "rva": 792440,
+      "prefix": "5589e58b45088b4034c9c3905589e556",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "routeList",
+      "types": "@8@0:4",
+      "rva": 798120,
+      "prefix": "5589e58b45088b4058c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "vertexName",
+      "types": "@8@0:4",
+      "rva": 793288,
+      "prefix": "5589e5ff353cc28600ff7508e883f625",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "setVertexName:",
+      "types": "v12@0:4@8",
+      "rva": 793404,
+      "prefix": "5589e5ff7510ff3540c28600ff7508e8",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "switchTime_s",
+      "types": "f8@0:4",
+      "rva": 793484,
+      "prefix": "5589e5538b5d08ff35b0c2860053e8bd",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "setSwitchTime_s:",
+      "types": "v12@0:4f8",
+      "rva": 793520,
+      "prefix": "5589e5538b5d08ff35b0c2860053e899",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "switchDefaultPosition",
+      "types": "i8@0:4",
+      "rva": 809064,
+      "prefix": "5589e58b4508807848017408b8010000",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "setSwitchDefaultPosition:",
+      "types": "v12@0:4i8",
+      "rva": 809092,
+      "prefix": "5589e58b4508837d10027506c6404801",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "hasInsulatedJoint",
+      "types": "c8@0:4",
+      "rva": 792992,
+      "prefix": "5589e58b45080fbe4049c9c35589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "setHasInsulatedJoint:",
+      "types": "v9@0:4c8",
+      "rva": 793004,
+      "prefix": "5589e58b55088a4510884249c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "hasAxleCounter",
+      "types": "c8@0:4",
+      "rva": 793020,
+      "prefix": "5589e58b45080fbe404ac9c35589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "setHasAxleCounter:",
+      "types": "v9@0:4c8",
+      "rva": 793032,
+      "prefix": "5589e58b55088a451088424ac9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "isSwitch",
+      "types": "c8@0:4",
+      "rva": 808556,
+      "prefix": "5589e556538b5d08ff35b8c28600ff35",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "searchRoutes",
+      "types": "v8@0:4",
+      "rva": 798604,
+      "prefix": "5589e583ec045756538b7d08ff3570c3",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "fetchRoutes",
+      "types": "v8@0:4",
+      "rva": 801384,
+      "prefix": "5589e583ec0c575653ff3560c38600ff",
+      "is_class": false
+    },
+    {
+      "class": "OTEndModel",
+      "selector": "delete",
+      "types": "v8@0:4",
+      "rva": 795876,
+      "prefix": "5589e583ec08538b5d0853ff35f0c286",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "initFromEnds:::",
+      "types": "@20@0:4@8@12@16",
+      "rva": 762428,
+      "prefix": "5589e583ec305756538b5d108b7514c7",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "end1",
+      "types": "@8@0:4",
+      "rva": 765092,
+      "prefix": "5589e58b45088b4028c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "end2",
+      "types": "@8@0:4",
+      "rva": 765104,
+      "prefix": "5589e58b45088b402cc9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "element",
+      "types": "@8@0:4",
+      "rva": 765204,
+      "prefix": "5589e58b4508ff35eca68600ff7028e8",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "length",
+      "types": "i8@0:4",
+      "rva": 765676,
+      "prefix": "5589e58b45088b4034c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "setLength:",
+      "types": "v12@0:4i8",
+      "rva": 765724,
+      "prefix": "5589e58b55088b4510894234c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "gradient",
+      "types": "f8@0:4",
+      "rva": 768896,
+      "prefix": "5589e58b4508d94048c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "setGradient:",
+      "types": "v12@0:4f8",
+      "rva": 768964,
+      "prefix": "5589e58b45088b5510895048c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "radius",
+      "types": "f8@0:4",
+      "rva": 766812,
+      "prefix": "5589e58b4508d94038c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "setRadius:",
+      "types": "v12@0:4f8",
+      "rva": 766824,
+      "prefix": "5589e58b45088b5510895038c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "trackName",
+      "types": "@8@0:4",
+      "rva": 769120,
+      "prefix": "5589e58b45088b4074c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "setTrackName:",
+      "types": "v12@0:4@8",
+      "rva": 769160,
+      "prefix": "5589e556538b75088b5d10ff3538a786",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "lineName",
+      "types": "@8@0:4",
+      "rva": 769208,
+      "prefix": "5589e58b45088b4078c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "setLineName:",
+      "types": "v12@0:4@8",
+      "rva": 769248,
+      "prefix": "5589e556538b75088b5d10ff3538a786",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "equalSpeed",
+      "types": "c8@0:4",
+      "rva": 771928,
+      "prefix": "5589e58b45080fbe4058c9c35589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "setEqualSpeed:",
+      "types": "v9@0:4c8",
+      "rva": 771940,
+      "prefix": "5589e58b55088a4510884258c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "setSpeed12:atIndex:",
+      "types": "v16@0:4i8i12",
+      "rva": 768552,
+      "prefix": "5589e556538b5d088b7510ff7514684c",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "setSpeed21:atIndex:",
+      "types": "v16@0:4i8i12",
+      "rva": 768648,
+      "prefix": "5589e556538b5d088b7510ff7514684c",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "speed12AtIndex:",
+      "types": "i12@0:4i8",
+      "rva": 767596,
+      "prefix": "5589e55756538b7d088b5d1053684c9b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "speed21AtIndex:",
+      "types": "i12@0:4i8",
+      "rva": 768072,
+      "prefix": "5589e55756538b7d088b5d1053684c9b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "speedKeys",
+      "types": "@8@0:4",
+      "rva": 768884,
+      "prefix": "5589e58b45088b4044c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "xLinkTo",
+      "types": "@8@0:4",
+      "rva": 771660,
+      "prefix": "5589e58b45088b405cc9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "xLinkFrom",
+      "types": "@8@0:4",
+      "rva": 771672,
+      "prefix": "5589e58b45088b4060c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "setXLinkTo:",
+      "types": "v12@0:4@8",
+      "rva": 771684,
+      "prefix": "5589e58b55088b451089425cc9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "setXLinkFrom:",
+      "types": "v12@0:4@8",
+      "rva": 771700,
+      "prefix": "5589e58b55088b4510894260c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "removeXLinkTo",
+      "types": "v8@0:4",
+      "rva": 771716,
+      "prefix": "5589e58b4508c7405c00000000c9c390",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "removeXLinkFrom",
+      "types": "v8@0:4",
+      "rva": 771732,
+      "prefix": "5589e58b4508c7406000000000c9c390",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "deleteXLink",
+      "types": "v8@0:4",
+      "rva": 771748,
+      "prefix": "5589e5538b5d08837b5c000f849c0000",
+      "is_class": false
+    },
+    {
+      "class": "OTEdgeModel",
+      "selector": "delete",
+      "types": "v8@0:4",
+      "rva": 771956,
+      "prefix": "5589e583ec08538b5d0853ff35b8a786",
+      "is_class": false
+    },
+    {
+      "class": "OTElement",
+      "selector": "initWithEnd:",
+      "types": "@12@0:4@8",
+      "rva": 788132,
+      "prefix": "5589e583ec205756538b75088b5d10c7",
+      "is_class": false
+    },
+    {
+      "class": "OTElement",
+      "selector": "unionEdgeElements::",
+      "types": "@16@0:4@8@12",
+      "rva": 788876,
+      "prefix": "5589e55756538b7d088b5d108b7514ff",
+      "is_class": false
+    },
+    {
+      "class": "OTElement",
+      "selector": "ends",
+      "types": "@8@0:4",
+      "rva": 788472,
+      "prefix": "5589e58b45088b4028c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTElement",
+      "selector": "document",
+      "types": "@8@0:4",
+      "rva": 788428,
+      "prefix": "5589e58b45088b402cc9c3905589e553",
+      "is_class": false
+    },
+    {
+      "class": "OTElement",
+      "selector": "reservedForSimCourse",
+      "types": "@8@0:4",
+      "rva": 789836,
+      "prefix": "5589e58b45088b4034c9c3905589e56a",
+      "is_class": false
+    },
+    {
+      "class": "OTElement",
+      "selector": "occState",
+      "types": "i8@0:4",
+      "rva": 789148,
+      "prefix": "5589e58b45088b4030c9c3905589e56a",
+      "is_class": false
+    },
+    {
+      "class": "OTSim",
+      "selector": "simulationTime",
+      "types": "f8@0:4",
+      "rva": 1952404,
+      "prefix": "5589e58b4508d94018c9c3905589e553",
+      "is_class": false
+    },
+    {
+      "class": "OTSim",
+      "selector": "simulationStep_s",
+      "types": "f8@0:4",
+      "rva": 1952416,
+      "prefix": "5589e5538b5d08807b28007533ff357c",
+      "is_class": false
+    },
+    {
+      "class": "OTSim",
+      "selector": "step",
+      "types": "v8@0:4",
+      "rva": 2077688,
+      "prefix": "5589e583ec0c538b5d08ff357cee8900",
+      "is_class": false
+    },
+    {
+      "class": "OTSim",
+      "selector": "simCourseWithCourseID:",
+      "types": "@12@0:4@8",
+      "rva": 1959264,
+      "prefix": "5589e58b4508ff7510ff3500f18900ff",
+      "is_class": false
+    },
+    {
+      "class": "OTSim",
+      "selector": "sequence",
+      "types": "@8@0:4",
+      "rva": 1955252,
+      "prefix": "5589e58b45088b4038c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTSimCourse",
+      "selector": "courseID",
+      "types": "@8@0:4",
+      "rva": 2351928,
+      "prefix": "5589e58b45088b400cc9c3905589e5ff",
+      "is_class": false
+    },
+    {
+      "class": "OTSimCourse",
+      "selector": "numberOfBrakingForRoutes",
+      "types": "i8@0:4",
+      "rva": 2223932,
+      "prefix": "5589e58b45088b80d4020000c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTSimCourse",
+      "selector": "numberOfStopAtSignals",
+      "types": "i8@0:4",
+      "rva": 2223916,
+      "prefix": "5589e58b45088b80d0020000c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTSimCourse",
+      "selector": "lastStopAtSignalTime_s",
+      "types": "f8@0:4",
+      "rva": 2223948,
+      "prefix": "5589e58b4508d980d8020000c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTSimCourse",
+      "selector": "dispatchingPriority",
+      "types": "i8@0:4",
+      "rva": 2446884,
+      "prefix": "5589e5538b5d08837b50007507b80100",
+      "is_class": false
+    },
+    {
+      "class": "OTSimCourse",
+      "selector": "destGroup",
+      "types": "@8@0:4",
+      "rva": 2351840,
+      "prefix": "5589e58b45088b4034c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTSimCourse",
+      "selector": "headSimPosition",
+      "types": "@8@0:4",
+      "rva": 2350864,
+      "prefix": "5589e58b45088b8078010000c9c38d36",
+      "is_class": false
+    },
+    {
+      "class": "OTSimProcess",
+      "selector": "time",
+      "types": "f8@0:4",
+      "rva": 2493412,
+      "prefix": "5589e58b4508d94004c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTSimProcess",
+      "selector": "processState",
+      "types": "i8@0:4",
+      "rva": 2493424,
+      "prefix": "5589e58b45088b4008c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTSimProcessReserveTry",
+      "selector": "simCourse",
+      "types": "@8@0:4",
+      "rva": 2498268,
+      "prefix": "5589e58b45088b400cc9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTSimProcessReserveTry",
+      "selector": "simPosition",
+      "types": "@8@0:4",
+      "rva": 2498308,
+      "prefix": "5589e58b45088b4014c9c3905589e58b",
+      "is_class": false
+    },
+    {
+      "class": "OTSimProcessReserveTry",
+      "selector": "triesToReserveEdge:",
+      "types": "c12@0:4@8",
+      "rva": 2498484,
+      "prefix": "5589e5538b45088b5d1085db741cff70",
+      "is_class": false
+    },
+    {
+      "class": "OTDestGroup",
+      "selector": "routeForSimPos:",
+      "types": "@12@0:4@8",
+      "rva": 502736,
+      "prefix": "5589e5ff7510ff3568168600ff7508e8",
+      "is_class": false
+    },
+    {
+      "class": "OTSecurityArray",
+      "selector": "routeName",
+      "types": "@8@0:4",
+      "rva": 1843060,
+      "prefix": "5589e5ff3560798900ff7508e8d7f115",
+      "is_class": false
+    },
+    {
+      "class": "OTSecurityArray",
+      "selector": "indexOfEdge:",
+      "types": "i12@0:4@8",
+      "rva": 1841892,
+      "prefix": "5589e55756538b75088b7d1031dbff35",
+      "is_class": false
+    },
+    {
+      "class": "OTOrgArray",
+      "selector": "arrayName",
+      "types": "@8@0:4",
+      "rva": 1229500,
+      "prefix": "5589e58b45088b4008c9c3905589e556",
+      "is_class": false
+    },
+    {
+      "class": "OTOrgArray",
+      "selector": "firstEnd",
+      "types": "@8@0:4",
+      "rva": 1229788,
+      "prefix": "5589e531c0c9c3905589e5b8ffffffff",
+      "is_class": false
+    },
+    {
+      "class": "OTOrgArray",
+      "selector": "lastEnd",
+      "types": "@8@0:4",
+      "rva": 1229808,
+      "prefix": "5589e531c0c9c3905589e5b8ffffffff",
+      "is_class": false
+    },
+    {
+      "class": "OTMutableArray",
+      "selector": "count",
+      "types": "I8@0:4",
+      "rva": 1212964,
+      "prefix": "5589e58b4508ff3554e88700ff7004e8",
+      "is_class": false
+    },
+    {
+      "class": "OTMutableArray",
+      "selector": "objectAtIndex:",
+      "types": "@12@0:4I8",
+      "rva": 1212988,
+      "prefix": "5589e58b4508ff7510ff3558e88700ff",
+      "is_class": false
+    }
+  ]
+}

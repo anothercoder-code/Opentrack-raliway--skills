@@ -10,6 +10,10 @@ The original OpenTrack application remains the railway solver. This Skill is the
 
 ## 可以做什么 / Capabilities
 
+查看[能力范围与证据](references/capability-scope.md)，按存档编辑、原版建图与搜路、原版仿真和 SOAP/OTD 联调选择入口。该页记录五种咽喉模板、南京南站双向 56 趟和菱形交叉对照的已验收范围，以及受测安装的 OTD 专项授权阻塞。
+
+See [capability scope and evidence](references/capability-scope.md) to choose between archive editing, native geometry and route discovery, simulation, and live SOAP/OTD. The reference records the five throat templates, the 56-run Nanjing South example, the crossing counterfactual, and the tested installation's OTD authorization blocker.
+
 - 按已提供接口检查和处理线路拓扑、进路、车辆、时刻表及相关原生数据。
 - 用语义能力目录把需求整理为有依赖、输入哈希和证据边界的执行计划。
 - 在各自输入合同范围内使用工程初始化、数据生成及文件发布工具；结合原版软件验证工程。
@@ -41,7 +45,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/OTAI/requirements.txt
 ```
 
-将下例中的 `D:/RailWork` 替换为实际的数据根目录。以下两条是工具发现和能力查询，不需要读取原生工程：
+将下例中的 `D:/RailWork` 替换为实际的数据根目录。以下命令只做工具发现和能力查询。
 
 Replace `D:/RailWork` below with the actual data root. These commands discover tools and query capabilities without reading a native project:
 
@@ -61,17 +65,15 @@ inspect any hidden reviewed writer's live Pydantic input schema through
 execute the dependency DAG with `opentrack_preview_railway_plan` /
 `opentrack_execute_railway_plan` (`step_inputs`), or call
 `opentrack_publish_railway_plan` once per hash-bound action and reviewed
-writer. The gateway enforces the 66-writer allowlist and each writer's original
+writer. The gateway enforces the 129-writer allowlist and each writer's original
 Pydantic schema, forces its supported preview switch to publication and accepts
 only a saved receipt with either a completed commit or a verified atomic
 no-replace copy whose source stayed unchanged. The `ai` profile currently
-exposes 29 entrypoints covering 19 semantic capabilities (including direct
+exposes 55 entrypoints covering 22 semantic capabilities (including direct
 project, catalog, current-archive, topology and route inspection, planning,
 orchestration, bound native evidence readers and the publication gateway).
 Switch to `generation` or `all` for diagnostics of a named implementation tool.
-Those profiles do not expose the semantic publication gateway as an AI entry
-point. Existing references that name the `generation` profile remain valid for
-detailed inspection.
+Use the `ai` profile as the compact discovery and orchestration entry point.
 
 Skill 的发现目录名必须与 frontmatter 的 `name: opentrack-network-rail` 一致。安装、校验和回滚步骤见[本地安装](references/local-installation.md)；不要直接把带开发缓存的 checkout 当作发行安装。
 
@@ -115,6 +117,7 @@ Preview, file publication, native loading, native saving, true reloading, simula
 - [backend/OTAI/](backend/OTAI/)：配套后端和依赖清单。
 - [assets/](assets/)：示例数据及辅助资源。
 - [native-inspector-guard/](native-inspector-guard/)：可选 Inspector 组件源码；先用 `build.cmd` 生成二进制，再运行离线 `test.cmd`；不代表已通过原版验收。
+- [native-runtime-bridge/](native-runtime-bridge/)：可选 Windows x86 白名单桥源码，覆盖原版咽喉建图、搜路和暂停观测。
 
 - [SKILL.md](SKILL.md): Skill entry point, workflow, and key constraints.
 - [references/](references/): Operation contracts, authorization, and validation guidance.
@@ -122,6 +125,7 @@ Preview, file publication, native loading, native saving, true reloading, simula
 - [backend/OTAI/](backend/OTAI/): Paired backend and dependency list.
 - [assets/](assets/): Example data and supporting resources.
 - [native-inspector-guard/](native-inspector-guard/): Source for the optional Inspector component; build with `build.cmd` before running offline `test.cmd`. Its inclusion does not establish native acceptance.
+- [native-runtime-bridge/](native-runtime-bridge/): Source for the optional Windows x86 allowlisted bridge for native throats, route discovery, and paused observation.
 
 ## 许可证 / Licence
 

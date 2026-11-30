@@ -3,3 +3,6 @@ __pycache__/
 .venv/
 .pytest_cache/
 software-authorization.json
+/native-runtime-bridge/out/
+/native-inspector-guard/out/
+/evidence/native-runtime-bridge-summary.json

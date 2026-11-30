@@ -204,24 +204,31 @@ def capture_dispatching_rules(root, project, run_name, inputs, source, *, frozen
     return files, bind_dispatching_rules(root, project, run_name, inputs, source, files)
 
 
-def interactive_break(raw):
+def interactive_break(raw, override=None):
     from .current_archive.runfile_parameters import time_seconds
 
     rows = auxiliary.records(raw)
-    clocks = [value for key, value, _ in rows if key == 'Break Time']
-    days = [value for key, value, _ in rows if key == 'Break Day Offset']
-    require(len(clocks) == 1 and len(days) <= 1, 'Interactive mode requires one saved Break Time')
+    if override is None:
+        clocks = [value for key, value, _ in rows if key == 'Break Time']
+        days = [value for key, value, _ in rows if key == 'Break Day Offset']
+        require(len(clocks) == 1 and len(days) <= 1, 'Interactive mode requires one saved Break Time')
+        clock, day = clocks[0], days[0] if days else '0'
+    else:
+        from .simulation_evidence import InteractiveBreakpoint
+
+        parsed = InteractiveBreakpoint.model_validate(override)
+        clock, day = parsed.clock, str(parsed.day_offset)
     values = {key: value.encode('ascii') for key, value, _ in rows if key is not None}
     require(all(prefix + ' Time' in values and prefix + ' Day Offset' in values for prefix in ('Start', 'Stop')),
             'Interactive mode requires an explicit saved run window')
     start, stop = (time_seconds(values[prefix + ' Time'], values[prefix + ' Day Offset'])
                    for prefix in ('Start', 'Stop'))
-    paused = time_seconds(clocks[0].encode('ascii'), days[0].encode('ascii') if days else b'0')
+    paused = time_seconds(clock.encode('ascii'), day.encode('ascii'))
     require(start < paused < stop, 'Interactive Break Time must lie strictly within the run window')
     return paused
 
 
-def batch_runfile(raw, scenario, *, interactive=False, expectations=None):
+def batch_runfile(raw, scenario, *, interactive=False, expectations=None, breakpoint=None):
     overrides = dict.fromkeys(REQUIRED_OUTPUTS, '1')
     overrides['Delay Scenario'] = str(scenario)
     if expectations:
@@ -230,9 +237,12 @@ def batch_runfile(raw, scenario, *, interactive=False, expectations=None):
         if expectations.get('expected_signal_reservation_headways'):
             overrides['Output Station- & Signalpositions'] = '1'
     if interactive:
-        interactive_break(raw)
+        interactive_break(raw, breakpoint)
+        if breakpoint is not None:
+            overrides.update({'Break Time': breakpoint['clock'], 'Break Day Offset': str(breakpoint.get('day_offset', 0))})
         overrides.update(dict.fromkeys(('Multithreaded', 'Show Current Time', 'Show Train', 'Show Train ID', 'Show Messages'), '1'))
     else:
+        require(breakpoint is None, 'A breakpoint override requires interactive mode')
         overrides.update({'Break Time': '00:00:00', 'Break Day Offset': '0'})
     emitted = []
     for key, _, record in auxiliary.records(raw):
@@ -382,9 +392,12 @@ def plan_start(root, args):
             'Delay scenarios must be unique original integers: -1 for Defined, 0 for None, or a positive scenario')
     mode = getattr(args, 'mode', 'batch')
     require(mode in ('batch', 'interactive'), 'Unknown native simulation job mode')
+    override = getattr(args, 'breakpoint', None)
+    breakpoint = override.model_dump(mode='json') if override is not None else None
+    require(breakpoint is None or mode == 'interactive', 'A breakpoint override requires interactive mode')
     if mode == 'interactive':
         require(len(scenarios) == 1, 'Interactive mode runs one scenario at a time')
-        interactive_break(inputs[args.run_file])
+        interactive_break(inputs[args.run_file], breakpoint)
     request = {
         'project_directory': args.project_directory, 'executable': args.executable,
         'run_file': args.run_file, 'scenarios': scenarios, 'timeout_s': args.timeout_s,
@@ -394,6 +407,8 @@ def plan_start(root, args):
         request['headway_sweep'] = headway.model_dump()
     if rule_source is not None:
         request['dispatching_rules'] = rule_binding
+    if breakpoint is not None:
+        request['breakpoint'] = breakpoint
     return NativeJobPlan(executable, project, job, inputs, request, rule_files)
 
 
@@ -423,7 +438,7 @@ def start(root, args):
         raise
     return {'state': 'submitted', 'executed': True, 'job_directory': args.job_directory, 'mode': request['mode'],
             'worker_pid': worker.pid, 'scenarios': request['scenarios'], 'source_sha256': request['source_sha256'],
-            **{key: request[key] for key in ('headway_sweep', 'dispatching_rules') if key in request},
+            **{key: request[key] for key in ('headway_sweep', 'dispatching_rules', 'breakpoint') if key in request},
             'native_simulation_verified': False}
 
 
@@ -460,7 +475,7 @@ def scenario_members(source, project, inputs, request, scenario, *, headway_s=No
     )
     run_name = request['run_file']
     members[run_name] = batch_runfile(members[run_name], scenario, interactive=request.get('mode') == 'interactive',
-                                     expectations=request.get('expectations'))
+                                     expectations=request.get('expectations'), breakpoint=request.get('breakpoint'))
     timetable_name = relocation['catalog_paths']['timetable']
     members[timetable_name], reset = reset_copied_actuals(members[timetable_name])
     if headway_s is not None:

@@ -3,7 +3,7 @@
 from hashlib import sha256
 import json
 
-from .capabilities import DEPENDENCY_ORDER, closure, query
+from .capabilities import DEPENDENCY_ORDER, NATIVE_THROAT_TERMS, closure, query
 from .models import (
     Assertion,
     CompilePlanRequest,
@@ -42,7 +42,9 @@ def _infer(requirement):
             selected.append("railway.railml_data_exchange")
         if any(word in corpus for word in ("falko", "fbs", "protim", "simu vii", "ivt", "sbb zlr", "siemens", "bentley", "gmodel", "incident tsv", "merge archive", "外部格式", "存档合并")):
             selected.append("railway.external_data_exchange")
-        if any(word in corpus for word in ("turnout", "switch", "throat", "discover route", "exit path", "pathfinding", "道岔", "咽喉", "自动搜路", "自动寻径")):
+        if any(word in corpus for word in NATIVE_THROAT_TERMS):
+            selected.append("railway.native_throat_build")
+        elif any(word in corpus for word in ("turnout", "switch", "throat", "discover route", "exit path", "pathfinding", "道岔", "咽喉", "自动搜路", "自动寻径")):
             selected.append("railway.network_archive_build")
             selected.append("railway.route_interlocking_edit")
         if any(word in corpus for word in ("signal", "aspect", "lamp", "balise", "coasting", "信号", "灯位", "色灯", "应答器", "惰行")):
@@ -198,6 +200,10 @@ def compile_plan(args: CompilePlanRequest):
     # A20: Generate alternative suggestions for unsupported requirements.
     alternatives = _generate_alternatives(unsupported, requirement)
     warnings = []
+    if "railway.native_throat_build" in selected:
+        warnings.append(
+            "Run opentrack_build_native_throat separately with explicit native launch consent and a SHA-bound seed. Offline plan execution does not launch OpenTrack."
+        )
     if requirement.missing_facts:
         warnings.append(
             "Unresolved facts remain assumptions or questions; no design inference was promoted to observation."

@@ -1,0 +1,3 @@
+LIBRARY ot-runtime-bridge
+EXPORTS
+    BridgeMessageHook=_BridgeMessageHook@12

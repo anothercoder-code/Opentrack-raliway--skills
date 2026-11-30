@@ -11,7 +11,8 @@ from pathlib import Path
 import re
 import struct
 import subprocess
-from typing import Literal
+from time import monotonic_ns
+from typing import Callable, Literal
 from xml.etree import ElementTree as ET
 
 from .catalog import EXPECTED_EXE_SHA256
@@ -144,6 +145,7 @@ class OTDClient:
     process_id: int
     isolated_test_network: bool
     timeout: float = 3.0
+    exchange_recorder: Callable[[bytes, dict], None] | None = None
 
     def __post_init__(self):
         if type(self.port) is not int or not 1 <= self.port <= 65535:
@@ -159,23 +161,41 @@ class OTDClient:
         require_authorization(self.data_root)
         _verify_scoped_listener(self.port, self.process_id)
         connection = HTTPConnection(_LOOPBACK, self.port, timeout=self.timeout)
+        payload = _request_xml(command)
+        response_status = None
+        response_length = None
+        completed_ns = None
+        sent_ns = monotonic_ns()
         try:
-            connection.request('POST', '/otd', body=_request_xml(command), headers={
+            connection.request('POST', '/otd', body=payload, headers={
                 'Content-Type': 'text/xml; charset=us-ascii',
                 'SOAPAction': '',
                 'Connection': 'close',
             })
             response = connection.getresponse()
+            response_status = response.status
             if response.status != 200:
                 raise OTDProtocolError(f'OpenTrack returned HTTP {response.status}')
             data = response.read(_RESPONSE_LIMIT + 1)
             if len(data) > _RESPONSE_LIMIT or response.length not in (None, 0):
                 raise OTDProtocolError('Incomplete or oversized OpenTrack HTTP response')
+            response_length = len(data)
+            completed_ns = monotonic_ns()
             return data
         except (OSError, HTTPException) as exc:
             raise OTDProtocolError('OpenTrack OTD transport failed. Command application is unknown.') from exc
         finally:
             connection.close()
+            if self.exchange_recorder is not None:
+                self.exchange_recorder(payload, {
+                    'command': command.tag,
+                    'attributes': dict(command.attrib),
+                    'sent_monotonic_ns': sent_ns,
+                    'ack_monotonic_ns': completed_ns,
+                    'http_status': response_status,
+                    'response_body_bytes': response_length,
+                    'application_confirmed': False,
+                })
 
     def version(self) -> str:
         result = _status_element(self._post(ET.Element('getOpenTrackVersionRequest')),
