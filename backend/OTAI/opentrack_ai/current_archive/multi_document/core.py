@@ -44,7 +44,9 @@ class Project:
     namespace. Hashes prevent accidental partial/mixed project input, not proof
     that an unprovided external filesystem has no further files.
     """
-    def __init__(self, documents, *, document_paths, expected_hashes, complete_document_set, validate_operations=True):
+    def __init__(self, documents, *, document_paths, expected_hashes, complete_document_set,
+                 validate_operations=True, allow_canonical_internal_connectors=False,
+                 allow_historical_internal_names=False, allow_stock_unbound_connectors=False):
         need(complete_document_set is True,'Complete project document inventory must be explicitly attested')
         need(type(documents)is dict and documents and set(documents)==set(document_paths),'Exact complete document/path mapping required')
         need(all(type(k)is str and k and type(v)is bytes for k,v in documents.items()),'Immutable bytes and explicit document keys required')
@@ -52,6 +54,9 @@ class Project:
         need(all(stem(document_paths[k])==k for k in documents),'Key must equal authoritative native filename basename')
         need(len({k.casefold()for k in documents})==len(documents),'Ambiguous case-insensitive document basename')
         need(len({v.casefold()for v in document_paths.values()})==len(documents),'Ambiguous document path')
+        self.allow_canonical_internal_connectors = allow_canonical_internal_connectors
+        self.allow_historical_internal_names = allow_historical_internal_names
+        self.allow_stock_unbound_connectors = allow_stock_unbound_connectors
         self.blobs=dict(documents);self.paths=dict(document_paths);self.roots={};self.versions={};self.models={};self.byid={};self.where={};self.owners={};self.routes=[];self.paths_objects=[];self.dests=[]
         self.expanded={};self.path_views={};self.dest_views={};self.continuations=[]
         for dn,blob in documents.items():
@@ -74,17 +79,34 @@ class Project:
     def ends(self,dn):return [m for m in self.models[dn] if w.kind(m)in ('OTEndModel','OTConnModel')]
     def related(self,key):
         e=self.model(key);return (key[0],e.contents[8].value)
+    def is_stock_unbound_connector(self, model):
+        return (self.allow_stock_unbound_connectors is True and w.kind(model) == 'OTConnModel'
+                and not f.string(model.contents[25].value)
+                and model.contents[26].value == -1 and model.contents[27].value == 0)
     def block_end(self,key):
         e=self.model(key);need(w.kind(e)=='OTConnModel','Connector expected')
-        target=(f.string(e.contents[25].value),e.contents[26].value)
-        need(target[0]in self.byid,'Missing connector document: '+target[0]);other=self.model(target)
+        if self.is_stock_unbound_connector(e):
+            return None
+        saved_name = f.string(e.contents[25].value)
+        native_name = saved_name
+        if self.allow_historical_internal_names and e.contents[27].value == 1:
+            need(saved_name, 'An unnamed internal connector cannot be repaired by native name adjustment')
+            native_name = key[0]
+        target = native_name, e.contents[26].value
+        need(native_name in self.byid, 'Missing connector document: ' + native_name)
+        other = self.model(target)
         need(w.kind(other)=='OTConnModel','Connector target ID is not a connector')
         return target
     def actual_related(self,key):
-        local=self.related(key)
-        return self.related(self.block_end(local)) if w.kind(self.model(local))=='OTConnModel' else local
+        local = self.related(key)
+        if w.kind(self.model(local)) != 'OTConnModel':
+            return local
+        remote = self.block_end(local)
+        return self.related(remote) if remote is not None else None
     def edge_between(self,a,b):
-        actual=self.actual_related(a);need(actual[0]==b[0],'actualRelated does not reach next document')
+        actual = self.actual_related(a)
+        need(actual is not None, 'A saved movement cannot depart through an unbound Connector')
+        need(actual[0]==b[0],'actualRelated does not reach next document')
         half=self.model(actual);target=self.model(b);choices=[]
         for i in (9,10):
             edge=half.contents[i].value
@@ -109,10 +131,15 @@ class Project:
                 elem=e.contents[7].value
                 need(elem in self.models[dn] and w.kind(elem)=='OTElement' and f.mutable_array(elem.contents[7].value).count(e)==1,'Safety Element membership mismatch')
                 if conn:
-                    need(e.contents[27].value==0,'Internal connector outside bounded external-document profile')
-                    target=self.block_end(k);need(target[0]!=dn,'Internal connector outside profile')
-                    o=self.model(target)
-                    need((f.string(o.contents[25].value),o.contents[26].value)==k,'Unpaired/nonreciprocal connector')
+                    target = self.block_end(k)
+                    if target is not None:
+                        o = self.model(target)
+                        expected_internal = int(target[0] == dn)
+                        need(not expected_internal or self.allow_canonical_internal_connectors,
+                             'Internal connector outside this edit profile')
+                        need(target != k and e.contents[27].value == o.contents[27].value == expected_internal,
+                             'Connector endpoints must agree with the exact native same-document or external binding')
+                        need(self.block_end(target) == k, 'Unpaired/nonreciprocal connector')
                     f.string(e.contents[24].value) # dragFileName can be empty/stale; not used to pair.
                     need(all(e.contents[i].value is None for i in (9,10,11,12)) and e.contents[20].value==1 and w.kind(other)=='OTEndModel' and other.contents[11].value is None,'Connector and related End must be nonsignal; connector must be free/nonstation')
             for elem in (m for m in self.models[dn] if w.kind(m)=='OTElement'):
@@ -170,8 +197,7 @@ class Project:
         return ()
 
     def _validate_route_overlap(self, route, owner, local_keys):
-        need(f.string(route.contents[7].value) == '' and route.contents[9].value == -1,
-             'Overlap route name/start reference outside audited domain')
+        need(rf.overlap_is_clear(route), 'Named or invalid Route Overlap reference outside audited domain')
 
     def owned(self,key,kind,reference):
         end=self.model(key);slot=15 if kind=='OTRoute' else 17
@@ -192,7 +218,9 @@ class Project:
         if idx!=-1:
             need(not is_fragment and idx==len(nodes),'Continuation save count/index mismatch')
             conn=self.related(keys[-1]);need(w.kind(self.model(conn))=='OTConnModel','Continuation lastEnd.related is not connector')
-            remote=self.block_end(conn);fragment=self.owned(remote,'OTRoute',ident(route))
+            remote = self.block_end(conn)
+            need(remote is not None, 'A saved Route cannot continue through a stock unbound Connector')
+            fragment = self.owned(remote, 'OTRoute', ident(route))
             tail=self.route_view(fragment);need(all(k[0]==remote[0]for k in tail),'Continuation spans additional document')
             need(not f.string(route.contents[7].value) or not f.string(fragment.contents[7].value),
                  'Ambiguous overlap on both a continued primary Route and its receiving fragment')
@@ -209,8 +237,11 @@ class Project:
             for terminal in (keys[0],keys[-1]):
                 end=self.model(terminal)
                 sig=end.contents[11].value
-                if terminal==keys[-1] and sig is None and rf.physical_buffer(end,self.model(self.related(terminal))):
-                    continue
+                if terminal == keys[-1] and sig is None:
+                    paired = self.model(self.related(terminal))
+                    if rf.physical_buffer(end, paired) or (
+                            self.is_stock_unbound_connector(paired) and end.contents[9].value is not None):
+                        continue
                 need(sig in self.models[terminal[0]] and w.kind(sig)=='OTSignalModel' and sig.contents[7].value is self.model(terminal),'Source Route terminal signal missing/mismatched')
                 need(sig.contents[8].values[0]in {1,2,24,25,26},'Source Route terminals must be native main signals, not shunting/distant signals')
             for key in keys[1:-1]:

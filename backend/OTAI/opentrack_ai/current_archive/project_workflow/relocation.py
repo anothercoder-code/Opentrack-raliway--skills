@@ -6,7 +6,7 @@ unchanged and cross-document Project validates their exact identity closure.
 import re
 from opentrack_ai.current_archive import writer as w, path_functions as f, route_factory as rf, catalogs as c, course_factories as cf, runfile_parameters as rp
 from opentrack_ai.current_archive.zero_operations import run_bundle as rb
-from ..multi_document.core import Project
+from ..multi_document.core import Project, layout
 
 class RelocationError(ValueError): pass
 def need(ok,msg):
@@ -44,6 +44,24 @@ def _patch_archive(blob, fields):
     for k,(obj,new)in allowed.items():obj.contents[0].value=originals[k]
     need(w.dump(root,version)==before,'Non-target archive graph altered')
     return output,len(changes)
+
+
+def connector_layout(model):
+    layout(model, [('OTConnModel', 1), ('OTEndModel', 7), ('OTGraphicModel', 1), ('NSObject', 0)],
+           rf.END + ['@', '@', 'i', 'i'])
+
+
+def connector_drag_paths(root, paths):
+    models, _ = rf.document(root)
+    for model in models:
+        if w.kind(model) != 'OTConnModel':
+            continue
+        connector_layout(model)
+        drag = f.string(model.contents[24].value)
+        if _absolute(drag):
+            old = norm(drag)
+            need(old in paths, 'Connector drag-file path is not a bound native worksheet: ' + old)
+            yield model, 24, old, paths[old]
 
 
 def relocate_destination_catalog(blob, *, source, target, documents):
@@ -126,11 +144,19 @@ def relocate_project(files, *, source_root, target_root, run_file, expected_hash
             _layout(root,'OTCorridorDocument',13,DIAGRAM)
             yield root,2,source+'/'+p,target+'/'+p
         out[p],n=_patch_archive(files[p],diagram_fields);counts[p]=n
-    # Other archives contain no supported absolute fields in this profile.
+    worksheet_paths = {source + '/' + member: target + '/' + member for member in docs}
     for p in selected:
-        if p==roles['dest']or p in diagrams:continue
-        root,_=w.load(files[p])
-        need(not any(_absolute(w.string(o))for o in w.objects(root)if w.kind(o)in ('NSString','NSMutableString')),'Unknown absolute reference in unchanged archive '+p)
+        if p == roles['dest'] or p in diagrams:
+            continue
+        root, _ = w.load(files[p])
+        absolute = any(_absolute(w.string(obj)) for obj in w.objects(root)
+                       if w.kind(obj) in ('NSString', 'NSMutableString'))
+        if not absolute:
+            continue
+        if p in docs:
+            out[p], counts[p] = _patch_archive(files[p], lambda root: connector_drag_paths(root, worksheet_paths))
+        else:
+            raise RelocationError('Unknown absolute reference in unchanged archive ' + p)
     emitted=[]
     for k,v,raw in rows:
         if k in rb.PATH_KEYS:
@@ -140,6 +166,8 @@ def relocate_project(files, *, source_root, target_root, run_file, expected_hash
         else:emitted.append(raw)
     out[run_file]=b''.join(emitted);aux.records(out[run_file])
     newpaths={dn:target+p[len(source):]for dn,p in paths.items()}
-    project_type(docbytes,document_paths=newpaths,expected_hashes={k:sha(v)for k,v in docbytes.items()},complete_document_set=True).check_dest_catalog(out[roles['dest']])
+    moved_docs = {name: out[path[len(source) + 1:]] for name, path in paths.items()}
+    project_type(moved_docs, document_paths=newpaths, expected_hashes={k: sha(v) for k, v in moved_docs.items()},
+                 complete_document_set=True).check_dest_catalog(out[roles['dest']])
     need(b''.join(raw for k,v,raw in rows if k not in rb.PATH_KEYS)==b''.join(raw for k,v,raw in aux.records(out[run_file])if k not in rb.PATH_KEYS),'Non-path run records changed')
     return out,{'operation':'relocate_selected_run_closure','source_root':source,'execution_root':target,'run_file':run_file,'output_directory':target+'/'+output_directory,'member_count':len(out),'documents':docs,'diagrams':diagrams,'catalog_paths':roles,'path_changes':counts,'source_sha256':expected_hashes,'output_sha256':{p:sha(b)for p,b in out.items()},'unchanged_members':[p for p in files if files[p]==out[p]],'discarded_unrelated_destinations':discarded,'document_names_and_extinfo_basenames_preserved':True,'selected_run_dependency_closure_only':True,'simulation_executed':False,'native_runtime_ready':False,'saved':False}

@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = Path(os.environ.get("OT_BRIDGE_STOCK_EXE", r"D:\opentrack\OpenTrack.app\OpenTrack.exe"))
@@ -33,9 +34,11 @@ def run(args, expected=0):
 
 def main():
     launcher = ROOT / "out/ot-runtime-bridge.exe"
+    policy = run([ROOT / "out/bridge-policy-tests.exe"])
+    adapter = run([ROOT / "out/bridge-adapter-tests.exe"])
     results = [
-        run([ROOT / "out/bridge-policy-tests.exe"]),
-        run([ROOT / "out/bridge-adapter-tests.exe"]),
+        policy,
+        adapter,
         run([ROOT / "out/bridge-adapter-tests.exe", "--unexpected-thread"], 92),
         run([launcher]),
         run([launcher, "--check", APP]),
@@ -85,6 +88,10 @@ def main():
         ]
     )
     results.append(pytest_result)
+    policy_receipt = json.loads(policy["stdout"])
+    adapter_receipt = json.loads(adapter["stdout"])
+    python_match = re.search(r"(\d+) passed", pytest_result["stdout"])
+    assert python_match, pytest_result
 
     binaries = []
     for name in (
@@ -111,11 +118,11 @@ def main():
         "schema": 1,
         "status": "static_and_headless_passed_live_pending",
         "version": "0.1.0-alpha",
-        "policy_tests": 5,
-        "adapter_tests": 17,
+        "policy_tests": policy_receipt["policy_tests"],
+        "adapter_tests": adapter_receipt["adapter_tests"],
         "non_ui_fail_stop_mock_tests": 1,
         "offline_launcher_cases": len(results) - 4,
-        "python_tests": 16,
+        "python_tests": int(python_match.group(1)),
         "all_passed": True,
         "original_pe_loaded": False,
         "original_pe_executed": False,
@@ -124,7 +131,7 @@ def main():
         "gui_acceptance": False,
         "native_startup_handshake_verified": False,
         "commercial_exe_included": False,
-        "allowlisted_ops": 16,
+        "allowlisted_ops": adapter_receipt["allowlisted_ops"],
         "class_contracts": len(contract["classes"]),
         "ivar_contracts": len(contract["ivars"]),
         "method_contracts": len(contract["methods"]),

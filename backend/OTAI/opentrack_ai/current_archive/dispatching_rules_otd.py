@@ -280,7 +280,7 @@ class DispatchingRuleTools(NextFunctions, CourseBundles):
         sources.extend((item[0], item[1]) for item in inputs.values())
         if any(self.secure_bytes(path) != data for path, data in sources):
             raise APIError('SOURCE_CHANGED', 'An OTD dependency changed during inspection')
-        return {**bound, 'route_bindings': routes}
+        return {**bound, 'route_bindings': routes, 'rule_sets': rebound_rule_plan(rules)}
 
     def rebind_rules(self, args):
         from .saved_dispatching_rule_rebinding import rebind_dispatching_rule_routes

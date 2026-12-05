@@ -1,2 +1,3 @@
 # Release checksums bind checkout bytes on Windows and other platforms.
 * text=auto eol=lf
+backend/OTAI/tests/fixtures/aeplan-250m-original.plist -text

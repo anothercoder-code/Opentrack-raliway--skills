@@ -14,11 +14,12 @@ from .multi_document.core import layout, need
 from .next_tools import Ordinal, Save
 from .occupation_plot_files import OccupationFile, plot_from_file, saved_points
 from .plot_annotations import (
-    DELAY_BAR_ONLINE, DELAY_BAR_PAUSED, AxisMarkerGroups, AxisValue, BarSeriesList, Caption, PenWidth, ReplaceBars,
-    bar_extents, delay_bar_for_update, describe_bars, describe_markers, native_bars, native_markers, owned_array,
+    DELAY_BAR_ONLINE, DELAY_BAR_PAUSED, RGB, AxisMarkerGroups, AxisValue, BarOutlineWidth, BarSeriesList,
+    Caption, PenWidth, ReplaceBars, bar_extents, color, color_rgb, delay_bar_for_update, describe_bars,
+    describe_markers, native_bars, native_markers, owned_array,
     replaceable_bars, replaceable_markers, runtime_delay_seed,
 )
-from .plot_point_files import PointFile, archived_lines, bounds, gray, point, read_point_data, read_points
+from .plot_point_files import COURSE_STYLE, PointData, PointFile, archived_lines, bounds, gray, point, read_point_data, read_points
 from .tools import ArchiveTools, Input, sha
 from .zero_generation.native_signal_routes import arr, obj, string
 from .zero_generation.topology import DOC_ENC, flt, signature as class_signature
@@ -33,6 +34,14 @@ PLOT_TAIL = {'series': 0, 'x_markers': 1, 'y_markers': 2, 'minimum': 3, 'maximum
 GRID_FLAGS = {'x_grid': 1, 'y_grid': 2, 'x_station_grid': 4, 'y_station_grid': 8,
               'x_detail_grid': 16, 'y_detail_grid': 32, 'show_x_legend': 64, 'show_y_legend': 128}
 LINE_RUN_FLAGS = {'allows_overwrite_data': 1, 'overwrite_data': 2, 'allows_plot_online': 4, 'plot_online': 8}
+RUNTIME_LINE_FUNCTIONS = {
+    'speed_distance': ('OT_vs', (0, 0), ('[km]', '[km/h]')),
+    'speed_time': ('OT_vt', (1, 0), ('Time', '[km/h]')),
+    'acceleration_distance': ('OT_as', (0, 0), ('[km]', '[m/s^2]')),
+    'acceleration_time': ('OT_at', (1, 0), ('Time', '[m/s^2]')),
+    'distance_time': ('OT_st1', (1, 0), ('Time', '[km]')),
+    'time_distance': ('OT_ts1', (0, 1), ('[km]', 'Time')),
+}
 
 
 class ExplicitChanges(Input):
@@ -63,9 +72,18 @@ class AxisChanges(ExplicitChanges):
     show_y_legend: StrictBool | None = None
 
 
+class FrameStyleChanges(ExplicitChanges):
+    border_width: BarOutlineWidth | None = None
+    border_rgb: RGB | None = None
+    filled: StrictBool | None = None
+    fill_rgb: RGB | None = None
+
+
 class SeriesChanges(ExplicitChanges):
     name: Caption | None = None
     line_width: PenWidth | None = None
+    line_rgb: RGB | None = None
+    dashed: StrictBool | None = None
     overwrite_data: StrictBool | None = None
     plot_online: StrictBool | None = None
 
@@ -85,6 +103,7 @@ class EditPlot(Save):
     source: Source
     plot_id: Ordinal
     axes: AxisChanges | None = None
+    frame_style: FrameStyleChanges | None = None
     series: Annotated[list[EditSeries], Field(max_length=128)] = Field(default_factory=list)
     bars: ReplaceBars | None = None
     runtime_delay_bar: StrictBool | None = Field(
@@ -94,7 +113,8 @@ class EditPlot(Save):
 
     @model_validator(mode='after')
     def explicit_plot(self):
-        has_changes = self.axes or self.series or self.bars or self.axis_marker_groups or self.runtime_delay_bar is not None
+        has_changes = (self.axes or self.frame_style or self.series or self.bars
+                       or self.axis_marker_groups or self.runtime_delay_bar is not None)
         if not has_changes or len({item.index for item in self.series}) != len(self.series):
             raise ValueError('Select plot changes and list each series index once')
         if self.runtime_delay_bar is not None and (self.bars or self.series):
@@ -146,10 +166,20 @@ class PlotFrame(Input):
     height: Annotated[StrictInt | StrictFloat, Field(gt=65, le=500000, allow_inf_nan=False)]
 
 
+class RuntimeCourseLine(Input):
+    course_id: Annotated[StrictStr, Field(min_length=1, max_length=200, pattern=r'^[ -~]+$')]
+    function: Literal['speed_distance', 'speed_time', 'acceleration_distance',
+                      'acceleration_time', 'distance_time', 'time_distance']
+    name: Caption | None = None
+    plot_online: StrictBool = True
+
+
 class CreatePlot(Save):
     source: Source
     frame: PlotFrame
     point_files: Annotated[list[PointFile], Field(max_length=32)] = Field(default_factory=list)
+    runtime_lines: Annotated[list[RuntimeCourseLine], Field(max_length=32)] = Field(default_factory=list)
+    course_catalog: Source | None = None
     occupation_files: Annotated[list[OccupationFile], Field(max_length=32)] = Field(default_factory=list)
     bar_series: BarSeriesList = Field(default_factory=list)
     runtime_delay_bar: StrictBool = Field(
@@ -163,8 +193,11 @@ class CreatePlot(Save):
 
     @model_validator(mode='after')
     def reviewed_series_kind(self):
-        if sum(bool(series) for series in (self.point_files, self.occupation_files, self.bar_series, self.runtime_delay_bar)) > 1:
-            raise ValueError('Choose one data family for the new Plot: occupation, numeric lines, offline bars or runtime delay')
+        families = (self.point_files, self.occupation_files, self.bar_series, self.runtime_delay_bar, self.runtime_lines)
+        if sum(bool(series) for series in families) > 1:
+            raise ValueError('Choose a single data family for the new Plot')
+        if bool(self.runtime_lines) != (self.course_catalog is not None):
+            raise ValueError('Course-bound runtime lines require exactly their saved Course catalog')
         if self.runtime_delay_bar and self.axis_marker_groups and self.axis_marker_groups.x is not None:
             raise ValueError('The original runtime delay update owns X-axis marker groups')
         return self
@@ -205,6 +238,9 @@ def plot_fields(model):
     if graphic:
         need(model.contents[6].value is None, 'A Plot attached to another worksheet model needs its owning editor')
     fields = {key: model.contents[len(prefix) + index] for key, index in PLOT_TAIL.items()}
+    resize = len(prefix) - len(RESIZE_FIELDS)
+    fields.update(frame_options=model.contents[resize], fill_color=model.contents[resize + 3],
+                  border_color=model.contents[resize + 4])
     flags = fields['flags'].value
     need(type(flags) is int and 0 <= flags <= (63 if version == 3 else 255), 'Unrecognized saved Plot flags')
     for key in ('minimum', 'maximum'):
@@ -221,10 +257,12 @@ def describe(model, *, include_bar_points=False):
         settings[f'{axis}_range'] = {'minimum': low[index], 'maximum': high[index]}
     settings.update({key: bool(flags & bit) or (model.clazz.version == 3 and bit >= 64)
                      for key, bit in GRID_FLAGS.items()})
-    series = []
+    series, series_style = [], []
     for index, record in enumerate(catalogs.array(fields['series'].value)):
         row = {'index': index, 'name': catalogs.text(record.contents[1].value),
                'line_width': record.contents[3].values[0], 'point_count': len(check_series(record))}
+        series_style.append({'index': index, 'line_rgb': color_rgb(record.contents[4].value),
+                             'dashed': bool(record.contents[3].values[1])})
         if record.clazz.version == 1:
             plot_type, flags = record.contents[6].values
             row['run_updates'] = {
@@ -232,7 +270,11 @@ def describe(model, *, include_bar_points=False):
                 **{name: bool(flags & bit) for name, bit in LINE_RUN_FLAGS.items()},
             }
         series.append(row)
+    frame_flags, border_width = fields['frame_options'].values
+    frame_style = {'border_width': border_width, 'border_rgb': color_rgb(fields['border_color'].value),
+                   'filled': bool(frame_flags & 2), 'fill_rgb': color_rgb(fields['fill_color'].value)}
     result = {'plot_id': model.contents[0].value, 'plot_version': model.clazz.version, 'axes': settings,
+              'frame_style': frame_style, 'series_style': series_style,
               'axis_types': list(fields['axis_types'].values), 'axis_increments': list(fields['increments'].values),
               'series': series}
     occupation = []
@@ -306,7 +348,8 @@ def replacement_point(template, coordinates):
     return writer.GenericArchivedObject(template.clazz, contents=[writer.TypedGroup([b'f', b'f'], coordinates)])
 
 
-def edit_archive(raw, plot_id, axes, series, *, bars=None, runtime_delay_bar=None, axis_marker_groups=None):
+def edit_archive(raw, plot_id, axes, series, *, frame_style=None, bars=None,
+                 runtime_delay_bar=None, axis_marker_groups=None):
     root, stream, models = load_worksheet(raw)
     model = models.get(plot_id)
     need(model is not None, 'No matching owned Plot graphic ID')
@@ -320,6 +363,18 @@ def edit_archive(raw, plot_id, axes, series, *, bars=None, runtime_delay_bar=Non
     def replace(group, index, value):
         undo.append((group, index, group.values[index]))
         group.values[index] = value
+
+    if frame_style is not None:
+        options = fields['frame_options']
+        if frame_style.filled is not None:
+            flags = options.values[0]
+            replace(options, 0, (flags | 2) if frame_style.filled else (flags & ~2))
+        if frame_style.border_width is not None:
+            replace(options, 1, flt(frame_style.border_width, 'Plot border width'))
+        if frame_style.border_rgb is not None:
+            replace(fields['border_color'], 0, color(frame_style.border_rgb))
+        if frame_style.fill_rgb is not None:
+            replace(fields['fill_color'], 0, color(frame_style.fill_rgb))
 
     if bars is not None:
         occupation = fields['occupation_series'].value
@@ -410,6 +465,10 @@ def edit_archive(raw, plot_id, axes, series, *, bars=None, runtime_delay_bar=Non
             width = flt(changes['line_width'], 'Plot series line width')
             need(width > 0, 'Plot line width collapses in the native format')
             replace(record.contents[3], 0, width)
+        if 'line_rgb' in changes:
+            replace(record.contents[4], 0, color(changes['line_rgb']))
+        if 'dashed' in changes:
+            replace(record.contents[3], 1, int(changes['dashed']))
         if 'overwrite_data' in changes or 'plot_online' in changes:
             replace(record.contents[6], 1, line_run_flags(record, changes))
 
@@ -483,7 +542,10 @@ def check_bar_versions(objects):
 
 def point_file_data(spec, files):
     path = spec['source']['path']
-    return read_point_data(files[path], path, spec.get('name'))
+    data = files[path]
+    if isinstance(data, PointData):
+        return data
+    return read_point_data(data, path, spec.get('name'))
 
 
 def ensure_axes(data, kinds, titles):
@@ -661,7 +723,32 @@ def axis_font():
     ])
 
 
-def create_plot_archive(raw, args, file_blobs):
+def runtime_course_lines(specs, course_blob):
+    root, _ = writer.load_next_compatible(course_blob)
+    course_ids = {catalogs.text(row.contents[0].value) for row in catalogs.course_items(root)}
+    _, axes, titles = RUNTIME_LINE_FUNCTIONS[specs[0].function]
+    records, receipts = [], []
+    for spec in specs:
+        native_kind, line_axes, _ = RUNTIME_LINE_FUNCTIONS[spec.function]
+        need(spec.course_id in course_ids, f'Course {spec.course_id!r} does not exist in the bound catalog')
+        need(line_axes == axes, 'Runtime line functions require the same native axis types')
+        need(RUNTIME_LINE_FUNCTIONS[spec.function][2] == titles, 'Runtime line functions require matching axis units')
+        plot_type, capabilities, width = COURSE_STYLE[native_kind]
+        flags = capabilities | LINE_RUN_FLAGS['overwrite_data']
+        if spec.plot_online:
+            flags |= LINE_RUN_FLAGS['plot_online']
+        name = spec.name if spec.name is not None else f'{spec.course_id} {spec.function}'
+        records.append(obj([('OTPlot', 1), ('NSObject', 0)], [
+            ('@', [arr([])]), ('@', [string(name)]), ('ffff', [0.0] * 4),
+            ('fi', [width, 0]), ('@', [gray(0.0)]), ('@', [string(spec.course_id)]),
+            ('ii', [plot_type, flags]),
+        ]))
+        receipts.append({'action': 'create_runtime_course_line', 'name': name, 'course_id': spec.course_id,
+                         'function': spec.function, 'native_plot_type': plot_type, 'plot_online': spec.plot_online})
+    return records, receipts, axes, titles
+
+
+def create_plot_archive(raw, args, file_blobs, *, course_blob=None, datasets=(), occupation_records=()):
     root, stream, _ = load_worksheet(raw)
     need(root.clazz.version in (3, 4), 'Creating a Plot requires an OTDocument3/4 worksheet')
     objects = writer.objects(root)
@@ -671,7 +758,7 @@ def create_plot_archive(raw, args, file_blobs):
     series_version = next(iter(version_set(objects, 'OTPlot')), 1)
     need(plot_version in (3, 4) and graphic in (0, 1) and series_version in (0, 1)
          and version_set(objects, 'NSFont') <= {21}, 'Unreviewed native Plot class combination')
-    datasets = [point_file_data(spec.model_dump(), file_blobs) for spec in args.point_files]
+    datasets = [*datasets, *(point_file_data(spec.model_dump(), file_blobs) for spec in args.point_files)]
     kinds = datasets[0].axes if datasets else (0, 0)
     titles = [next((dataset.captions[i] for dataset in datasets if dataset.captions[i] is not None), None)
               for i in (0, 1)]
@@ -684,6 +771,10 @@ def create_plot_archive(raw, args, file_blobs):
         imported.extend(data.columns)
 
     data_bounds = line_extents(records)
+    if args.runtime_lines:
+        need(series_version == 1, 'Course bindings require the native OTPlot1 layout')
+        records, receipts, kinds, titles = runtime_course_lines(args.runtime_lines, course_blob)
+
     bars = []
     if args.bar_series or args.runtime_delay_bar:
         check_bar_versions(objects)
@@ -697,7 +788,8 @@ def create_plot_archive(raw, args, file_blobs):
     if args.runtime_delay_bar:
         bar, x_markers = runtime_delay_seed()
         bars = [bar]
-    occupancy = [plot_from_file(file_blobs[spec.source.path], spec) for spec in args.occupation_files]
+    occupancy = [*occupation_records,
+                 *(plot_from_file(file_blobs[spec.source.path], spec) for spec in args.occupation_files)]
     if occupancy:
         kinds = (1, 0)
         titles = ['Time', '']
@@ -743,7 +835,12 @@ def create_plot_archive(raw, args, file_blobs):
     cold, _, plots = load_worksheet(result)
     saved = plots[plot_id]
     need(describe(saved) == describe(plot), 'Freshly saved native Plot settings differ')
-    verify_imported_lines(catalogs.array(plot_fields(saved)['series'].value), imported)
+    saved_lines = catalogs.array(plot_fields(saved)['series'].value)
+    if args.runtime_lines:
+        need(all(not read_points(line) and line.contents[2].values == [0.0] * 4 for line in saved_lines),
+             'A new runtime course line must contain no historical points')
+    else:
+        verify_imported_lines(saved_lines, imported)
     saved_occupancy = catalogs.array(plot_fields(saved)['occupation_series'].value)
     need([saved_points(series) for series in saved_occupancy] == [points for _, points, _ in occupancy],
          'Fresh original occupation data differs')
@@ -783,7 +880,8 @@ class PlotTools(ArchiveTools):
         try:
             axes = args.axes.model_dump(exclude_unset=True) if args.axes else {}
             output, receipt = edit_archive(raw, args.plot_id, axes, [edit.model_dump(exclude_unset=True) for edit in args.series],
-                                           bars=args.bars, runtime_delay_bar=args.runtime_delay_bar,
+                                           frame_style=args.frame_style, bars=args.bars,
+                                           runtime_delay_bar=args.runtime_delay_bar,
                                            axis_marker_groups=args.axis_marker_groups)
         except (ValueError, TypeError, IndexError, AttributeError, OverflowError) as exc:
             raise APIError('NATIVE_PLOT_INVALID', str(exc)[:500]) from exc
@@ -830,11 +928,22 @@ class PlotTools(ArchiveTools):
         source, raw = self.source(args.source)
         point_files, inputs = self.point_inputs([spec.source for spec in (*args.point_files, *args.occupation_files)],
                                                source, raw)
+        course_blob = None
+        if args.course_catalog is not None:
+            catalog = self.path(args.course_catalog.path)
+            if catalog.suffix.casefold() != '.courses':
+                raise APIError('NATIVE_PLOT_SOURCE', 'A native .courses catalog is required')
+            course_blob = self.secure_bytes(catalog)
+            if sha(course_blob) != args.course_catalog.sha256:
+                raise APIError('SOURCE_CHANGED', 'Course catalog differs from the requested SHA-256')
+            inputs[catalog] = course_blob
         try:
-            output, receipt = create_plot_archive(raw, args, point_files)
+            output, receipt = create_plot_archive(raw, args, point_files, course_blob=course_blob)
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as exc:
             raise APIError('NATIVE_PLOT_INVALID', str(exc)[:500]) from exc
         receipt['point_file_sha256'] = {name: sha(bytes_) for name, bytes_ in point_files.items()}
+        if course_blob is not None:
+            receipt['course_catalog_sha256'] = sha(course_blob)
         return self.publish(args, source, raw, output, receipt, inputs)
 
     def publish(self, args, source, raw, output, receipt, additional=None):
@@ -854,15 +963,24 @@ class PlotTools(ArchiveTools):
 
 
 def tool_definitions(root):
+    from .saved_monitoring_plot import MonitoringPlot, publish_monitoring_plot
+    from .saved_plot_station_markers import EditPlotStationMarkers, PlotStationMarkerTools
+
     api = PlotTools(root)
+    markers = PlotStationMarkerTools(root)
     return [('opentrack_inspect_saved_plot_settings', 'Inspect editable native Plot graphs and their inline series.',
              ReadPlot, api.inspect),
             ('opentrack_edit_saved_plot_settings', 'Write native Plot axes, grid, line appearance, offline bars, runtime delay or axis marker groups '
              'to a fresh OpenTrack worksheet. Preserve unselected series and graphics.',
              EditPlot, api.edit, False, False),
+            ('opentrack_edit_saved_plot_station_markers', 'Edit station-axis markers or rotate or flip selected whole native legend groups. Preserve other graphics and plot data.',
+             EditPlotStationMarkers, markers.edit_station_markers, False, False),
             ('opentrack_edit_saved_plot_series', 'Copy native line data, insert editable lines from a numeric point '
              'file, or delete a selected saved line. Preserve the viewport or fit the remaining line data.',
              EditPlotSeries, api.edit_series, False, False),
             ('opentrack_create_saved_plot', 'Create an editable native worksheet Plot with a blank viewport, offline bars, '
              'active simulation delay, OpenTrack numeric line or occupation file data, with optional axis marker groups.',
-             CreatePlot, api.create, False, False)]
+             CreatePlot, api.create, False, False),
+            ('opentrack_plot_native_monitoring', 'Attach original instrument events or measured power from one bound '
+             'run, or plot the reported passage speeds, counts, switch actions and signal stop statistics.',
+             MonitoringPlot, lambda args: publish_monitoring_plot(api, args), False, False)]

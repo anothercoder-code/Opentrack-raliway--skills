@@ -81,6 +81,9 @@ CAPABILITIES = (
             "opentrack_list_current_route_objects",
             "opentrack_query_native_worksheet",
             "opentrack_get_function_coverage",
+            "opentrack_inspect_external_worksheet_windows",
+            "opentrack_prepare_external_worksheet_handoff",
+            "opentrack_verify_external_worksheet_handoff",
             "opentrack_audit_project_references",
         ),
         (),
@@ -137,6 +140,7 @@ CAPABILITIES = (
             "opentrack_preview_multistation_operating_plan",
             "opentrack_preview_multistation_timetable",
             "opentrack_preview_relocated_project",
+            "opentrack_rename_native_worksheet",
         ),
         ("railway.inspect_project",),
         ("static", "fresh_archive_reload"),
@@ -199,6 +203,7 @@ CAPABILITIES = (
             "opentrack_export_native_railml_100_timetable",
             "opentrack_export_native_railml_cross_document_platform",
             "opentrack_compare_railml_roundtrip",
+            "opentrack_inspect_railml_timetable",
         ),
         ("railway.inspect_project",),
         ("static", "fresh_archive_reload"),
@@ -211,18 +216,58 @@ CAPABILITIES = (
         "railway.external_data_exchange",
         "Import, merge and export external timetable, infrastructure, station, incident and description formats",
         ("prepare", "publish"),
-        ("exchange", "import", "export", "falko", "fbs", "protim", "simu", "ivt", "zlr", "siemens", "gmodel", "tsv", "xml"),
+        ("exchange", "import", "export", "falko", "fbs", "protim", "simu", "ivt", "zlr", "siemens", "banverket", "bvconsulting", "gmodel", "treno", "trafit", "aeplan", "tsv", "xml"),
         (
             "opentrack_import_current_timetable_exchange",
             "opentrack_import_native_falko_timetable",
             "opentrack_import_native_fbs_timetable",
             "opentrack_import_native_protim_pif_timetable",
+            "opentrack_filter_native_protim_pif",
             "opentrack_import_native_simu_vii_timetable",
             "opentrack_import_native_ivt_infrastructure",
+            "opentrack_import_native_etc_format4_infrastructure",
+            "opentrack_inspect_infraatlas_exchange",
+            "opentrack_import_infraatlas_routes",
+            "opentrack_inspect_native_rws",
+            "opentrack_merge_native_rws_route",
+            "opentrack_exchange_treno_distributions",
+            "opentrack_inspect_treno_courses",
+            "opentrack_inspect_treno_network",
+            "opentrack_inspect_treno_bundle",
+            "opentrack_preflight_native_treno_bundle_import",
+            "opentrack_import_native_treno_bundle",
+            "opentrack_preflight_treno_network_import",
+            "opentrack_verify_treno_network_import",
+            "opentrack_import_native_treno_network",
+            "opentrack_preflight_native_treno_cross_document_import",
+            "opentrack_verify_native_treno_cross_document_import",
+            "opentrack_import_native_treno_cross_document",
+            "opentrack_preflight_native_trafit_cross_document_import",
+            "opentrack_verify_native_trafit_cross_document_import",
+            "opentrack_import_native_trafit_cross_document",
+            "opentrack_preflight_native_trafit_network_import",
+            "opentrack_verify_native_trafit_network_import",
+            "opentrack_import_native_trafit_network",
+            "opentrack_verify_native_trafit_network_export",
+            "opentrack_import_native_aeplan_worksheet",
+            "opentrack_export_native_aeplan_worksheet",
+            "opentrack_prepare_native_aeplan_save",
+            "opentrack_apply_native_aeplan_save",
+            "opentrack_prepare_native_otml_source_set",
+            "opentrack_prepare_native_otml_strict_consumer",
+            "opentrack_verify_native_otml_export",
+            "opentrack_verify_native_rtse_otd_export",
+            "opentrack_verify_native_netvisio_export",
+            "opentrack_inspect_native_etc_format4",
+            "opentrack_verify_treno_course_import",
+            "opentrack_verify_treno_course_distribution_import",
             "opentrack_convert_bentley_railtrack_to_ivt",
             "opentrack_import_native_sbb_zlr_infrastructure",
             "opentrack_import_native_siemens_infrastructure",
+            "opentrack_import_native_banverket_infrastructure",
             "opentrack_materialize_native_gmodel_worksheet",
+            "opentrack_export_native_gmodel_worksheet",
+            "opentrack_import_native_gmodel_worksheet",
             "opentrack_import_native_station_catalog",
             "opentrack_export_native_station_catalog",
             "opentrack_import_native_station_catalog_archive",
@@ -234,11 +279,15 @@ CAPABILITIES = (
             "opentrack_export_native_incident_text",
             "opentrack_export_native_movement_descriptions",
             "opentrack_export_native_worksheet_description",
+            "opentrack_export_native_specialized_network",
+            "opentrack_import_native_legacy_infrastructure",
+            "opentrack_exchange_native_gmodel_database",
+            "opentrack_run_native_protim_exchange",
         ),
         ("railway.inspect_project",),
         ("static", "fresh_archive_reload"),
         (
-            "Covers audited Falko, FBS, Protim/PIF, SIMU VII, IVT, SBB ZLR, Siemens, Bentley, GModel, TSV/XML and archive-merge exchange paths.",
+            "Covers audited Falko, FBS, Protim/PIF, SIMU VII, IVT, SBB ZLR, Siemens, Banverket, Bentley, GModel, TSV/XML and archive-merge exchange paths.",
             "Always writes to a fresh target path or directory and requires exact source SHA bindings.",
         ),
     ),
@@ -262,11 +311,18 @@ CAPABILITIES = (
         ("geometry", "track", "vertex", "edge", "platform", "station", "halt", "crossing", "reroute", "signal", "power"),
         (
             "opentrack_edit_saved_geometry",
+            "opentrack_edit_saved_station_graphic",
+            "opentrack_copy_saved_track_subgraph",
+            "opentrack_inspect_saved_station_graphic",
             "opentrack_apply_native_railml_cross_document_platform",
             "opentrack_rebuild_native_railml_corridor",
             "opentrack_edit_native_station_catalog",
+            "opentrack_edit_station_identity",
             "opentrack_relocate_native_station_reference",
             "opentrack_edit_current_edge",
+            "opentrack_inspect_current_edge_speed_rows",
+            "opentrack_edit_current_edge_speed_rows",
+            "opentrack_publish_captured_switch_defaults",
             "opentrack_edit_current_station",
             "opentrack_prepare_geometry_edit_candidate",
             "opentrack_edit_power_and_measurement",
@@ -292,15 +348,21 @@ CAPABILITIES = (
         ("plot", "label", "picture", "page_layout", "annotation", "presentation"),
         (
             "opentrack_create_saved_plot",
+            "opentrack_plot_native_monitoring",
             "opentrack_edit_saved_plot_settings",
+            "opentrack_edit_saved_plot_station_markers",
             "opentrack_edit_saved_plot_series",
+            "opentrack_edit_native_corridor_areas",
+            "opentrack_export_category_initial_delay_plot",
             "opentrack_edit_saved_temporary_labels",
             "opentrack_edit_saved_worksheet_rich_label",
             "opentrack_import_saved_worksheet_rich_label",
             "opentrack_embed_saved_worksheet_picture",
+            "opentrack_resize_saved_worksheet_picture",
             "opentrack_embed_saved_worksheet_png",
             "opentrack_edit_saved_page_layout",
             "opentrack_inspect_saved_plot_settings",
+            "opentrack_inspect_native_corridor_areas",
             "opentrack_inspect_saved_page_layout",
             "opentrack_inspect_saved_worksheet_bitmap",
             "opentrack_inspect_saved_worksheet_rich_label",
@@ -313,16 +375,23 @@ CAPABILITIES = (
     ),
     Capability(
         "railway.signal_authoring",
-        "Create and configure bounded native signals, aspects, category signals and saved signal parameters",
+        "Create, configure or remove reviewed native signals, aspects and saved signal parameters",
         ("inspect", "prepare", "publish"),
         ("signal", "aspect", "lamp", "distant", "stop_post", "balise", "coasting", "performance"),
         (
             "opentrack_preview_signal_type_configuration",
+            "opentrack_configure_native_signal_display",
+            "opentrack_migrate_native_signal_family",
+            "opentrack_create_native_balise",
+            "opentrack_create_native_specialty_signal",
+            "opentrack_edit_native_balise",
             "opentrack_append_all_route_signal_aspects",
             "opentrack_edit_train_category_signals",
             "opentrack_preview_signal_saved_parameters",
             "opentrack_inspect_signal_protection",
             "opentrack_inspect_signal_saved_parameters",
+            "opentrack_inspect_saved_signal_removal",
+            "opentrack_edit_saved_geometry",
         ),
         ("railway.inspect_project",),
         ("static", "fresh_archive_reload"),
@@ -339,13 +408,19 @@ CAPABILITIES = (
         (
             "opentrack_create_current_route",
             "opentrack_edit_current_route",
+            "opentrack_edit_current_route_approach_batch",
             "opentrack_edit_current_path",
             "opentrack_create_current_itinerary",
+            "opentrack_edit_current_itinerary",
+            "opentrack_get_itinerary_margins",
+            "opentrack_export_itinerary_margins",
             "opentrack_edit_current_route_protection",
+            "opentrack_edit_release_group_detectors",
             "opentrack_preview_signal_protection",
             "opentrack_edit_current_route_lifecycle",
             "opentrack_edit_current_path_lifecycle",
             "opentrack_edit_current_itinerary_lifecycle",
+            "opentrack_plan_native_itinerary_document_open",
             "opentrack_replace_current_route_movement",
             "opentrack_replace_current_cross_document_route_movement",
             "opentrack_create_multi_document_paths_itineraries",
@@ -360,6 +435,7 @@ CAPABILITIES = (
             "opentrack_inspect_occupation_groups",
             "opentrack_transform_current_archive",
             "opentrack_search_native_routes",
+            "opentrack_search_native_course_itineraries",
             "opentrack_prepare_native_diamond_priority",
             "opentrack_compare_native_diamond_priority",
             "opentrack_prepare_native_directed_passage",
@@ -389,12 +465,15 @@ CAPABILITIES = (
             "opentrack_apply_current_connections",
             "opentrack_generate_existing_network_operating_plan",
             "opentrack_edit_current_operating_plan",
+            "opentrack_sync_saved_timetable",
             "opentrack_rebind_native_course_platforms",
             "opentrack_edit_native_join_entry_mode",
             "opentrack_edit_current_category_dwell",
+            "opentrack_edit_saved_conflict_categories",
             "opentrack_batch_current_catalogs",
             "opentrack_transform_current_archive",
             "opentrack_inspect_current_category_dwell",
+            "opentrack_inspect_saved_conflict_categories",
             "opentrack_inspect_connection_records",
             "opentrack_decode_timetable_text",
             "opentrack_encode_timetable_text",
@@ -451,13 +530,15 @@ CAPABILITIES = (
             "opentrack_patch_current_engine",
             "opentrack_inspect_current_formation",
             "opentrack_inspect_current_stock_fields",
+            "opentrack_get_engine_diagram",
             "opentrack_parse_engine_curve_text",
             "opentrack_render_engine_curve_text",
+            "opentrack_export_native_train_curves",
         ),
         ("railway.operating_plan_write",),
         ("static", "fresh_archive_reload"),
         (
-            "Static archive generation only; no native dynamics or runtime acceptance.",
+            "Archive generation is static. Whole-train curve export invokes native calculations with explicit launch authorization.",
             "Whole-train braking and resistance follow the explicitly accepted template model.",
             "Multi-engine and multi-trailer membership records do not prove native physical coupling.",
         ),
@@ -557,6 +638,100 @@ CAPABILITIES = (
             "Graphical observation remains a separate verification layer.",
         ),
     ),
+    Capability(
+        "railway.live_simulation_dispatch",
+        "Run owned live OpenTrack simulations with manual signal/turnout/edge control, stepping, breakpoints, lamp capture and occupation tables",
+        ("inspect", "prepare", "validate"),
+        ("simulation", "dispatch", "signal", "turnout", "course", "breakpoint", "occupation", "messages", "lamps", "live", "native"),
+        (
+            "opentrack_simulation_control",
+            "opentrack_run_native_live_simulation_session",
+            "opentrack_manage_native_occupation_table",
+            "opentrack_apply_native_switch_defaults",
+        ),
+        ("railway.inspect_project", "railway.station_run_candidate"),
+        ("native_simulation", "fresh_archive_reload"),
+        (
+            "Explicit direct native runtime action requiring allow_native_launch=true (or explicit isolated simulation control).",
+            "Always stages isolated working copies and keeps bound source files unchanged.",
+            "Graphical lamp capture requires visible unobscured stock OpenTrack windows.",
+        ),
+    ),
+    Capability(
+        "railway.live_session_and_documents",
+        "Manage live OpenTrack document sessions, Save All, revert/close, document sets, batch open, printing, database/depot exports and isolated preferences",
+        ("inspect", "prepare", "export"),
+        ("document", "worksheet", "session", "preferences", "print", "database", "depot", "window", "batch", "live", "native"),
+        (
+            "opentrack_manage_native_live_documents",
+            "opentrack_export_native_all_databases",
+            "opentrack_export_native_depot_diagram",
+            "opentrack_manage_native_document_sets",
+            "opentrack_open_native_document_batch",
+            "opentrack_print_native_document",
+            "opentrack_manage_native_preferences",
+        ),
+        ("railway.inspect_project",),
+        ("fresh_archive_reload",),
+        (
+            "Explicit direct native runtime action requiring allow_native_launch=true.",
+            "In-place Save All/live edits operate only inside a caller-chosen fresh staging_directory; original sources stay untouched.",
+            "Preferences operations run in an isolated defaults domain and never mutate the user's daily OpenTrack preferences.",
+        ),
+    ),
+    Capability(
+        "railway.live_worksheet_operations",
+        "Operate live OpenTrack worksheet selection, Shift+Delete, transforms, kilometration, layer order, display/labels, clipboard, EPS/TIFF export, movement tables and font styling",
+        ("inspect", "prepare", "export"),
+        ("worksheet", "selection", "clipboard", "transform", "kilometration", "layer", "display", "label", "font", "movement", "eps", "tiff", "live", "native"),
+        (
+            "opentrack_edit_native_worksheet_session",
+            "opentrack_export_native_worksheet_graphics",
+            "opentrack_edit_native_movement_table",
+            "opentrack_operate_native_worksheet_clipboard",
+            "opentrack_edit_native_worksheet_font_style",
+        ),
+        ("railway.inspect_project",),
+        ("fresh_archive_reload",),
+        (
+            "Explicit direct native runtime action requiring allow_native_launch=true.",
+            "Writes only to fresh output_archive or target_path outputs and verifies source SHA-256 unchanged.",
+        ),
+    ),
+    Capability(
+        "railway.live_corridor_and_timetable",
+        "Operate live OpenTrack corridor display/areas/courses, interactive timetable functions/markers/sync, route/path/itinerary retirement and OTT delay/plot tools",
+        ("inspect", "prepare", "export"),
+        ("corridor", "timetable", "course", "route", "path", "itinerary", "retirement", "plot", "delay", "ott", "live", "native"),
+        (
+            "opentrack_manage_native_corridor",
+            "opentrack_operate_native_timetable",
+            "opentrack_retire_native_movements",
+            "opentrack_manage_native_plot_and_delays",
+        ),
+        ("railway.inspect_project",),
+        ("fresh_archive_reload",),
+        (
+            "Explicit direct native runtime action requiring allow_native_launch=true.",
+            "Uses an isolated preferences domain when binding catalogs or launching OTT delay panels.",
+        ),
+    ),
+    Capability(
+        "railway.live_partner_diagnostics",
+        "Export OPN input attachments and inspect stock OpenTrack partner/diagnostic modes (OTD/RTSE/AePlan/PULS)",
+        ("inspect", "prepare", "export"),
+        ("opn", "puls", "partner", "rtse", "otd", "diagnostic", "attachment", "live", "native"),
+        (
+            "opentrack_export_native_opn_attachments",
+            "opentrack_inspect_native_partner_modes",
+        ),
+        ("railway.inspect_project",),
+        ("static",),
+        (
+            "Explicit direct native runtime action requiring allow_native_launch=true.",
+            "Partner inspection reflects local stock OpenTrack state and does not claim external vendor acceptance without partner systems.",
+        ),
+    ),
 )
 
 BY_ID = {row.capability_id: row for row in CAPABILITIES}
@@ -576,13 +751,18 @@ DEPENDENCY_ORDER = {
     "railway.station_geometry_edit": 4,
     "railway.signal_authoring": 4,
     "railway.worksheet_presentation": 4,
+    "railway.live_session_and_documents": 4,
+    "railway.live_worksheet_operations": 4,
     "railway.route_interlocking_edit": 5,
     "railway.operating_plan_write": 6,
     "railway.shunting_and_dispatching": 6,
+    "railway.live_corridor_and_timetable": 6,
     "railway.formation_write": 7,
     "railway.simulation_config_and_disturbances": 7,
+    "railway.live_partner_diagnostics": 7,
     "railway.station_run_candidate": 8,
     "railway.native_evidence": 9,
+    "railway.live_simulation_dispatch": 9,
 }
 EVIDENCE_RANK = {
     "static": 1,
@@ -610,7 +790,7 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
     shunting_terms = ("shunting", "调车", "转线", "调轨", "解编", "联挂", "重联", "调度规则", "otd")
     disturbance_terms = ("disturbance", "incident", "distribution", "preferences", "runfile", "扰动", "故障", "事件", "延误", "分布", "偏好", "运行文件", "仿真参数")
     scaffold_terms = ("scaffold", "initialize", "初始化", "新建项目", "空项目", "脚手架", "多站线路", "三站支线")
-    exchange_terms = ("railml", "exchange", "import", "export", "xml", "falko", "fbs", "protim", "simu", "ivt", "zlr", "siemens", "gmodel", "导入", "导出", "数据交换", "外部格式", "存档合并")
+    exchange_terms = ("railml", "exchange", "import", "export", "xml", "falko", "fbs", "protim", "simu", "ivt", "zlr", "siemens", "banverket", "bvconsulting", "gmodel", "treno", "trafit", "aeplan", "导入", "导出", "数据交换", "外部格式", "存档合并")
     presentation_terms = ("plot", "label", "picture", "page_layout", "annotation", "presentation", "图表", "曲线图", "标签", "临时标签", "富文本", "贴图", "图片", "排版", "页边距", "版面")
     power_terms = ("power", "供电", "牵引供电", "接触网", "变电所", "能耗测量")
     vehicle_terms = ("vehicle", "车辆", "机车", "rolling", "stock", "车厢")
@@ -618,6 +798,11 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
     evaluation_terms = ("evaluate", "headway", "throughput", "评测", "评估", "矩阵", "结果", "间隔", "吞吐")
     compound_terms = ("compound", "diamond", "ladder", "渡线", "交叉", *NATIVE_THROAT_TERMS)
     protection_terms = ("protection", "保护", "防护", "冲突", "conflict", "overlap", "重叠", "deadlock", "clearance", "deadlock freedom", "continuous clearance")
+    live_sim_terms = ("实时仿真", "手动控灯", "手动扳岔", "手动占用", "单步仿真", "断点", "占用表", "灯色截图", "道岔默认位置", "breakpoint", "occupation", "messages", "lamps", "dispatch")
+    live_doc_terms = ("全部保存", "还原文档", "关闭文档", "窗口排布", "打印文档", "文档集", "导出全部数据库", "机务段图", "偏好会话", "print", "database", "depot", "window", "batch", "session")
+    live_ws_terms = ("框选", "剪贴板", "复制粘贴", "图层顺序", "shift删除", "里程标", "几何变换", "矢量导出", "字体样式", "进路表", "selection", "clipboard", "transform", "kilometration", "layer", "font", "eps", "tiff")
+    live_corridor_terms = ("走廊显示", "走廊区域", "同步时刻表", "时刻表操作", "删除进路", "删除路径", "删除径路", "ott延误", "图例分组", "corridor", "retirement", "ott")
+    partner_terms = ("opn附件", "伙伴模式", "外部伙伴", "puls", "rtse", "opn", "partner", "attachment")
     expanded_groups = []
     # Check for Chinese terms in the query and expand to English equivalents.
     query_lower = expanded.casefold()
@@ -663,13 +848,23 @@ def query(query="", objects=(), effects=(), include_unavailable=False, limit=100
         expanded_groups.append(("compound_turnout", "diamond_crossing", "single_slip_switch", "double_slip_switch", "scissors_crossover", "ladder_track"))
     if any(term in query_lower for term in protection_terms):
         expanded_groups.append(("protection", "interlocking", "route"))
+    if any(term in query_lower for term in live_sim_terms):
+        expanded_groups.append(("simulation", "dispatch", "breakpoint", "occupation", "messages", "lamps"))
+    if any(term in query_lower for term in live_doc_terms):
+        expanded_groups.append(("document", "session", "print", "database", "depot", "window", "batch"))
+    if any(term in query_lower for term in live_ws_terms):
+        expanded_groups.append(("selection", "clipboard", "transform", "kilometration", "layer", "font", "eps", "tiff"))
+    if any(term in query_lower for term in live_corridor_terms):
+        expanded_groups.append(("corridor", "retirement", "ott", "timetable"))
+    if any(term in query_lower for term in partner_terms):
+        expanded_groups.append(("opn", "puls", "partner", "rtse", "attachment"))
     # Chinese action verbs expand to generic prepare/validate effects.
     if any(term in query_lower for term in action_terms):
         expanded_groups.append(("prepare", "validate"))
     # Chinese terms expand to English equivalents; the original Chinese
     # characters are not required to match capability text.
     raw_terms = tuple(x.casefold() for x in expanded.split() if x)
-    chinese_terms = ("编组", "多机车", "拖车", "多人编组", "站台", "股道", "车站", "进路", "路径", "咽喉", "自动搜路", "寻径", "时刻", "车次", "运营", "实跑", "开行", "运行", "验收", "复刻", "搭建", "配置", "生成", "创建", "准备", "验证", "检查", "构建", "编译", "拓扑", "站场", "布局", "连接", "几何", "改线", "站场改造", "站台改造", "跨文档站台", "移岔", "割接", "信号", "联锁", "道岔", "灯位", "色灯", "主信号", "预告", "停车标", "显示", "应答器", "惰行", "调车", "转线", "调轨", "解编", "联挂", "重联", "调度规则", "扰动", "故障", "事件", "延误", "分布", "偏好", "运行文件", "仿真参数", "初始化", "新建项目", "空项目", "脚手架", "多站线路", "三站支线", "导入", "导出", "数据交换", "外部格式", "存档合并", "图表", "曲线图", "标签", "临时标签", "富文本", "贴图", "图片", "排版", "页边距", "版面", "供电", "牵引供电", "接触网", "变电所", "能耗测量", "车辆", "机车", "车厢", "发布", "预览", "回滚", "执行", "评测", "评估", "矩阵", "结果", "间隔", "吞吐", "交叉渡线", "复式交分", "渡线", "交叉", "保护", "防护", "冲突", "重叠", "候选")
+    chinese_terms = ("编组", "多机车", "拖车", "多人编组", "站台", "股道", "车站", "进路", "路径", "咽喉", "自动搜路", "寻径", "时刻", "车次", "运营", "实跑", "开行", "运行", "验收", "复刻", "搭建", "配置", "生成", "创建", "准备", "验证", "检查", "构建", "编译", "拓扑", "站场", "布局", "连接", "几何", "改线", "站场改造", "站台改造", "跨文档站台", "移岔", "割接", "信号", "联锁", "道岔", "灯位", "色灯", "主信号", "预告", "停车标", "显示", "应答器", "惰行", "调车", "转线", "调轨", "解编", "联挂", "重联", "调度规则", "扰动", "故障", "事件", "延误", "分布", "偏好", "运行文件", "仿真参数", "初始化", "新建项目", "空项目", "脚手架", "多站线路", "三站支线", "导入", "导出", "数据交换", "外部格式", "存档合并", "图表", "曲线图", "标签", "临时标签", "富文本", "贴图", "图片", "排版", "页边距", "版面", "供电", "牵引供电", "接触网", "变电所", "能耗测量", "车辆", "机车", "车厢", "发布", "预览", "回滚", "执行", "评测", "评估", "矩阵", "结果", "间隔", "吞吐", "交叉渡线", "复式交分", "渡线", "交叉", "保护", "防护", "冲突", "重叠", "候选", "实时仿真", "手动控灯", "手动扳岔", "手动占用", "单步仿真", "断点", "占用表", "灯色截图", "道岔默认位置", "全部保存", "还原文档", "关闭文档", "窗口排布", "打印文档", "文档集", "导出全部数据库", "机务段图", "偏好会话", "框选", "剪贴板", "复制粘贴", "图层顺序", "shift删除", "里程标", "几何变换", "矢量导出", "字体样式", "进路表", "走廊显示", "走廊区域", "同步时刻表", "时刻表操作", "删除进路", "删除路径", "删除径路", "ott延误", "图例分组", "opn附件", "伙伴模式", "外部伙伴")
     chinese_terms += tuple(term for term in NATIVE_THROAT_TERMS if not term.isascii())
     has_chinese = any(t in query_lower for t in chinese_terms)
     if has_chinese:

@@ -20,7 +20,7 @@ cross-class keys, empty changes and invalid values reject the whole operation.
 
 | Current class | Explicit fields |
 |---|---|
-| Train16 (11) | `trainType`, `avgDeceleration`, `maxDrawbarForce_kN`, `accelerationDelay_s`, `decelerationUsedFormula`, `brakedWeightPercentage`, `decelerationFunctionParameterC1`, `decelerationFunctionParameterC2`, `brakingDelayType`, `startingRollingResistanceOffsetSpeed_kmh`, `startingRollingResistanceFactor_Nt` |
+| Train16 (15) | `trainType`, `avgDeceleration`, `maxDrawbarForce_kN`, `accelerationDelay_s`, `decelerationUsedFormula`, `brakedWeightPercentage`, `decelerationFunctionParameterC1`, `decelerationFunctionParameterC2`, `brakingDelayType`, `startingRollingResistanceOffsetSpeed_kmh`, `startingRollingResistanceFactor_Nt`, `useCorrectedDeceleration`, `correctedDeceleration`, `correctedDecelerationMin`, `correctedDecelerationMax` |
 | Engine2 (2) | `resistFactor`, `adhesion` |
 | Category19 (5) | `dispatchingType`, `timingStationsType`, `initialDelayDistributionFunction`, `trackNameCreationType`, `delayAddType` |
 
@@ -29,7 +29,16 @@ Category fields are raw signed-int32 codes. The remaining fields are finite
 binary32 values on write. Bool, strings, implicit coercion and overflow are not
 numeric input. Do not translate raw codes into unproven business labels, infer
 physical units from suffixes, or promise physical validity from serializability.
-The three correctedDeceleration/min/max fields are deliberately **not exposed**.
+The correction flag takes an explicit boolean on write and reads back as the
+stored 0/1 value. When enabling correction or editing any correction field,
+the batch applies the original Train Inspector's coupled limits. It clamps
+`correctedDeceleration` to 0.001–1.0, clamps both negative deceleration limits
+to −3.0 through −0.05 m/s², and constrains the maximum to be numerically at or
+below the minimum. Omitted correction values come from the selected Train.
+Disabling the feature by itself preserves all three stored values. The receipt
+shows the resulting values of the whole group. Original evidence is
+`OTTrainController.handleEditTrain` (0x006d235c) and
+`OTTrain.encodeWithCoder:` (0x006c2dbc), groups 10–11.
 
 Existing nonfinite values remain readable: strict JSON uses native-bit tags
 rather than bare NaN/Infinity. Such tags are reports, **not writable values**.

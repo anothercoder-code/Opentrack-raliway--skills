@@ -5,12 +5,12 @@
   "source_files": {
     "direct_export.c": {
       "verified_case_source_sha256": "d0c0650b96243862091a5c6759e2bdf54d900fb54bbe0353dc4adae7f1006f12",
-      "distributed_sha256": "f9cc4998f09f74bc5db92b58b2f689921355004837f524c98b1902d3d388936e",
+      "distributed_sha256": "a398df25491c0d4481de9d657a42ce3a694b267d8d02f9e1692ad17f7f63fff0",
       "pre_full_license_guard_distributed_sha256": "d0c0650b96243862091a5c6759e2bdf54d900fb54bbe0353dc4adae7f1006f12"
     },
     "launch_owned.c": {
       "verified_case_source_sha256": "ca492d0fb060fe1e56f98ce0167ba8645951938df229334632b3ee852cfe3b9a",
-      "distributed_sha256": "e360a1f526f49fd1292e83105679a2b0e7a534eff0e3b620e1147a31fd5711a6",
+      "distributed_sha256": "9b81308b3de3952c79f32e95370737e064c7850fa1bd3e0d33755bfc00980e6a",
       "pre_full_license_guard_distributed_sha256": "564a29da019d6caeecaadda80c819683704520945bb71095ad210ce65ded53f0"
     },
     "native_runtime.c": {
@@ -77,5 +77,12 @@
     "validation": "Synthetic missing-record denial, help/no-side-effect checks; x86 /W4 /WX compilation; synthetic hash/deadline unit tests",
     "original_application_or_real_native_data_read_during_revision": false,
     "native_jobs_executed_after_revision": false
+  },
+  "worksheet_export": {
+    "native_acceptance": "not_run",
+    "document_versions": [
+      3,
+      4
+    ]
   }
 }

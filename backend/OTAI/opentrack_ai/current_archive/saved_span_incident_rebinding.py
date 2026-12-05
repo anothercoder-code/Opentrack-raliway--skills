@@ -169,13 +169,21 @@ def _check_refs(refs, actual, side):
          and refs == actual, f'{side} Incident Edge references differ from the complete resolved native order')
 
 
-def rebind_span_incidents(courses: bytes, original_project, updated_project, reviews: list[dict]) -> tuple[bytes, list[dict]]:
+def rebind_span_incidents(courses: bytes, original_project, updated_project, reviews: list[dict], *,
+                          original_courses: bytes | None = None) -> tuple[bytes, list[dict]]:
     """Return native .courses bytes with the explicitly reviewed location fields rebound."""
     need(type(courses) is bytes and type(reviews) is list, 'Expected immutable native .courses and explicit Incident reviews')
     need(set(original_project.roots) == set(updated_project.roots),
          'Location Incident rebinding requires the same complete selected worksheet scope')
     root, version = writer.load_next_compatible(courses)
     rows = list(_incident_rows(root))
+    before_root, before_rows = root, rows
+    if original_courses is not None:
+        before_root, _ = writer.load_next_compatible(original_courses)
+        before_rows = list(_incident_rows(before_root))
+        need([(*row[:3], writer.fingerprint(row[3])) for row in before_rows] ==
+             [(*row[:3], writer.fingerprint(row[3])) for row in rows],
+             'The original and candidate CourseFiles differ in their saved location Incident records')
     names = {row[0] for row in rows}
     expected_fields = {'name', 'expected_selector', 'replacement_selector', 'expected_edge_refs', 'replacement_edge_refs'}
     by_name = {}
@@ -187,9 +195,9 @@ def rebind_span_incidents(courses: bytes, original_project, updated_project, rev
         by_name[name] = review
     receipts, planned, edits = [], [], []
     replacements = {}
-    for row in rows:
+    for original_row, row in zip(before_rows, rows, strict=True):
         name, kind, _, incident = row
-        before = _binding(root, original_project, row)
+        before = _binding(before_root, original_project, original_row)
         review = by_name.get(name)
         if review is None:
             after = _binding(root, updated_project, row)

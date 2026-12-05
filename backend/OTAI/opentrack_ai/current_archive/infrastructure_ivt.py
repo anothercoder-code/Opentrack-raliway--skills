@@ -66,6 +66,17 @@ def tunnel(value):
     return 10000 + int(factor * 10)
 
 
+def native_numeric_tunnel(factor):
+    """Project the stock track-type conversion after the format-specific decimal read."""
+    factor = topology.flt(float(factor), 'native tunnel factor')
+    tenths = int(topology.flt(10.0 * factor, 'native scaled tunnel factor'))
+    if 5 <= tenths <= 60:
+        return 10000 + tenths
+    if 61 <= tenths <= 500:
+        return 10000 + (tenths // 10) * 10
+    return 1
+
+
 def signal(value):
     if not value.strip():
         return None
@@ -130,7 +141,7 @@ def parse_ivt(blob):
     return rows
 
 
-def prepare_spec(rows, header, *, drawing_coordinates=None):
+def prepare_spec(rows, header, *, drawing_coordinates=None, edge_lengths_m=None, require_inside_view=True):
     root, _ = writer.load_next_compatible(header)
     topology.doc_layout(root)
     left, top, width, height = map(float, root.contents[9].values)
@@ -140,20 +151,23 @@ def prepare_spec(rows, header, *, drawing_coordinates=None):
         step = min(130.0, (width - 40) / (len(rows) - 1))
         drawing_coordinates = [(left + 20 + step * i, top + height * 0.5) for i in range(len(rows))]
     else:
-        require(len(drawing_coordinates) == len(rows)
-                and all(left <= x < left + width and top <= y < top + height for x, y in drawing_coordinates),
-                'Drawing coordinates fall outside the native worksheet view')
+        require(len(drawing_coordinates) == len(rows), 'Expected one drawing position per retained source point')
+        if require_inside_view:
+            require(all(left <= x < left + width and top <= y < top + height for x, y in drawing_coordinates),
+                    'Drawing coordinates fall outside the native worksheet view')
     vertices = [dict(key=str(i), x=x, y=y, orientation='horizontal',
                      names=list(row.names), insulated_joint=[False, False], axle_counter=[False, False])
                 for i, (row, (x, y)) in enumerate(zip(rows, drawing_coordinates, strict=True))]
+    if edge_lengths_m is not None:
+        require(len(edge_lengths_m) == len(rows) - 1, 'Expected one native length per physical segment')
     edges, profile = [], []
     for i, (start, stop) in enumerate(zip(rows, rows[1:])):
-        length = stop.position - start.position
+        length = stop.position - start.position if edge_lengths_m is None else edge_lengths_m[i]
         require(0 < length <= 2147483647 and length == int(length),
-                f'IVT lines {start.line} and {stop.line} require increasing positions with a whole-metre native length')
+                f'Tabular rows {start.line} and {stop.line} require a positive whole-metre native length')
         require(None not in (*start.forward, *stop.reverse),
-                f'IVT lines {start.line} and {stop.line} require all four speeds in each outgoing direction')
-        speeds = list(zip(start.forward, stop.reverse))
+                f'Tabular rows {start.line} and {stop.line} require all positional speeds in each outgoing direction')
+        speeds = list(zip(start.forward, stop.reverse, strict=True))
         specs = [dict(train_type=str(k), speed12_kmh=max(1, u), speed21_kmh=max(1, d))
                  for k, (u, d) in enumerate(speeds)]
         edges.append(dict(key=str(i), **{'from': [str(i), 1], 'to': [str(i+1), 0]}, length_m=int(length),
@@ -163,15 +177,61 @@ def prepare_spec(rows, header, *, drawing_coordinates=None):
     return {'vertices': vertices, 'edges': edges}, profile
 
 
-def fields(root, rows, report, spec, profile, *, write):
+def native_exchange_drawing(header, source_lines, positions, edge_lengths, y_offset_pt, format_name):
+    root, _ = writer.load_next_compatible(header)
+    topology.doc_layout(root)
+    left, bottom, width, height = map(float, root.contents[9].values)
+    require(all(math.isfinite(value) for value in (left, bottom, width, height))
+            and width >= 60 and height > 40,
+            f'The archived document view frame is too small for {format_name}')
+    columns = int(width / 30)
+
+    def coordinate(value):
+        return float(topology.flt(value, f'{format_name} drawing coordinate'))
+
+    x, y = positions[0]
+    x = coordinate(left + 30) if x is None else x
+    y = coordinate(bottom + height - 40 + y_offset_pt) if y is None else y
+    drawing, reversed_ends = [(x, y)], set()
+    slot = 1
+    for index, (length, (next_x, next_y)) in enumerate(zip(edge_lengths, positions[1:], strict=True)):
+        if index and index % 500 == 0:
+            # Create carries the last real end into the next batch of segments.
+            x, y = drawing[-1]
+            slot = int(x / 30)
+        if not length:
+            continue
+        x = coordinate(x + 30) if next_x is None else next_x
+        y = y if next_y is None else next_y
+        if next_x is not None and x < drawing[-1][0]:
+            reversed_ends.add(len(drawing))
+        drawing.append((x, y))
+        slot += 1
+        column = slot % (columns + 1)
+        if column == columns - 1:
+            x, y = coordinate(x - 30), coordinate(y - 30)
+        elif next_x is None and column in (columns, 0):
+            x = left
+            if column == 0:
+                y = coordinate(y - 30)
+            reversed_ends.add(len(drawing) - 1)
+        require(y >= 0, f'{format_name} line {source_lines[index + 1]}: original layout reaches the bottom of the document')
+    return drawing, reversed_ends
+
+
+def fields(root, rows, report, spec, profile, *, write, reversed_drawings=()):
     models, records = native.validate_topology(root)
     for i, row in enumerate(rows):
         for side, ident in enumerate(report['vertex_end_ids'][str(i)]):
             end = records[ident]
             stored = topology.flt(float(row.km[side]) if row.km[side] is not None else -99999.0, 'IVT kilometre post')
             require(row.km[side] is None or float(stored) != -99999.0, 'IVT kilometre post conflicts with the native unset value')
+            alignment = 1 + (side ^ (i in reversed_drawings))
             if write:
                 end.contents[14].value = stored
+                end.contents[4].value = alignment
+            require(end.contents[4].value == alignment and end.contents[5].value == 0,
+                    'Saved drawing orientation differs from the tabular worksheet')
             require(end.contents[14].value == stored and writer.string(end.contents[18].value) == row.names[side],
                     'Native directional vertex name or kilometre figure differs from IVT')
     for i, (speeds, tunnel_code) in enumerate(profile):
@@ -180,7 +240,8 @@ def fields(root, rows, report, spec, profile, *, write):
         expected = [tunnel_code, band['length_m'], topology.flt(band['radius_m'], 'IVT radius'),
                     topology.flt(band['gradient_per_mille'], 'IVT gradient'), 1, 1]
         saved = dictionary(edge.contents[16].value)
-        require(set(saved) == {'0', '1', '2', '3'}, 'Native IVT speed table does not have four positional categories')
+        require(set(saved) == {str(j) for j in range(len(speeds))},
+                'Native speed table differs from the positional train categories')
         if write:
             edge.contents[9].values[0] = tunnel_code
             for j, (up, down) in enumerate(speeds):
@@ -216,7 +277,8 @@ def signal_graph(document, rows, geometry, sight):
     return document, identities
 
 
-def station_graph(document, rows, geometry, native_catalog, area_bindings, *, station_match='name_or_sign'):
+def station_graph(document, rows, geometry, native_catalog, area_bindings, *, station_match='name_or_sign',
+                  station_y_offset_pt=0):
     markers = [(index, row) for index, row in enumerate(rows) if row.station]
     require(not markers or native_catalog is not None, 'Explicit original station catalog required to bind IVT station marks')
     if native_catalog is None:
@@ -225,10 +287,11 @@ def station_graph(document, rows, geometry, native_catalog, area_bindings, *, st
     _, _, _, stations = read_catalog(native_catalog)
     names = {sign: row['name'] for sign, row in stations.items()}
     aliases = defaultdict(set)
+    banverket_match = station_match == 'banverket'
     for sign, name in names.items():
         if station_match != 'sign':
-            aliases[name].add(sign)
-        if station_match != 'name':
+            aliases[name.upper() if banverket_match else name].add(sign)
+        if station_match != 'name' and not banverket_match:
             aliases[sign].add(sign)
     used = {}
     _, _, _, byid = native.document(document)
@@ -237,9 +300,19 @@ def station_graph(document, rows, geometry, native_catalog, area_bindings, *, st
         return geometry['vertex_end_ids'][str(index)][side]
 
     for index, row in markers:
-        matches = aliases[row.station]
-        require(len(matches) == 1, f'IVT line {row.line}: station {row.station!r} is unknown or ambiguous in the catalog')
-        sign, = matches
+        if banverket_match:
+            # The original first tries an uppercase comparison of station names,
+            # then falls back to the exact dictionary key for a station sign.
+            matches = aliases.get(row.station.upper(), ())
+            require(len(matches) <= 1,
+                    f'Banverket line {row.line}: station name {row.station!r} matches multiple catalog entries')
+            require(matches or row.station in names,
+                    f'Banverket line {row.line}: station {row.station!r} has no matching name or exact sign in the catalog')
+            sign = next(iter(matches), row.station)
+        else:
+            matches = aliases[row.station]
+            require(len(matches) == 1, f'IVT line {row.line}: station {row.station!r} is unknown or ambiguous in the catalog')
+            sign, = matches
         used.setdefault(sign, []).append(index)
     areas = {binding.station_sign: binding for binding in area_bindings}
     require(len(areas) == len(area_bindings) and areas.keys() <= used.keys(), 'IVT platform bindings must address distinct marked stations')
@@ -247,8 +320,11 @@ def station_graph(document, rows, geometry, native_catalog, area_bindings, *, st
     for sign, indices in used.items():
         reference = end_id(indices[0], 0)
         vertex = byid[reference]
-        spec = {'sign': sign, 'name': names[sign], 'placement': placement(float(vertex.contents[2].value),
-                float(vertex.contents[3].value)), 'station_type_raw': 2, 'interlock_type_raw': 4,
+        # Point binding generates an incidental catalogue, which this importer discards.
+        # The source catalogue supplies the actual station name, including non-ASCII text.
+        spec = {'sign': sign, 'name': names[sign] if areas else sign,
+                'placement': placement(float(vertex.contents[2].value),
+                float(vertex.contents[3].value) + station_y_offset_pt), 'station_type_raw': 2, 'interlock_type_raw': 4,
                 'icon_show_type_raw': 1, 'timing_point': True}
         report = {'sign': sign, 'name': names[sign], 'position_m': [str(rows[index].position) for index in indices],
                   'reference_end_ids': [end_id(index, 0) for index in indices]}
@@ -286,17 +362,19 @@ def import_ivt(blob, header, shapes, station_catalog, areas, sight):
 
 
 def materialize_line(rows, header, shapes, station_catalog, areas, sight, *, station_match='name_or_sign',
-                     drawing_coordinates=None):
-    spec, profile = prepare_spec(rows, header, drawing_coordinates=drawing_coordinates)
+                     drawing_coordinates=None, edge_lengths_m=None, reversed_drawings=(), station_y_offset_pt=0,
+                     require_inside_view=True):
+    spec, profile = prepare_spec(rows, header, drawing_coordinates=drawing_coordinates, edge_lengths_m=edge_lengths_m,
+                                 require_inside_view=require_inside_view)
     document, geometry = topology.generate_network(header, shapes, spec)
     root, version = writer.load_next_compatible(document)
-    fields(root, rows, geometry, spec, profile, write=True)
+    fields(root, rows, geometry, spec, profile, write=True, reversed_drawings=reversed_drawings)
     document = writer.dump_verified(root, version)
     document, signals = signal_graph(document, rows, geometry, sight)
     document, stations = station_graph(document, rows, geometry, station_catalog, areas,
-                                      station_match=station_match)
+                                      station_match=station_match, station_y_offset_pt=station_y_offset_pt)
     saved, _ = writer.load_next_compatible(document)
-    _, byid = fields(saved, rows, geometry, spec, profile, write=False)
+    _, byid = fields(saved, rows, geometry, spec, profile, write=False, reversed_drawings=reversed_drawings)
     for signal_row in signals:
         model = byid[signal_row['signal_id']]
         require(model.contents[7].value is byid[signal_row['end_id']] and

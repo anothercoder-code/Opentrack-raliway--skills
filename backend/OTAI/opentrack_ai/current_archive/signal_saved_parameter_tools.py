@@ -16,6 +16,15 @@ class InspectSignalParameters(Input):
 class SignalParameterChanges(Input):
  raw_dispatch_code:I32|None=None
  balise_release_at_balise_position:StrictBool|None=None
+ balise_distant_signal_balise:StrictBool|None=None
+ balise_release_speed_kmh:I32|None=None
+ reduction_speed_kmh:I32|None=None
+ requested_speed_kmh:I32|None=None
+ performance_percent:I32|None=None
+ wind_speed_kmh:I32|None=None
+ resistance_kn:I32|None=None
+ coasting_lower_speed_kmh:I32|None=None
+ coasting_upper_speed_kmh:I32|None=None
  acceleration_forbidden:StrictBool|None=None
  keep_closed_for_station_stop:StrictBool|None=None
  balise_control_all_braking_actions:StrictBool|None=None
@@ -42,7 +51,7 @@ class SignalSavedParameterTools(ArchiveTools):
   except(ValueError,TypeError,IndexError,KeyError,OverflowError)as e:raise APIError('SIGNAL_PARAMETER_INVALID','Outside the bounded saved Signal11 parameter domain',str(e)[:500])from e
   if self.secure_bytes(path)!=data:raise APIError('SOURCE_CHANGED','Signal source changed during operation')
   preview_only=not write or args.preview_only
-  response={'source':args.source.model_dump(),'saved':False,'preview_only':preview_only,'result':result,'output':{'sha256':sha(output),'bytes':len(output)},'native_execution':False,'whole_project_validated':False,'limitations':['Raw dispatch integer has no certified business enum or operational validity.','Stored bool configuration only; no train-protection or signalling-safety validation.','Type, arrays and external references are outside this operation.']}
+  response={'source':args.source.model_dump(),'saved':False,'preview_only':preview_only,'result':result,'output':{'sha256':sha(output),'bytes':len(output)},'native_execution':False,'whole_project_validated':False,'limitations':['Raw dispatch integer has no certified business enum or operational validity.','Stored parameters, Balise release speed and type-specific Signal fields; original operating effects are pending acceptance.','Type, arrays and external references are outside this operation.']}
   if preview_only:return response
   if self.path(args.target_path).suffix.lower()!='.opentrack':
    raise APIError('SIGNAL_TARGET','The fresh signal document must use .opentrack')
@@ -54,4 +63,4 @@ class SignalSavedParameterTools(ArchiveTools):
  def update(self,args):return self.invoke(args,True)
 def tool_definitions(root):
  s=SignalSavedParameterTools(root)
- return [('opentrack_inspect_signal_saved_parameters','Read exact local Signal11 raw int32 dispatch and four saved boolean bits; SHA/index/Signal-End ID/name binding. Not an enum or operational safety certification.',InspectSignalParameters,s.inspect),('opentrack_preview_signal_saved_parameters','Preview or save a fresh native .opentrack copy with exact Signal11 dispatch and four masked boolean fields. Other bits and graph identity are preserved. No original execution.',UpdateSignalParameters,s.update,False,False)]
+ return [('opentrack_inspect_signal_saved_parameters','Read exact local Signal11 raw dispatch, saved flags, Balise release speed and specialty scalar values; SHA/index/Signal-End ID/name binding. Not an enum or operational safety certification.',InspectSignalParameters,s.inspect),('opentrack_preview_signal_saved_parameters','Preview or save a fresh native .opentrack copy with exact Signal11 dispatch, masked flags, Balise release speed or specialty scalar values. Other bits and graph identity are preserved. No original execution.',UpdateSignalParameters,s.update,False,False)]

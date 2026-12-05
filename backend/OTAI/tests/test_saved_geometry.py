@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from opentrack_ai.current_archive import native_monitoring, writer
+from opentrack_ai.current_archive import native_monitoring, route_factory, writer
 from opentrack_ai.current_archive.multi_document import generate
 from opentrack_ai.current_archive.saved_geometry import inspect_vertex, model_id, project_from, transform
 from opentrack_ai.current_archive.saved_geometry_tools import EditGeometry, SavedGeometryTools
@@ -32,6 +32,42 @@ def shapes_for(blob):
     inventory = {writer.kind(obj): obj for obj in writer.objects(root)}
     names = {*topology.CLASS_SHAPES, 'NSMutableArray', 'NSMutableDictionary', 'NSString'}
     return writer.dump_verified(native.arr([inventory[name] for name in sorted(names)]), version)
+
+
+@pytest.mark.parametrize('placement', ['front', 'back'])
+def test_saved_layer_order_uses_original_view_inheritance(placement):
+    docs, catalog = fixture()
+    root, version = writer.load(docs['A'])
+    array = root.contents[2].value
+    models = writer.elements(array)
+    original_ids = [model_id(model) for model in models]
+    signal_id = next(model_id(model) for model in models if writer.kind(model) == 'OTSignalModel')
+    movable_id, station_end_id = max(original_ids) + 1, max(original_ids) + 2
+    graphic = native.obj([('OTGraphicModel', 1), ('NSObject', 0)], [
+        ('i', [movable_id]), ('f', [0.0]), ('f', [30.0]), ('f', [40.0]),
+        ('i', [0]), ('i', [0]), ('@', [None]),
+    ])
+    station_end_groups = [
+        (encoding, [None if code == '@' else 0 for code in encoding]) for encoding in route_factory.END
+    ]
+    station_end_groups[0] = ('i', [station_end_id])
+    station_end = native.obj([('OTStationEndModel', 0), ('OTEndModel', 7), ('OTGraphicModel', 1), ('NSObject', 0)],
+                             station_end_groups)
+    writer.set_elements(array, [*models, graphic, station_end])
+    docs = {**docs, 'A': writer.dump_verified(root, version)}
+    selection = ([movable_id, station_end_id, signal_id] if placement == 'front'
+                 else [station_end_id, movable_id, signal_id])
+    checked, report = apply(docs, catalog, {
+        'action': 'reorder_graphic_layers', 'placement': placement,
+        'selected_graphic_ids': selection,
+    })
+    arranged = [movable_id, signal_id]
+    fixed = [ident for ident in [*original_ids, station_end_id] if ident != signal_id]
+    expected = fixed + arranged if placement == 'front' else list(reversed(arranged)) + fixed
+    assert report['arranged_graphic_ids'] == arranged
+    assert report['ignored_graphics'] == [{'graphic_id': station_end_id, 'type': 'OTStationEndModel'}]
+    assert [model_id(model) for model in checked.models['A']] == expected
+    assert report['graphic_order_after'] == expected and report['nonselected_graph_verified']
 
 
 def test_move_translates_both_signals_with_original_relative_positions():

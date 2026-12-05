@@ -5,6 +5,7 @@ import hashlib, math, struct
 from .. import writer as w, path_functions as f, route_factory as rf
 from ..zero_generation import native_signal_routes as n
 from ..graph_references import incoming, incoming_counts
+from ..native_archive_readback import native_graph_fingerprint
 need=rf.require
 CHAIN=[('OTShunting',0),('OTSecurityArray',6),('OTOrgArray',2),('OTMutableArray',0),('NSObject',0)]
 ENC=['@','@','ii','@','@','iiiiii','iff','@','ff','i','iii','f']
@@ -140,12 +141,15 @@ def create(data,spec):
         if w.kind(obj)in('OTArrayInfo','OTArrayExtInfo'):need(f.string(obj.contents[0].value)!=spec['name'],'Would capture existing reference')
     path, allocation = allocate_shunting_path(nodes, spec)
     arr=owner.contents[16].value.contents[0].value;w.set_elements(arr,f.mutable_array(arr)+[path]);owner.contents[19].value=allocation['saved_highest_rsp_id']
-    out=w.dump_verified(root,v);check,cv,ci,rr=load(out);added=select(rr,identity(path));details=detail(added)
+    out=w.dump_verified(root,v);check,_,ci,rr=load(out);added=select(rr,identity(path));details=detail(added)
     verify_shunting_allocation(ci[owner.contents[0].value], identity(path), allocation)
     if allocation['editor_copy_rsp_id'] is not None:
         details['rsp_allocation'] = allocation
     ar=ci[owner.contents[0].value].contents[16].value.contents[0].value;w.set_elements(ar,[p for p in f.mutable_array(ar)if p is not added[0]]);ci[owner.contents[0].value].contents[19].value=oldhigh
-    original,ov=w.load(data);need(w.dump_verified(check,cv)==w.dump_verified(original,ov),'Unrelated graph mutation')
+    # The added Path changes OpenStep token and class sharing during reparse.
+    # Compare the restored decoded graph, including its operating references.
+    original, _ = w.load_next_compatible(data)
+    need(native_graph_fingerprint(check) == native_graph_fingerprint(original), 'Unrelated graph mutation')
     return out,receipt(data,out,'create_local_shunting',details)
 
 def bind_overlap(data,route_ref,shunting_ref,selection_policy="route_terminal"):

@@ -143,6 +143,56 @@ python -X utf8 -B scripts/native_validation_queue.py --root D:/RailWork --queue 
 使用 `status` 查看所属任务及最终验收，实时操作从原版窗口进行。局部人工进路按下节操作。
 独立远程控制接口和共享输出目录的多轮累计统计仍待验证。
 
+### 原版信号停车断点
+
+调用 `opentrack_simulation_control` 的 `start` 时，在常用工程、作业、`.run` 和
+`source_sha256` 参数之外提供 `"mode": "interactive"` 及
+`"pause_if_signal_stop_s": 30`。本例在原版判定列车因信号停车超过 30 秒后暂停，
+检查发生在仿真步上。可另行提供显式 `breakpoint` 同时保留按时钟的断点。只给停车阈值时，
+作业副本关闭按时钟的断点。此模式使用已构建的白名单运行时桥，作业放在
+`OTAI/workspaces` 下，每次一个场景。
+
+固定闭塞及移动闭塞的原版计算都使用此阈值。作业以原版 GUI 模式启动，并在第一步前调用
+原版控件设定阈值。原版脚本模式超过阈值时会结束运行，所以这个断点模式与现有脚本
+`dispatching_rules` 启动选项不可组合。冻结的工程输入与普通作业一样绑定哈希。
+
+通过 `status` 查看 `signal_stop_breakpoint`。其中记录读回的阈值、观察到的暂停时刻及当前原版
+状态。若要续跑，在原版 **Simulation** 面板调整或清除 **Pause if Sig. Stop [s] >** 后点 **Start**。
+冻结输入、原版输出和暂停现场的车次、信号及原版时钟可用于核对暂停原因。
+
+### 原版输出采样、单位与占用统计
+
+在 `opentrack_simulation_control` 的交互启动请求中加入 `native_output`，
+使用已构建的白名单运行时桥。以下是该字段的内容。
+
+```json
+{
+  "sampling": "changes_only",
+  "units": "uk_imperial",
+  "occupation": {
+    "slot": {
+      "start": {"clock": "23:55", "day_offset": 0},
+      "end": {"clock": "00:10", "day_offset": 1}
+    },
+    "thresholds": {"low": 20, "medium": 50, "high": 80},
+    "display": "occupation_percent_in_slot"
+  }
+}
+```
+
+`sampling` 支持 `continuous` 逐步采样及 `changes_only` 仅变化时采样。
+`units` 支持 `metric`、`uk_imperial` 和 `us`。各字段均可省略。
+`occupation.display` 支持 `none`、`average_train_count`、`maximum_train_count`、
+`average_occupation_percent`、`maximum_occupation_percent`、`train_count_in_slot`
+及 `occupation_percent_in_slot`。后两个选项需要 `slot`。起止按原版整分钟填写，
+结束必须晚于开始。分析窗口所用的高、中、低阈值按显示指标计量。
+
+这一路径在第一步前应用并读回原版 Output 面板设置。若提供占用时段，按
+[原版占用组](native-occupation-groups.md) 确认至少有监视组可生成统计。
+作业完成时将同次 `OT_OccStatistics.txt` 的时段标题与原版应用回执核对并记录哈希。
+`status` 返回 `native_output_settings` 中的请求、原版读回值及统计文件凭据。
+原版结果保留所选单位，已纳入单位换算的验收读数仍按标准单位报告。
+
 ### 准备成对试验与灯色观察
 
 `opentrack_prepare_native_experiment` 在 `ai`、`simulation-evidence` 和 `all` 配置下
@@ -253,3 +303,54 @@ Reading 验收中，RDG09 在 10:25:02 被 `S:RDG:8` 拦停。10:26:34 在原版
 选择 `R:RDG-WB`，原版预留文件以 10:26:34 记录从 2.025 km 至 4.225 km 的区间，
 出站信号显示绿灯。原版在 10:26:35 记录发车，10:28:50 终到。该工作流使用原版车次菜单，
 不需要启动 OTD 网络服务。
+
+## 将本次原版实际时刻回写为计划
+
+在已授权的 `opentrack_simulation_control` 启动请求中选择
+`mode: "interactive"`，再提交
+`adjust_planned_from_actual: {"course_id": "G1001"}`。
+需要整表时明确提交 `{"all_courses": true}`。由同一次原版运行结束后执行。
+运行前冻结并清空候选输入的旧实际时刻。运行结束且当次协议已落盘后，
+白名单桥读取原版 `OTTimetable.isActualDataValid`，按原界面的先到后发顺序
+调用原版计划时间 setter、间隔族传播回调和变更通知。缺到站或发车的原版
+时间哨兵交给原版处理。间隔参考联动沿用同一原版窗口的当前设置。
+
+原版许可允许保存时，将 `AdjustedPlanned.timetable` 写到该候选仿真的
+`output` 目录，保持输入时刻表文件。作业状态返回
+`timetable_adjustment`，包含原版 PID、仿真时间、处理的有效实际行数、
+输入输出 SHA-256，以及冷读的计划到发变更清单和实际时刻。
+没有有效实际行、运行途中、文件内容变化或其他字段冷读不一致时，作业失败并保留诊断。
+该入口使用单次原版候选会话，调整后的文件需要重新作为下一次运行输入并验收。
+重新加载时，预检接受原版首站缺到和终站缺发的 `HH:MM:SS`。用同一行的有效发车或到达时刻核对运行窗口和站序，保留存档中的占位符。
+
+## 运行中调整原版播放倍率
+
+在当前 `RuntimeBridgeSession(gui_run=True)` 处于运行或暂停状态时，
+`client.simulation_time_ratio()` 无参数读取原版选择项。
+`client.simulation_time_ratio(60)` 切换到 60:1。
+可用原版菜单标签为 0（Best）、1、2、5、10、20、30、60、120、300、600。
+仅在标签变化时调用 `OTSimController.timeRatioFactorChanged:`，
+由原版处理事件循环的唤醒。回执含原版前后标签、实际倍率、运行状态和两次时钟。
+实际墙钟变化、暂停／单步行为及事件顺序待原版验收。
+
+## 原版逐车驾驶
+
+在已经开始并暂停的原版 GUI 仿真中，用
+`client.drive_sim_course("G1001", "read")` 查询实际与请求速度、牵引状态和仿真时刻。
+指定 `accelerate`、`hold`、`brake`、`stop` 或 `full` 执行原版逐车驾驶面板的确切按钮。
+`client.drive_sim_course("G1001", "set", target_speed_kmh=60)` 使用同一原版速度入口。
+`full` 清除手动速度约束，原版以 3600 km/h 记录该状态。
+可传回上次的 `request_bits` 作为 `expected_request_bits`，拒绝在原版已改变请求后执行。
+
+动作选中精确车次，要求实际头部位置及原版可操作列车状态。读取结果必须仍在同一个
+仿真步，且外部调度模式未随驾驶请求改变。在后续单步或续跑中另取实际速度和运行日志，
+核对命令的牵引、制动和停止效果。
+
+## 同次原版运行的时刻表显示
+
+白名单桥持有的原版 GUI 仿真暂停或结束后，
+`client.native_timetable_display("G1001", actuals=True, delay_colors=True, track_id=True, delta_load=True)`
+按确切车次打开时刻表，用原版回调控制实际到发列、延误分色、站台和载重列。
+省略的显示参数沿用原版面板当下的值。回执包含原版开关、四列的实际宽度和同一
+仿真时刻的计划、实际到发与实际有效位。无效实际值和原版缺失时刻显示为空。
+可指定新建的 `.tiff` `render_path`，在原版会话内渲染绑定的时刻表面板，并回读图像散列。原版集中验收已将跨午夜的缺到／发、站台、载重、黄色小幅晚点和绿色提前到达与同次 `OT_TimetableStatistics.txt` 核对，见验收台账 #45。

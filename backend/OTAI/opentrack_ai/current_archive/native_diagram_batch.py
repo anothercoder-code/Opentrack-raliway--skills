@@ -13,6 +13,7 @@ from .zero_generation import native_signal_routes as ns
 
 
 OPEN_TRACK_SOURCE = 0x80
+FLIP_AXES = 0x1
 ONLINE_PLOTTING = 0x20
 NAME_PATTERN = r'[A-Za-z0-9][A-Za-z0-9_-]{0,59}'
 
@@ -28,7 +29,7 @@ def read_layout(root, station_catalog):
     return controller, topology, corridor_stations(root, station_catalog)
 
 
-def live_drawing(raw, path, name, stations, time_window_s):
+def live_drawing(raw, path, name, stations, time_window_s, *, flip_axes=None, plot_online=False):
     root, version = w.load_next_compatible(raw)
     controller, topology, positions = read_layout(root, stations)
     drawing_name(name)
@@ -45,7 +46,14 @@ def live_drawing(raw, path, name, stations, time_window_s):
     root.contents[3].value = ns.string(name)
     root.contents[5].value = None
     root.contents[6].value = 1
-    root.contents[13].value = (root.contents[13].value & ~(SHOW_PLANNED | ONLINE_PLOTTING)) | SHOW_ACTUAL | OPEN_TRACK_SOURCE
+    require(flip_axes is None or type(flip_axes) is bool, 'flip_axes must be a boolean')
+    require(type(plot_online) is bool, 'plot_online must be a boolean')
+    flags = (root.contents[13].value & ~(SHOW_PLANNED | ONLINE_PLOTTING)) | SHOW_ACTUAL | OPEN_TRACK_SOURCE
+    if flip_axes is not None:
+        flags = (flags | FLIP_AXES) if flip_axes else (flags & ~FLIP_AXES)
+    if plot_online:
+        flags |= ONLINE_PLOTTING
+    root.contents[13].value = flags
     root.contents[16].value = ns.string('Original OpenTrack simulation')
     root.contents[18].value = ns.string(name)
     if time_window_s is not None:
@@ -59,12 +67,13 @@ def live_drawing(raw, path, name, stations, time_window_s):
     fresh, _ = w.load_next_compatible(payload)
     saved, fresh_topology, fresh_positions = read_layout(fresh, stations)
     require(saved.clazz.version == 2 and fresh.clazz.version == 13 and fresh.contents[6].value == 1
-            and fresh.contents[13].value & OPEN_TRACK_SOURCE and w.string(fresh.contents[2].value) == path
+            and fresh.contents[13].value == flags and w.string(fresh.contents[2].value) == path
             and all(not mapping(row.value) for row in saved.contents)
             and w.fingerprint(fresh_topology) == original_topology and positions == fresh_positions,
             'Prepared definition changed topology or contains prerecorded movement')
     return payload, {'station_positions_m': positions, 'topology_sha256': original_topology,
-                     'time_window_s': fresh.contents[7].values}
+                     'time_window_s': fresh.contents[7].values,
+                     'flip_axes': bool(flags & FLIP_AXES), 'plot_online': bool(flags & ONLINE_PLOTTING)}
 
 
 def prepare(inputs, drawings, *, source_root, target_root, run_file, hashes):
@@ -91,7 +100,10 @@ def prepare(inputs, drawings, *, source_root, target_root, run_file, hashes):
                 and set(course_ids) <= enabled, f'Select distinct enabled Course IDs for {name}')
         member = f'OTDocuments/{name}.otsimcor'
         path = target_root + '/' + member
-        moved[member], evidence = live_drawing(item['raw'], path, name, stations, item.get('time_window_s'))
+        moved[member], evidence = live_drawing(
+            item['raw'], path, name, stations, item.get('time_window_s'),
+            flip_axes=item.get('flip_axes'), plot_online=item.get('plot_online', False),
+        )
         definitions[name] = {'member': member, 'courses': course_ids, **evidence}
         declared.append(f'Train Diagram Document#{path}#'.encode('ascii'))
     run = runfile_parameters.edit_runfile(moved[run_file], {b'Output Train Diagram': b'1'})

@@ -16,10 +16,19 @@ static FILE *g_trace;
 static volatile LONG g_enabled, g_terminal;
 static DWORD g_uiThread, g_readyTick, g_loadedTick;
 static int g_bound, g_loaded, g_license = -1, g_eps, g_tiff, g_documentValid, g_viewValid, g_filenameMatch;
+#ifdef WORKSHEET_EXPORT
+#define NATIVE_DOCUMENT_CLASS "OTDocument"
+#define NATIVE_VIEW_CLASS "OTDocView"
+static HANDLE g_input_guard = INVALID_HANDLE_VALUE;
+static unsigned g_graphicCount;
+#else
+#define NATIVE_DOCUMENT_CLASS "OTCorridorDocument"
+#define NATIVE_VIEW_CLASS "OTCorridorDocView"
 static unsigned g_stations, g_courseCount, g_eventCounts[5];
 static const char *g_courses[5] = {"H2E1","H2E2","H2W1","H2W2","H2E1_FOLLOW"};
 static const unsigned g_expectedCounts[5] = {2881,3118,2881,3081,3094};
 static int g_length;
+#endif
 static Id g_document, g_window, g_docView, g_pool;
 static const char *g_stage = "bootstrap";
 
@@ -41,6 +50,21 @@ static void receipt(int success, const char *reason)
 {
     FILE *out = fopen(EXPORT_ROOT_A "/native-result.json","wb");
     if (!out) return;
+#ifdef WORKSHEET_EXPORT
+    fprintf(out,"{\n  \"success\": %s,\n  \"reason\": \"%s\",\n  \"stage\": \"%s\",\n"
+        "  \"pid\": %lu,\n  \"ui_thread\": %lu,\n  \"exe_sha256\": \"%s\",\n"
+        "  \"input_sha256\": \"%s\",\n  \"license_allowed\": %d,\n"
+        "  \"document_class\": \"%s\",\n  \"document_window\": %s,\n"
+        "  \"export_view_class\": \"%s\",\n  \"graphic_count\": %u,\n"
+        "  \"document_filename_matched\": %s,\n  \"input_locked_during_rendering\": %s,\n"
+        "  \"eps_native_return\": %d,\n  \"tiff_native_return\": %d,\n"
+        "  \"eps_bytes\": %llu,\n  \"tiff_bytes\": %llu,\n"
+        "  \"original_disk_exe_modified\": false,\n  \"input_synthesis_used\": false\n}\n",
+        success ? "true":"false",reason,g_stage,GetCurrentProcessId(),g_uiThread,
+        ORIGINAL_SHA,INPUT_SHA,g_license,g_documentValid?NATIVE_DOCUMENT_CLASS:"unverified",g_window?"true":"false",
+        g_viewValid?NATIVE_VIEW_CLASS:"unverified",g_graphicCount,g_filenameMatch?"true":"false",g_viewValid?"true":"false",
+        g_eps,g_tiff,file_size(EPS_A),file_size(TIFF_A));
+#else
     fprintf(out,"{\n  \"success\": %s,\n  \"reason\": \"%s\",\n  \"stage\": \"%s\",\n"
         "  \"pid\": %lu,\n  \"ui_thread\": %lu,\n  \"exe_sha256\": \"%s\",\n"
         "  \"input_sha256\": \"%s\",\n  \"license_allowed\": %d,\n"
@@ -52,23 +76,46 @@ static void receipt(int success, const char *reason)
         "  \"tiff_native_return\": %d,\n  \"eps_bytes\": %llu,\n  \"tiff_bytes\": %llu,\n"
         "  \"original_disk_exe_modified\": false,\n  \"input_synthesis_used\": false\n}\n",
         success ? "true":"false",reason,g_stage,GetCurrentProcessId(),g_uiThread,
-        ORIGINAL_SHA,CORRIDOR_SHA,g_license,g_documentValid?"OTCorridorDocument":"unverified",g_window?"true":"false",
+        ORIGINAL_SHA,INPUT_SHA,g_license,g_documentValid?"OTCorridorDocument":"unverified",g_window?"true":"false",
         g_viewValid?"OTCorridorDocView":"unverified",g_stations,g_filenameMatch?"true":"false",g_courseCount,
         g_eventCounts[0],g_eventCounts[1],g_eventCounts[2],g_eventCounts[3],g_eventCounts[4],
         g_length,g_eps,g_tiff,file_size(EPS_A),file_size(TIFF_A));
+#endif
     fclose(out);
 }
+static void release_source_guard(void)
+{
+#ifdef WORKSHEET_EXPORT
+    if (g_input_guard != INVALID_HANDLE_VALUE) {
+        CloseHandle(g_input_guard);
+        g_input_guard = INVALID_HANDLE_VALUE;
+    }
+#endif
+}
+
 static void fail(const char *reason)
 {
     if (InterlockedCompareExchange(&g_terminal,1,0)) return;
     InterlockedExchange(&g_enabled,0);
     trace("FAILED stage=%s reason=%s",g_stage,reason);
+    release_source_guard();
     receipt(0,reason); ot_ui_dispatch_detach();
     if (g_failed) SetEvent(g_failed);
 }
 static int verify_methods(void)
 {
     return nr_check("OTController","versionAllowsSaving","c8@0:4",0x41e69c) &&
+#ifdef WORKSHEET_EXPORT
+        nr_check("OTController","doOpen:asGModel:openWithoutImages:","@17@0:4@8c12c16",0x434248) &&
+        nr_check("OTDocument","docWindow","@8@0:4",0x49c964) &&
+        nr_check("OTDocument","docFileName","@8@0:4",0x49c644) &&
+        nr_check("OTDocument","docRepaired","c8@0:4",0x49c328) &&
+        nr_check("OTDocument","graphicArray","@8@0:4",0x49c3f4) &&
+        nr_check("OTDocument","documentView","@8@0:4",0x49c970) &&
+        nr_check("OTDocument","saveTo:using:","c16@0:4@8:12",0x4a2754) &&
+        nr_check("OTDocView","dataForEPS","@8@0:4",0x4b5904) &&
+        nr_check("OTDocView","dataForTIFF","@8@0:4",0x4b5bc8);
+#else
         nr_check("OTCorridorDocument","initWithFile:","@12@0:4@8",0x43e878) &&
         nr_check("OTCorridorDocument","open::","@16@0:4@8@12",0x43f3b4) &&
         nr_check("OTCorridorDocument","docWindow","@8@0:4",0x441874) &&
@@ -81,6 +128,7 @@ static int verify_methods(void)
         nr_check("OTCorridorDocView","dataForEPS","@8@0:4",0x449d10) &&
         nr_check("OTCorridorDocView","dataForTIFF","@8@0:4",0x449db4) &&
         nr_check("OTTCorridorTopoController","corridorLength","i8@0:4",0x674fac);
+#endif
 }
 static int license_allows(Id app)
 {
@@ -92,7 +140,14 @@ static int license_allows(Id app)
 }
 static void load_action(void *context)
 {
-    Id allocated, stations, topo, simulation, events, filename; unsigned i;
+    Id input, filename;
+#ifdef WORKSHEET_EXPORT
+    Id controller, graphics;
+    BY_HANDLE_FILE_INFORMATION info;
+#else
+    Id allocated, stations, topo, simulation, events;
+    unsigned i;
+#endif
     (void)context;
     g_stage = "full-user-software-authorization-before-load";
     if(!verify_software_authorization()) {
@@ -100,20 +155,48 @@ static void load_action(void *context)
     }
     g_stage = "native-license-before-load";
     if (!license_allows(nr_app())) { fail("original-version-disallows-saving"); return; }
-    g_stage = "native-initWithFile";
+    g_stage = "native-open-document";
+#ifdef WORKSHEET_EXPORT
+    g_input_guard = CreateFileW(INPUT_W,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,
+                                FILE_FLAG_OPEN_REPARSE_POINT,NULL);
+    if (g_input_guard == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(g_input_guard,&info) ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) ||
+        !verify_sha256(INPUT_W,INPUT_SHA)) {
+        fail("worksheet-source-changed-or-unavailable"); return;
+    }
+#endif
     g_pool = SEND0(SEND0(nr_class("NSAutoreleasePool"),"alloc"),"init");
-    allocated = SEND0(nr_class("OTCorridorDocument"),"alloc");
-    trace("Calling original initWithFile with reviewed H2 archive");
-    g_document = SEND1(allocated,"initWithFile:",SEND1(nr_class("NSString"),"stringWithCString:",CORRIDOR_A));
-    trace("initWithFile returned %p class=%s",g_document,nr_class_name(g_document));
-    if (!g_document || strcmp(nr_class_name(g_document),"OTCorridorDocument")) { fail("native-load-returned-nil-or-wrong-class"); return; }
+    input = SEND1(nr_class("NSString"),"stringWithCString:",INPUT_A);
+#ifdef WORKSHEET_EXPORT
+    controller = SEND0(nr_app(),"delegate");
+    /* Both flags are false: use the original worksheet archive and retain images. */
+    g_document = ((Id (__cdecl *)(Id,Sel,Id,signed char,signed char))nr_msg)(
+        controller,nr_sel("doOpen:asGModel:openWithoutImages:"),input,0,0);
+#else
+    allocated = SEND0(nr_class(NATIVE_DOCUMENT_CLASS),"alloc");
+    g_document = SEND1(allocated,"initWithFile:",input);
+#endif
+    trace("Original open returned %p class=%s",g_document,nr_class_name(g_document));
+    if (!g_document || strcmp(nr_class_name(g_document),NATIVE_DOCUMENT_CLASS)) {
+        fail("native-load-returned-nil-or-wrong-class"); return;
+    }
     g_documentValid=1;
     filename=SEND0(g_document,"docFileName");
     g_filenameMatch=nr_has(filename,"isEqualToString:") &&
-        BOOL1(filename,"isEqualToString:",SEND1(nr_class("NSString"),"stringWithCString:",CORRIDOR_A));
+        BOOL1(filename,"isEqualToString:",input);
     if (!g_filenameMatch) { fail("native-document-source-filename-mismatch"); return; }
     g_window = SEND0(g_document,"docWindow");
     if (!g_window) { fail("native-document-window-is-nil"); return; }
+#ifdef WORKSHEET_EXPORT
+    graphics = SEND0(g_document,"graphicArray");
+    if (!nr_has(graphics,"count") || BOOL0(g_document,"docRepaired")) {
+        fail("native-worksheet-graphics-missing-or-document-repaired"); return;
+    }
+    g_graphicCount = UINT0(graphics,"count");
+    if (g_graphicCount != WORKSHEET_GRAPHIC_COUNT) {
+        fail("native-worksheet-graphic-count-mismatch"); return;
+    }
+#else
     if (!nr_has(g_document,"corridorStationArray") || !nr_has(g_document,"topoController")) {
         fail("native-document-validation-getter-missing"); return;
     }
@@ -137,11 +220,36 @@ static void load_action(void *context)
         trace("Native course %s event count=%u",g_courses[i],g_eventCounts[i]);
         if(g_eventCounts[i]!=g_expectedCounts[i]) { fail("native-course-event-count-mismatch"); return; }
     }
+#endif
     g_loaded = 1; g_loadedTick = GetTickCount(); g_stage = "loaded-awaiting-next-native-poll";
 }
+
+#ifdef WORKSHEET_EXPORT
+static int starts_with(const char *path, const char *signature, size_t length)
+{
+    char magic[sizeof("%!PS-Adobe") - 1];
+    FILE *input;
+    int matches;
+    if (length > sizeof(magic)) return 0;
+    input = fopen(path,"rb");
+    if (!input) return 0;
+    matches = fread(magic,1,length,input) == length && !memcmp(magic,signature,length);
+    fclose(input);
+    return matches;
+}
+#endif
+
 static void export_action(void *context)
 {
-    Id content, subviews, cls; unsigned i,n;
+#ifdef WORKSHEET_EXPORT
+    const char *eps = EPS_PENDING_A;
+    const char *tiff = TIFF_PENDING_A;
+#else
+    const char *eps = EPS_A;
+    const char *tiff = TIFF_A;
+    Id content, subviews, cls;
+    unsigned i,n;
+#endif
     (void)context;
     g_stage = "full-user-software-authorization-before-export";
     if(!verify_software_authorization()) {
@@ -149,10 +257,17 @@ static void export_action(void *context)
     }
     g_stage = "native-license-before-export";
     if (!license_allows(nr_app())) { fail("original-version-disallows-saving"); return; }
-    if (GetFileAttributesA(EPS_A) != INVALID_FILE_ATTRIBUTES || GetFileAttributesA(TIFF_A) != INVALID_FILE_ATTRIBUTES) {
+    if (GetFileAttributesA(EPS_A) != INVALID_FILE_ATTRIBUTES || GetFileAttributesA(TIFF_A) != INVALID_FILE_ATTRIBUTES ||
+        GetFileAttributesA(eps) != INVALID_FILE_ATTRIBUTES || GetFileAttributesA(tiff) != INVALID_FILE_ATTRIBUTES) {
         fail("refusing-to-overwrite-existing-export"); return;
     }
     g_stage = "native-export-view-validation";
+#ifdef WORKSHEET_EXPORT
+    g_docView = SEND0(g_document,"documentView");
+    if (!g_docView || strcmp(nr_class_name(g_docView),NATIVE_VIEW_CLASS)) {
+        fail("native-complete-worksheet-view-missing"); return;
+    }
+#else
     content = SEND0(g_window,"contentView"); subviews = SEND0(content,"subviews");
     if (!nr_has(subviews,"count")) { fail("native-content-subviews-unavailable"); return; }
     n = UINT0(subviews,"count"); cls = nr_class("OTCorridorDocView");
@@ -160,19 +275,32 @@ static void export_action(void *context)
         Id candidate = AT(subviews,i);
         if (nr_has(candidate,"isKindOfClass:") && BOOL1(candidate,"isKindOfClass:",cls)) { g_docView=candidate; break; }
     }
+#endif
     if (!g_docView || !nr_has(g_docView,"dataForEPS") || !nr_has(g_docView,"dataForTIFF")) {
-        fail("native-complete-corridor-view-missing"); return;
+        fail("native-complete-document-view-missing"); return;
     }
     g_viewValid=1;
     trace("Complete export view=%p class=%s",g_docView,nr_class_name(g_docView));
     g_stage = "native-saveTo-EPS";
-    g_eps = SAVE(g_document,SEND1(nr_class("NSString"),"stringWithCString:",EPS_A),"dataForEPS") != 0;
-    trace("Original saveTo:using:dataForEPS returned=%d bytes=%llu",g_eps,file_size(EPS_A));
-    if (!g_eps || !file_size(EPS_A)) { fail("native-eps-export-failed"); return; }
+    g_eps = SAVE(g_document,SEND1(nr_class("NSString"),"stringWithCString:",eps),"dataForEPS") != 0;
+    trace("Original saveTo:using:dataForEPS returned=%d bytes=%llu",g_eps,file_size(eps));
+    if (!g_eps || !file_size(eps)) { fail("native-eps-export-failed"); return; }
     g_stage = "native-saveTo-TIFF";
-    g_tiff = SAVE(g_document,SEND1(nr_class("NSString"),"stringWithCString:",TIFF_A),"dataForTIFF") != 0;
-    trace("Original saveTo:using:dataForTIFF returned=%d bytes=%llu",g_tiff,file_size(TIFF_A));
-    if (!g_tiff || !file_size(TIFF_A)) { fail("native-tiff-export-failed"); return; }
+    g_tiff = SAVE(g_document,SEND1(nr_class("NSString"),"stringWithCString:",tiff),"dataForTIFF") != 0;
+    trace("Original saveTo:using:dataForTIFF returned=%d bytes=%llu",g_tiff,file_size(tiff));
+    if (!g_tiff || !file_size(tiff)) { fail("native-tiff-export-failed"); return; }
+#ifdef WORKSHEET_EXPORT
+    g_stage = "validate-native-worksheet-outputs";
+    if (!starts_with(eps,"%!PS-Adobe",sizeof("%!PS-Adobe") - 1) ||
+        !(starts_with(tiff,"II\x2a\0",4) || starts_with(tiff,"MM\0\x2a",4))) {
+        fail("native-worksheet-output-signature-mismatch"); return;
+    }
+    g_stage = "publish-native-worksheet-outputs";
+    if (!MoveFileExA(eps,EPS_A,MOVEFILE_WRITE_THROUGH) || !MoveFileExA(tiff,TIFF_A,MOVEFILE_WRITE_THROUGH)) {
+        fail("native-worksheet-output-publication-failed"); return;
+    }
+#endif
+    release_source_guard();
     g_stage = "complete";
     receipt(1,"native-eps-and-tiff-written");
     trace("SUCCESS. Native application and document remain open.");
@@ -206,8 +334,8 @@ static int native_message(MSG *message)
     if (current != g_uiThread) return 0;
     if (!g_bound) { if (!nr_bind()) return 0; g_bound=1; }
     if (!nr_ready(nr_class("NSApplication")) || !nr_ready(nr_class("NSString")) ||
-        !nr_ready(nr_class("OTController")) || !nr_ready(nr_class("OTCorridorDocument")) ||
-        !nr_ready(nr_class("OTCorridorDocView"))) return 0;
+        !nr_ready(nr_class("OTController")) || !nr_ready(nr_class(NATIVE_DOCUMENT_CLASS)) ||
+        !nr_ready(nr_class(NATIVE_VIEW_CLASS))) return 0;
     app=nr_app(); if (!nr_has(app,"delegate") || !nr_has(app,"mainMenu")) return 0;
     delegate=SEND0(app,"delegate"); menu=SEND0(app,"mainMenu");
     if (!delegate || !menu) return 0;
@@ -234,10 +362,10 @@ static DWORD WINAPI bootstrap(void *module)
         fail("full-software-authorization-record-missing-or-changed"); return 0;
     }
     n=GetModuleFileNameW(NULL,path,1100);
-    if (!n || n>=1100 || _wcsicmp(path,ORIGINAL_EXE_W) || !verify_sha256(path,ORIGINAL_SHA) || !verify_sha256(CORRIDOR_W,CORRIDOR_SHA)) {
-        fail("exact-original-or-corridor-SHA-guard-failed"); return 0;
+    if (!n || n>=1100 || _wcsicmp(path,ORIGINAL_EXE_W) || !verify_sha256(path,ORIGINAL_SHA) || !verify_sha256(INPUT_W,INPUT_SHA)) {
+        fail("exact-original-or-input-SHA-guard-failed"); return 0;
     }
-    trace("Exact original EXE and corridor SHA verified; PID=%lu",GetCurrentProcessId());
+    trace("Exact original EXE and input SHA verified; PID=%lu",GetCurrentProcessId());
     for(i=0;i<1200;++i) {
         HMODULE appkit=GetModuleHandleW(L"AppKit.dll"), foundation=GetModuleHandleW(L"Foundation.dll");
         if(appkit && foundation) {

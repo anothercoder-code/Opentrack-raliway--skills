@@ -1,7 +1,7 @@
 """Inline, no-I/O Agent exchange; legacy atoi parsing is intentionally permissive."""
 import hashlib
 import re
-from typing import Annotated, Literal
+from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, model_validator
 from .engine_curve_exchange import parse_text, render_text, LIMIT
 

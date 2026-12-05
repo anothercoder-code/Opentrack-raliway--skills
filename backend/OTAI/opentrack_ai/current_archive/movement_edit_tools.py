@@ -8,7 +8,7 @@ from ..errors import APIError
 from .bundle_tools import Source
 from .multi_document_tools import Ref as DocumentRouteSelector
 from .next_tools import NextFunctions, Save
-from .operation_tools import Changes, I32, Name, RouteSelector
+from .operation_tools import Changes, I32, Name, RouteSelector, SignedI32
 from .tools import Input, sha
 
 
@@ -37,9 +37,20 @@ class EditRoute(Save):
     changes: RouteChanges
 
 
+BatchSwitch = StrictBool | Literal['toggle_from_first']
+
+
 class ApproachChanges(Changes):
     approach_length_m: ProtectionValue | None = None
     approach_speed_kmh: ProtectionValue | None = None
+    reserve_time_s: SignedI32 | None = None
+    release_time_s: SignedI32 | None = None
+    reservation_distance_m: SignedI32 | None = None
+    release_distance_m: SignedI32 | None = None
+    use_reservation_distance: BatchSwitch | None = None
+    use_release_distance: BatchSwitch | None = None
+    reserve_previous: BatchSwitch | None = None
+    clear_overlaps: StrictBool | None = None
 
 
 class EditRouteApproachBatch(Save):
@@ -51,7 +62,7 @@ class EditRouteApproachBatch(Save):
     @model_validator(mode='after')
     def mutation_required_for_save(self):
         if not self.preview_only and self.changes is None:
-            raise ValueError('Provide approach field changes when saving')
+            raise ValueError('Provide explicit Route batch changes when saving')
         return self
 
 
@@ -154,9 +165,10 @@ def tool_definitions(root):
          'Exact owner identity, preview or atomic new .opentrack copy, preservation of native references. '
          'No geometry replacement or native simulation.', EditRoute, service.route, False, False),
         ('opentrack_edit_current_route_approach_batch',
-         'Inspect selected native Routes or atomically apply approach length and/or speed to all selected Routes '
-         'in one worksheet. Sort reports by saved description or descending number of signal aspects. '
-         'Preview or save a fresh .opentrack copy.', EditRouteApproachBatch, service.route_approach_batch, False, False),
+         'Inspect selected native Routes or atomically edit approach fields, reserve/release time and distance, '
+         'distance switches, Reserve with Previous or Overlap bindings for those Routes in one worksheet. '
+         'Original reservation distance is applied only to rows with the switch on. Sort the report by saved '
+         'description or descending signal aspect count. Preview or save a fresh .opentrack copy.', EditRouteApproachBatch, service.route_approach_batch, False, False),
         ('opentrack_edit_current_path',
          'Edit saved Path description or replace a connected Route sequence, including existing cross-document '
          'continuations. Structural edits verify run-bound documents and the DestInfo catalog, preserve the owning '

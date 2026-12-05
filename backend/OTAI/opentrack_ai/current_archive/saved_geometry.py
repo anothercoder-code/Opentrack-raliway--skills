@@ -15,11 +15,15 @@ from .zero_generation import native_signal_routes, topology
 UNSET_KILOMETRE = -99999.0
 
 
-def project_from(documents, paths, dest):
+def project_from(documents, paths, dest, *, allow_canonical_internal_connectors=False,
+                 allow_historical_internal_names=False, allow_stock_unbound_connectors=False):
     project = EditableItineraryProject(
         documents, document_paths=paths,
         expected_hashes={name: sha(data) for name, data in documents.items()},
         complete_document_set=True,
+        allow_canonical_internal_connectors=allow_canonical_internal_connectors,
+        allow_historical_internal_names=allow_historical_internal_names,
+        allow_stock_unbound_connectors=allow_stock_unbound_connectors,
     )
     project.check_dest_catalog(dest)
     return project
@@ -593,16 +597,20 @@ def replace_connectors(project, operation):
     return affected, {'removed_pairs': unlink, 'added_pairs': link}
 
 
+def _checked_element_members(element, counts):
+    members = path_functions.mutable_array(element.contents[7].value)
+    need(members and counts[id(element)] == len(members) + 1 and element.contents[6].value is None,
+         'Safety Element is empty or has unsupported observers or graphic references')
+    return members
+
+
 def _selected_elements(project, document, elements):
     need(len(set(elements)) == len(elements), 'Select distinct Safety Element IDs')
     counts = reference_inventory(project.roots[document])[1]
     selected_elements = []
     for ident in elements:
         element = selected(project, document, ident, 'OTElement')
-        members = path_functions.mutable_array(element.contents[7].value)
-        need(members and counts[id(element)] == len(members) + 1 and element.contents[6].value is None,
-             'Safety Element is empty or has unsupported observers or graphic references')
-        selected_elements.append((element, members))
+        selected_elements.append((element, _checked_element_members(element, counts)))
     return selected_elements
 
 
@@ -712,10 +720,25 @@ def _movement_manifest(project, inserted=(), *, check_safety=True):
 
 def transform(documents, document_paths, dest, document, operation, shapes=None, drawing_donor=None, courses=None,
               run_bytes=None, platform_inputs=None):
-    from . import (saved_cross_document_reroute, saved_drawing_decoration, saved_kilometration_lengths,
+    from . import (saved_cross_document_reroute, saved_drawing_alignment, saved_drawing_decoration,
+                   saved_drawing_selection,
+                   saved_kilometration_lengths,
+                   saved_kilometration_selection,
                    saved_track_replacement, saved_track_reroute, saved_track_topology, saved_used_edge_profile)
 
     action = operation['action']
+    if action == 'reset_selected_safety_elements':
+        from .saved_safety_reset_selection import reset_selected_safety_elements
+
+        return reset_selected_safety_elements(documents, document_paths, dest, document, operation)
+    if action in ('cut_double_vertex', 'cut_double_vertices') and operation.get('reviewed_cut') is not None:
+        from .saved_vertex_cut import cut_reviewed_vertex
+
+        return cut_reviewed_vertex(documents, document_paths, dest, document, operation, shapes, courses, run_bytes)
+    if action == 'delete_saved_signal':
+        from .saved_signal_removal import delete_saved_signal
+
+        return delete_saved_signal(documents, document_paths, dest, document, operation, courses, run_bytes)
     if action == 'relocate_cross_document_measuring_instrument':
         from .saved_interdocument_instrument import relocate_cross_document_measuring_instrument
         return relocate_cross_document_measuring_instrument(documents, document_paths, dest, document, operation)
@@ -725,6 +748,15 @@ def transform(documents, document_paths, dest, document, operation, shapes=None,
             return reroute_mixed_junction_track_spans(documents, document_paths, dest, document, operation)
         from .saved_junction_reroute import reroute_junction_track_spans
         return reroute_junction_track_spans(documents, document_paths, dest, document, operation)
+    if action == 'patch_in_use_cross_document_junction':
+        from .saved_cross_document_junction_patch import patch_in_use_cross_document_junction
+
+        return patch_in_use_cross_document_junction(documents, document_paths, dest, document, operation, shapes,
+                                                    courses=courses)
+    if action == 'patch_in_use_junction':
+        from .saved_compound_junction_patch import patch_in_use_junction
+
+        return patch_in_use_junction(documents, document_paths, dest, document, operation, shapes)
     if action == 'reroute_local_junction_track_spans':
         from .saved_local_junction_reroute import reroute_local_junction_track_spans
         return reroute_local_junction_track_spans(documents, document_paths, dest, document, operation)
@@ -798,6 +830,8 @@ def transform(documents, document_paths, dest, document, operation, shapes=None,
     affected = {document}
     if action == 'set_signal_sight':
         sighting_before = writer.fingerprint(project.roots[document])
+    if action == 'rotate_decoration':
+        rotation_before = writer.fingerprint(project.roots[document])
     edits = {'move_vertex': move_vertex, 'reverse_edge': reverse_edge,
              'set_vertex_details': set_vertex_details,
              'set_signal_sight': set_signal_sight,
@@ -805,21 +839,36 @@ def transform(documents, document_paths, dest, document, operation, shapes=None,
              'rotate_vertex': saved_track_topology.rotate_vertex,
              'delete_edge': saved_track_topology.delete_edge, 'delete_vertex': saved_track_topology.delete_vertex,
              'rechain_edge': saved_track_topology.rechain_edge,
-             'edit_decoration': saved_drawing_decoration.edit_decoration}
+             'merge_double_vertex': saved_track_topology.merge_double_vertex,
+             'edit_decoration': saved_drawing_decoration.edit_decoration,
+             'rotate_decoration': saved_drawing_decoration.rotate_decoration}
     donor_edits = {'split_edge': split_edge, 'split_platform_edge': split_edge,
                    'split_cross_document_platform_edge': split_edge,
                    'insert_vertex': saved_track_topology.insert_vertex,
                    'insert_edge': saved_track_topology.insert_edge}
     if action in donor_edits:
         report = donor_edits[action](project, document, operation, shapes)
+    elif action == 'create_decoration':
+        report, decoration_before = saved_drawing_decoration.create_decoration(project, document, operation)
     elif action == 'import_decoration':
         report = saved_drawing_decoration.import_decoration(project, document, operation, drawing_donor)
+    elif action == 'align_selected_graphics':
+        affected, report, alignment_expected = saved_drawing_alignment.align_selected_graphics(
+            project, document, operation)
+    elif action == 'reorder_graphic_layers':
+        affected, report, layer_before = saved_drawing_selection.reorder_graphic_layers(project, document, operation)
+    elif action == 'delete_saved_decorations':
+        report, deletion_expected = saved_drawing_selection.delete_saved_decorations(project, document, operation)
     elif action == 'replace_connectors':
         affected, report = replace_connectors(project, operation)
         need(document in affected, 'The target document must participate in the connector edit')
     elif action == 'calculate_kilometre_points':
         affected, report = calculate_kilometre_points(project, operation)
         need(document in affected, 'The target document must have a calculated kilometre point change')
+    elif action == 'calculate_selected_kilometre_points':
+        locality_before = writer.fingerprint(project.roots[document])
+        affected, report = saved_kilometration_selection.propagate_selected_kilometration(
+            project, document, operation['selected_graphic_ids'])
     elif action == 'edit_station_area':
         active = {node for sequence, _, _ in before.values() for node in sequence}
         if operation['remove_end_ids']:
@@ -831,6 +880,9 @@ def transform(documents, document_paths, dest, document, operation, shapes=None,
     elif action == 'cut_double_vertex':
         active_departures = {node for sequence, _, _ in before.values() for node in sequence[:-1]}
         report = saved_track_topology.cut_double_vertex(project, document, operation, shapes, active_departures)
+    elif action == 'contract_double_vertex':
+        from . import saved_track_contraction
+        report, protection_before = saved_track_contraction.contract_double_vertex(project, document, operation, before)
     elif action == 'replace_used_edge':
         report, expected, protection_before = saved_track_replacement.replace_used_edge(
             project, document, operation, before)
@@ -852,8 +904,12 @@ def transform(documents, document_paths, dest, document, operation, shapes=None,
     output = {name: writer.dump_verified(project.roots[name], project.versions[name]) for name in sorted(affected)}
     checked = project_from({**documents, **output}, document_paths, dest)
     inserted = [(document, ident) for ident in report.get('new_end_ids', ())]
-    need(_movement_manifest(checked, inserted, check_safety=check_safety) == expected,
-         'A Route, Path, Itinerary or Shunting changed movement references, distance, directional physics or unrelated safety groups')
+    if action == 'contract_double_vertex':
+        saved_track_contraction.verify_contraction(
+            checked, document, report, before, protection_before, check_safety=check_safety)
+    else:
+        need(_movement_manifest(checked, inserted, check_safety=check_safety) == expected,
+             'A Route, Path, Itinerary or Shunting changed movement references, distance, directional physics or unrelated safety groups')
     if action in ('move_vertex', 'rotate_vertex') and report['instruments']:
         reviewed = [row['after'] for row in report['instruments']]
         owners = [checked.model((document, row['end_id'])) for row in reviewed]
@@ -876,12 +932,26 @@ def transform(documents, document_paths, dest, document, operation, shapes=None,
         report['nonselected_graph_verified'] = True
     if action == 'cut_double_vertex':
         saved_track_topology.verify_cut(checked, document, report)
+    if action == 'merge_double_vertex':
+        saved_track_topology.verify_merge(checked, document, report)
+    if action == 'rotate_decoration':
+        saved_drawing_decoration.verify_rotation(checked, document, report, rotation_before)
+    if action == 'align_selected_graphics':
+        saved_drawing_alignment.verify_alignment(checked, document, report, alignment_expected)
+    if action == 'reorder_graphic_layers':
+        saved_drawing_selection.verify_graphic_layers(checked, document, report, layer_before)
+    if action == 'delete_saved_decorations':
+        saved_drawing_selection.verify_decoration_deletion(checked, document, report, deletion_expected)
+    if action == 'create_decoration':
+        saved_drawing_decoration.verify_created_decoration(checked, document, report, decoration_before)
     if action in ('edit_decoration', 'import_decoration') and 'drawing_style_after' in report:
         saved_drawing_decoration.verify_style(checked, document, report)
     if action == 'replace_used_edge':
         saved_track_replacement.verify_replacement(checked, document, report, protection_before)
     if action == 'edit_used_edge_profile':
         saved_used_edge_profile.verify_used_edge_profile(checked, document, report, protection_before)
+    if action == 'calculate_selected_kilometre_points':
+        saved_kilometration_selection.verify_selected_kilometration(checked, document, report, locality_before)
     if action == 'calculate_edge_lengths_from_kilometration':
         saved_kilometration_lengths.verify_calculated_lengths(checked, document, report, protection_before)
     if action == 'reroute_used_track_span':
@@ -891,5 +961,5 @@ def transform(documents, document_paths, dest, document, operation, shapes=None,
     return output, {
         'action': action, 'document': document, 'changed_documents': sorted(affected), **report,
         'movement_count_checked': len(before), 'destination_catalog_unchanged': True,
-        'safety_regrouped': not check_safety, 'native_execution_tested': False,
+        'safety_regrouped': report.get('safety_regrouped', not check_safety), 'native_execution_tested': False,
     }

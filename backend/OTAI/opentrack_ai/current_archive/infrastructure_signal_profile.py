@@ -7,6 +7,58 @@ from .multi_document.generate import signal_placement
 from .zero_generation import native_signal_routes as native, topology
 
 
+_MAIN_SIGNAL_FAMILIES = {
+    'Main Signal': 1,
+    'Main/Distant Signal': 2,
+    'Main Signal 2 Aspect ': 24,  # Stock appends the role separator after the trailing space.
+    'Main/Distant Sig. 3 Asp.': 25,
+    'Main/Distant Sig. 4 Asp.': 26,
+}
+_MAIN_SIGNAL_ROLES = {'Home Signal': 2, 'Block Signal': 3, 'Exit Signal': 4}
+NUMBERED_STOP_LABELS = {f'Stop {distance}m': distance for distance in (*range(10, 100, 10), *range(100, 1100, 100))}
+_SIGNAL_TYPES = {
+    **{f'{family} - {role}': (signal_type, role_type)
+       for family, signal_type in _MAIN_SIGNAL_FAMILIES.items() for role, role_type in _MAIN_SIGNAL_ROLES.items()},
+    'Distant Signal': (3, None),
+    'Distant Signal 2 Aspect': (27, None),
+    'Shunting Signal': (4, None),
+    'Balise / Beacon': (7, None),
+    'CAB Startsignal (ETCS L2)': (22, None),
+    'CAB Endsignal (ETCS L2)': (23, None),
+    'Speed Restriction Startsig.': (13, None),
+    'Speed Restriction Endsig.': (14, None),
+    'Requested Speed Startsig.': (41, None),
+    'Requested Speed Endsig.': (42, None),
+    'Performance Signal': (43, None),
+    'Performance Cat. Signal': (50, None),
+    'Power Off Signal': (39, None),
+    'Power On Signal': (40, None),
+    'Stop Head (general)': (6, None),
+    'Stop Center (general)': (21, None),
+    'Stop Tail (general)': (20, None),
+    'Level Crossing': (44, None),
+    'Gate / Barrier': (45, None),
+    'Unspecified': (46, None),
+    'Wind Signal': (47, None),
+    'Resistance Signal': (48, None),
+    'Coasting Signal': (49, None),
+    **{label: (6, None) for label in NUMBERED_STOP_LABELS},
+}
+VIRTUAL_SIGNAL_SUFFIX = ' (virtual)'
+_CASE_INSENSITIVE_SIGNAL_TYPES = {name.lower(): profile for name, profile in _SIGNAL_TYPES.items()}
+
+
+def native_exchange_signal_profile(label, *, case_sensitive=True):
+    """Read a reviewed built-in descriptor shared by stock formats 6 and 7."""
+    text = label if case_sensitive else label.lower()
+    name = text.removesuffix(VIRTUAL_SIGNAL_SUFFIX)
+    types = _SIGNAL_TYPES if case_sensitive else _CASE_INSENSITIVE_SIGNAL_TYPES
+    profile = types.get(name)
+    if profile is not None:
+        signal_type, main_role = profile
+        return signal_type, main_role, name != text
+
+
 def inspect_signal_template(raw, signal_id):
     root, _ = writer.load_next_compatible(raw)
     topology.doc_layout(root)

@@ -17,6 +17,7 @@
 | `set_vertex_details` | 按 `end_id` 写名称、公里标、道岔换位时间或默认第二分支。仅实际拥有两条轨道分支的方向端可以修改道岔设置。`both_halves` 可同时更新两半。 |
 | `set_signal_sight` | 用对应方向的 `end_id` 和 `signal_id` 选中主信号、预告信号或组合信号。填写核对后的 `expected_sight_m` 与工程采用的 `sight_m`，以整数米保存。回读确认观测距离及原有信号、进路和图纸引用。 |
 | `calculate_kilometre_points` | 从 `start_km` 或起点已保存公里标出发，沿指定的 `itinerary` 或有序 `end_sequence` 按原生 Edge 米数计算 `increasing` 或 `decreasing` 公里标。填写双顶点两半和实际跨过的连接端，已有超过 1 米的差异时需要显式指定 `replace_conflicting=true`。 |
+| `calculate_selected_kilometre_points` | 复刻原版图档选区的 Calculate Kilometre Points。用 `selected_graphic_ids` 按原版选择列表顺序提交图元。命令只从已选轨段传播里程，顶点或其他图元可保留在列表中。回执列出补写端、原始锚点、未处理轨段与冲突。 |
 | `calculate_edge_lengths_from_kilometration` | 对 `target_document` 的若干 `edges` 执行原版轨道检查器的 `Cal.`。选择精确 Edge ID，核对原长和按端点公里标算出的整数米。缺公里标的选中轨段保留原长。 |
 | `reverse_edge` | 按 `edge_id` 翻转轨道边的存储顺序。端点交换、坡度符号反转、各车型正反向限速互换，列车按原方向走行时的限速与坡度保持一致。 |
 | `split_edge` | 按 `edge_id`、`first_length_m` 和 SHA-256 绑定的原生 `shapes` 创建新双顶点，将一段水平或竖直图线拆成两段。两段总长度、方向速度和坡度一致，保留原排他闭塞分组并更新受影响进路及调车的顶点序列。 |
@@ -32,7 +33,13 @@
 | `relocate_station_halt_signal` | 在同图档移动既有车头、车中、车尾或长度专用标。绑定原进路和停车标顺序，保留信号 ID。 |
 | `relocate_terminal_station_halt_signal` | 在尽头站台移动既有停车标，区分物理车挡和时刻表参考。可审定每班车的原、新停点，保留标牌 ID 和既有车挡。 |
 | `relocate_main_signal` | 用 `signal_id`、`from_end_id` 选择主信号，填写 `direction`（`forward`／`backward`）、已有相邻方向端 `to_end_id` 和 `expected_edge_id`。按原版信号检查器的相邻顶点操作迁移信号，并同步重新绑定受影响的进路、径路、交路和需要更新的 `.dest`。 |
-| `cut_double_vertex` | 按 `end_id` 切开普通双顶点。选中半顶点保持坐标，原配对半顶点及其信号移到 `second_x`、`second_y`，各与一个从 `shapes` 构造的无轨空端配对。保留两侧既有轨段和闭塞组，两个新双顶点之间保留断口。存在经此顶点通过的已存运营关系时拒绝提交。当前支持无连接器、站区和测量仪的普通双顶点。 |
+| `align_selected_graphics` | 选区吸附网格或行列对齐。填写 `mode` 和按原版操作顺序排列的 `selected_graphic_ids`，行列对齐固定首个图元。 |
+| `reorder_graphic_layers` | 按有序的 `selected_graphic_ids` 置顶或置底，填写 `placement: front` 或 `placement: back`。原版排除轨段、方向端和无图层的安全单元，保留未选图元的相对顺序。 |
+| `delete_saved_decorations` | 按 `selected_graphic_ids` 删除选定已有嵌图、文本标签、圆、线或矩形。清理可证明互指的原生 Label/owner 引用，保留未选图元顺序。 |
+| `delete_saved_signal` | 删除精确匹配的当前原生附着信号。先调用 `opentrack_inspect_saved_signal_removal`，回填同一来源的 `review_sha256`、每条受影响进路的处置和待退役径路。清除方向端的信号引用，释放信号自身数据，保留独立文字标签、轨段和其他运营对象。 |
+| `cut_double_vertex` | 按 `end_id` 切开一个局部双顶点，保留两侧轨段和既有闭塞组。显式提供 `reviewed_cut` 时继承站区或站参考端，并审核通过端的保存态运营关系退役，保留终点进路。见 [审核切开双顶点](saved-vertex-cut.md)。 |
+| `merge_double_vertex` | 在同一工作表提交 `source_empty_end_id` 和 `target_empty_end_id`，选择两个普通双顶点的无轨、无信号、无外部引用半端。保留两侧带轨半端和既有轨段的 ID，把带轨半端直接配成一对，不插入轨段。合并使用目标端坐标，移动侧附着信号按原版对齐至其方向端。两组均须在同一站区或均未归属站区。只从安全单元去掉删除的半端，保留其余成员。回读核对既有运营引用和物理轨段。 |
+| `contract_double_vertex` | 删除一个同图档的普通带轨双顶点，按原版 Shift+Delete 重接 1×1、2×1、1×2 或 2×2 岔腿。以 `end_id` 指定原版最后选中的半端，`expected_old_edge_ids` 先列该半端的第一、第二岔腿，再列配对侧。新轨段使用原版供体和储存方向规则，并按两段长度合计及原版分支坡度算法写入。 |
 | `edit_station_area` | 用 `station_id` 指定实际站场图元。用 `add_end_ids` 加入普通双顶点，用 `remove_end_ids` 解除未被保存运行进路使用的普通双顶点关联。每个逻辑双顶点提交其中一半的 ID，保存时改写两半。站点参考顶点和连接器保留既有关系。 |
 | `convert_station_reference` | 用 `end_id` 选中既有普通双顶点的一半，用 `station_id` 指定同一工作表中的 StationModel。操作将两半同时设为原生 Station Vertex（类型 2），绑定同一个站场图元，并核对运行文件关联的车站目录。可用 `area_end_ids` 同时关联普通站区双顶点，这些双顶点保留普通类型 1。 |
 | `insert_vertex` | 用原生 `shapes` 在指定 `x`、`y` 插入水平或竖直双顶点，返回两半 ID。 |
@@ -50,10 +57,13 @@
 | `reroute_junction_track_spans` | 用 `crossings` 改接既有主进路。多项可共用旧轨或改接不同连接器。单项可选一条原生进路沿原连接器换岔腿，保留另一条原走行。附加 `local_alignments` 可同次保存不重叠的同档与跨档走行，并选择退役已弃用的旧轨。每项用 `routes` 选择确切进路，在 `witness_itineraries` 核对新交路长度。 |
 | `reroute_local_junction_track_spans` | 在一个工作表内逐项指定旧轨和替代岔腿，再按档案身份选择各项改走的进路。可在一次事务内处理同一进路经过的多处不重叠咽喉。 |
 | `delete_vertex` | 删除无轨道、信号、站区、仪表、连接器及运营引用的双顶点。 |
+| `create_decoration` | 在目标图纸从零新建一条原生直线、矩形或圆形图元。提供中心、宽高和可选样式。候选归档独立回读图元 ID、位置、尺寸、样式和原有图纸对象。 |
 | `edit_decoration` / `import_decoration` | 平移独立原生线、矩形、圆、文字和图像。可从 SHA 绑定的原生图档复制一件独立图元，也可修改审定样式的纯文本。使用 `drawing_style` 写入线、矩形和圆的描边及尺寸，矩形和圆还可填写填充。新旧图像沿用原生位图或 EPS 载荷。 |
+| `rotate_decoration` | 用 `graphic_id` 选择当前图纸中独立的原生文字或位图／EPS 图片，`delta_degrees` 填 `90` 或 `-90`。围绕原中心转动，交换显示框宽高并写入归一化角度。对象 ID、原生可编辑文字或图像载荷及其他图元经回读核对。临时、仿真或依附其他图元的标签须使用其所属编辑器。 |
 | `replace_connectors` | 用 `unlink` 和 `link` 分别声明解除和新增的跨文档外部对。每个对用 `a`、`b` 指定精确 `document` 与 `end_id`。只迁移尚未被运营定义使用的连接；涉及的原生文档会成组另存。带进路的连接应先处理进路及其依赖。 |
 | `merge_safety_elements` | 将同一图纸中的 `element_ids` 显式合并成一组，保留首项 ID。 |
 | `reset_safety_element` | 按 `element_id` 将所选合并区按实际轨道相连的半顶点分组。保留所有轨道和运营引用，重构选定的排他分组。 |
+| `reset_selected_safety_elements` | 按工作表内的有序 `selected_graphic_ids` 批量重置所选轨段所属安全单元，并为选中的无组轨段建组。原组 ID 退役，候选回读核对新的分组、未选图元和原有运营引用。 |
 | `set_edge_exclusion` | 编辑同一张工作表中的原版轨段排他链接。传入源 `edge_id`、核对的原 `expected_target_edge_id`（无链接为 `null`）和新 `target_edge_id`（置 `null` 即清除）。新目标已有来源时，用 `expected_target_source_edge_id` 明确核对后再转给新来源。保存时同时更新两端反向引用。 |
 
 预览为默认。核对 `change_report` 后，把 `preview_only` 设为 `false`，
@@ -62,6 +72,35 @@
 `opentrack_prepare_reviewed_movement_application` 保存可核对的工程前态与替换件。
 应用到原工程路径之前按[原路径修改与重载流程](station-document-layout.md#修改现有工程)
 检查原版窗口及未保存编辑。
+
+### 从零创建独立图面装饰
+
+用 `operation={"action":"create_decoration","shape":"rectangle","center_xy":[120,85],"width_points":80,"height_points":25,"line_rgb":[30,50,80]}`。
+`shape` 可填 `line`、`rectangle` 或 `circle`。中心和尺寸以图面点为单位。线的一维可为零，
+其余非零维度至少为半点，`line_flipped` 切换斜线方向。矩形和圆形的两维均为正，
+同宽高的 `circle` 为圆，宽高不同时为椭圆。描边默认 1 点黑色，可用 `line_width_points`、`line_rgb` 调整。
+矩形和圆形可设置 `filled` 与 `fill_rgb`，默认无填充，打开填充时默认白色。
+
+依据原版 `OTResizeModel.encodeWithCoder:`（`0x005a4764`）写原生模型，
+按 `OTResizeView.calcOrigin::`（`0x005a4c94`）及 `OTGraphicView.updateGraphicRect`
+（`0x004de430`）换算图框，在原生图元数组末尾追加新对象。无需供体图档。
+读取候选文件后核对新对象和现存图纸归档，再按上述保存流程另存。原版窗口显示和拖拽仍待验收。
+
+### 按选中轨段批量重置安全单元
+
+在 `opentrack_edit_saved_geometry` 使用 `operation={"action":"reset_selected_safety_elements","selected_graphic_ids":[102,107,115]}`。
+按原版选择顺序提供实际图元 ID。同一个安全单元只处理一次，已知的非轨段图元列在忽略项。
+一条有组轨段会选中整个已有安全单元，组内未直接点选的轨段也参与重建。
+按物理轨段连接的方向半端重新分组，旧组退役。新组从已保存图档的最大图元 ID 之后分配。
+运行中原版会话实际使用的编号需在该会话内核对。
+
+待建组轨段的两个方向半端都应无组，并应一次选齐相关的无组轨段。
+候选回读要求目标工作表没有遗漏的无组半端，所有组与半端能彼此回指，旧组没有未核准的直接引用，
+其他图元内容和原进路、径路、交路及调车走行保持。预览报告列出受影响轨段、退役组与各个新组的成员。
+
+原版选区入口为 `OTDocView.resetElements:askToReset:`（`0x4b19e8`），
+分组写入为 `OTDocument.resetElementsOfArray:andCreateElementsForArray:askToReset:`（`0x49be80`）。
+这一入口处理保存候选。证据为原版入口静态核对和实现中的候选回读校验，原版选区、确认窗和动态占用仍待验收。
 
 ### 共用轨段的咽喉改造
 
@@ -193,6 +232,41 @@ Connected Platform 的带岔工程保存了 90 米编组横跨连接器和道岔
 对角方向：`false` 随 X 增大而增大 Y，`true` 随 X 增大而减小 Y。省略时保留现有标志。
 线允许一轴为零，矩形和圆两轴须为正。本机构建的矩形、圆和线继承空的 `rotateGraphic:` 实现。
 Demo 矩形及 Demo、Training 线已在 Reading 工程通过独立存档回读，既有径路和站台参考保持一致，界面绘制留到集中验收。
+
+
+### 审定双顶点收缩
+
+先预览 `contract_double_vertex` 核对替代轨段 ID、每条原腿的映射、长度、原版合成坡度及闭塞组。操作以原版
+`OTDocView.deleteWithShift:`（`0x4b6458`）和 `OTEdgeModel.initDataFromEdge:`（`0x4ba6c4`）为依据。
+原版部分第二岔腿使用第一路径长度作坡度分母。工具保留这个行为，回执按原位物理轨段逐条列出结果。
+合并后的接触线与隧道截面沿用原版新轨段的 100 mm²、40 m² 缺省值。
+
+有已保存的进路或调车通过中间顶点时，确认 `rebind_movements: true`。回读核对原有走行身份、路径、
+总长和保护配置。受影响的走行可能采用新供体的限速、半径或坡度，回执标明物理配置变化。
+多安全单元合为同一组时须确认 `allow_safety_regroup: true`。受影响的运行时占用与释放需结合原版另行验收。
+
+已有轨道封锁 Incident 时提供 `track_incident_rebindings`，记录每条退役轨对应的全部新轨。
+已有里程和进路尺度 Incident 时，若物理目标变化，提供 `span_incident_rebindings`。
+既有进路起止端、释放组或慢速区锚点、信号、探测器、受监测的退役轨和排他链接需要先取得适用的
+独立迁移方案。越过站区边界、重复连接、第三岔腿及带跨档连接的收缩请求会明确拒绝。
+
+
+### 删除附着信号
+
+`opentrack_inspect_saved_signal_removal` 读取同一 `project_run`、`documents` 和 `dest_catalog`，
+再以 `target_document`、`end_id`、`signal_id` 指明待移除的方向信号。回执列出原版会提示的起点信号影响，以及工程中起讫和途经进路
+的具体影响、它们的径路引用、车站停车或出口使用，以及原生事故引用。所有输入含运行配置绑定的 CourseFile
+都纳入 `review_sha256`，源数据变化后须重做审定。
+
+编辑操作中 `route_dispositions` 的每行填写原生 `document`、`name`、`array_id`、`start_id`
+及回执的 `disposition`。`delete` 会按已审核的 Route 生命周期退役该进路及续接段。
+`retain_buffer_terminal` 保留仍终止于物理车挡的进路，`retain_traversal` 保留经此端通过的进路。
+若将退役进路被径路引用，在 `retire_paths` 提交回执列出的所有原生径路身份。
+仅独立且无事故引用的径路可在同一次撤除，已被交路引用的径路须先通过径路和交路生命周期重绑。
+空处置清单分别填写 `route_dispositions: []` 和 `retire_paths: []`。
+
+有受影响的停车或出口使用、Incident、共享原生对象时，回执会明确列出阻塞项。先迁移对应引用再重新审定。
+回读会核对保留的方向端、图元、运动、物理轨段和保护配置。原版图面与仿真验收另行进行。
 
 ### 主信号迁移
 
@@ -759,3 +833,167 @@ Connected Platform 原版实跑存档副本增设东侧尽头站台后，CLI 从
 通用图纸编辑仍需要带直接排他链接轨段的拆分，以及会改变有效停距或需迁移停车点的站台内部轨段拆改
 以及原版交互历史能力。复杂文字样式、直接读取外部图片、图元尺寸和样式
 的通用改写都需要扩展目前图元合同。
+
+### 按原版选区传播公里标
+
+在 `opentrack_edit_saved_geometry` 中为 `operation` 提交
+`{"action":"calculate_selected_kilometre_points","selected_graphic_ids":[10,23,24,8]}`。
+所列 ID 都属于已绑定的 `target_document`。按原版选择列表的顺序提交。
+若仅选顶点，或选区内少于两条轨段，原版不会计算。无可写变化时回执没有替换文件。
+
+原版活动会话提供 `worksheet_calculate_kilometre_points(doc_handle, "inspect")`，它读取当前实际有序选区及其中的轨段。选中有轨段的顶点时，原版可能附选相邻轨段，因此应以 `selected_graphic_ids` 回执为准。用 `"apply"` 并提供同一 `expected_selected_graphic_ids` 执行。桥调用原版 `calculateKilometrePoints:`，逐个核对本图方向端。回执含实际变更端、公里值及其 `after_f32_bits`。写入新公里值后文档可按普通编辑流程保存。
+
+原版 `OTDocView` 0x4b1b6c 从选择列表抽取轨段，从表尾向前反复扫描。
+每段依次查两个物理端各自的公里标和 `actualRelated` 端作为备选。
+两端皆有有效值时保留现值。仅一端有值时，按原版 Edge 存储方向用实长加减并写入缺值的
+物理方向端。跨工作表连接器的对侧普通端可提供锚点，发布仅替换目标图档。
+此行为来自 `OTEdgeModel` 0x4bb014 和 `OTEndModel` 0x4c2190、0x4c2778。
+闭环、两端既有锚点或日常换线产生的公里标差异可在回执中继续核对。
+轨段冲突以原版 0x4bb2b4 的有向整米差值列出。同一顶点两半或跨档配对的不同公里标
+单独列为差异，便于区分可以保留的分段标记。
+
+写入后冷读复核图档与运营引用，并核对位置事故仍指向原轨段和原位置。
+需要调整事故位置时，用同一请求的 `span_incident_rebindings` 逐条审定后发布。
+原版集中验收已比较直线正反向、分岔、跨档锚点、矛盾锚点和孤立顶点、单轨段、无锚点的无变化结果。九个方向半端在原版另存及新进程重开后与保存态计算逐位一致，见验收台账 #31。
+
+
+### 已保存图层与装饰删除
+
+两项都使用 `opentrack_edit_saved_geometry` 及完整工程来源散列。
+`reorder_graphic_layers` 的图元顺序对应原版选区列表。
+原版置顶从列表开头依次把可排列图元追加到 GraphicArray 尾部，置底则依次插入头部。
+相同选择顺序下，多个图元置底后的相对顺序与置顶相反。已在正确位置或
+仅选不可排列图元时返回原序，不产生替换包。原版依据为 0x4b739c、0x4b7630
+和轨段、方向端的 `isArrangableFrontBack`（0x4bfafc、0x4ca0a8）。
+
+`delete_saved_decorations` 仅删除指定 ID。删除带 owner 的注记时清除
+保留 owner 的 Label 反向槽。删除 owner 装饰、保留其注记时清空注记的 owner。
+双方都选中时一起移除。归档里出现额外引用或未审定关系时拒绝写入。
+原版依据为 0x4b6304、0x4dc55c、0x51699c、0x4dc470。
+清除 owner 后的原生文本编辑属性由原版读取注记时恢复。
+工具冷读核对所有保留图元和运营关系。原版绘制顺序、重叠遮挡与删除后原版重开留待集中验收。
+
+
+## 原版限速表 Copy 和 Move
+
+先用 `opentrack_inspect_current_edge_speed_rows` 审阅工作表中的限速行。输入 `source_path`，
+并通过 `edge_ids` 指定轨段，或以 `whole_worksheet: true` 选择整张图。报告包含每条轨段按原版
+`speedKeys` 排列的零基行号、字典键、存储车型、两向限速及保留字段。
+
+`opentrack_edit_current_edge_speed_rows` 使用相同范围，传入 `source` 的路径与原文件 SHA-256，
+再传入 `operation: "copy"` 或 `"move"`、`source_index` 和 `destination_index`。
+原版按工作表的图元顺序，逐条轨道在自己的限速表中处理指定的行。任一行超出某条轨道的表时，
+报告该轨道已跳过。限速方向沿各自轨段的 End1→End2 和 End2→End1 保存。
+
+- Copy 写入目标行的两向限速。来源是这条轨段自己的源行。
+- Move 移出源行的整个 OTSpeed 对象，再插入目标行。限速对象及其车型、保留字段随对象移动，
+  各行的原版字典键保留。报告同时列出字典键和对象自带的车型名称。
+- 图档中共享的字典或限速对象沿用原版引用语义。报告列出被修改的共享对象数，可据此审阅影响。
+
+预览提供差异和冷读校验。设 `preview_only: false` 并传入新的 `target_path` 后发布副本。
+原版依据为 OTDocument 0x4a7bc8、0x4a7c9c，OTEdgeModel 0x4ba9a4、0x4bab3c。
+
+### 选区网格吸附与行列对齐
+
+`{"action":"align_selected_graphics","mode":"row","selected_graphic_ids":[10,23,24]}`。
+`mode` 可取 `snap_to_grid`、`row`、`column`。行、列分别以首个图元当前模型原点的 Y、X 坐标为锚。
+传入顺序按原版执行命令时的有效选区列表填写，尤其是需要固定的首个图元。
+吸附按图档保存的正整数 X、Y 间距各自计算，使用原版 `floor(coordinate / spacing + 0.5)`，
+支持带小数及负数的图元坐标。回执列出锚点、隐式图元、坐标变化和只需重绘的轨段。
+
+方向端选择同时包含同顶点另一端、信号、测量仪器及相邻轨段。轨段由方向端重绘，
+保存的长度、运行参数和占用关系沿用源图档。当前支持审定版式的普通图形、独立标签、图片、
+图表、方向端、信号、车站、供电及仪器图元。安全单元没有可选视图，依附文字等其他版式
+如需移动会明确报错。依据为原版 `snapToGrid:`（`0x4b88dc`）、`alignRow:`（`0x4b8a30`）、
+`alignColumn:`（`0x4b8ba4`）、`grid:`（`0x4b51b4`）及 `OTEndView.select`（`0x4c9844`）。
+目前为原版静态反编译和保存档写入实现，GUI 显示及保存对照待统一验收。
+
+## 在用工作表的异形咽喉补片
+
+跨两个工作表且保留原连接器时，可通过 [在用跨图咽喉补片](saved-cross-document-junction-patch.md)
+在一侧或两侧新建备选支线，并在同一候选内改接精确的既有跨图进路。
+
+在现有绑定的项目保存几何入口中选择 `operation.action: "patch_in_use_junction"`。
+调用方给出完整的 DVG 设计。每个新双顶点有 `key`、坐标、`orientation` 和两个方向端名字。
+`attachments` 核对接入的既有 End ID、配对端 ID 及原有腿的顺序。新 Edge 的两个端可以填写
+已核对的既有 End ID，或填写 `{"vertex": "west_slip", "half": 0}`。新轨用本次设计的键引用。
+每条轨给出物理长度及正反向车种限速。每个受改双腿端都要审定两腿顺序、默认腿和换位时间。
+两条岔腿及默认位保存在双腿端，原版 `setSwitchTime_s:` 则在其配对的面岔方向端保存换位时间。
+补片回执的 `switch_time_end_id` 指明该时间所属的原版 End。
+轨道是否连接取决于端点配对及轨道引用。
+
+`safety_groups` 可以把补片各端的原生安全单元有意合组。`new_exclusions` 可增加两条
+不同安全单元之间的方向排他链接，`moved_exclusions` 可按已有源和目标 ID 重绑原链接。
+`alignments` 给出原始出发方向端、原有轨段顺序、替代轨道的键或 ID、预期替代米数，以及
+精确 Route 或 Shunting 的 `document`、`name`、`array_id`、`start_id`。两向均检查回到原
+方向端。同一图纸上的调车可通过其自动 Path 身份选择，关联 Itinerary 继续引用原自动 Path。
+进路释放或慢行锚被移动时按原片段显式审定。通过 `witness_itineraries` 审定每条调整对既有
+交路距离的影响。
+
+`occupation_group_rebindings` 可迁移具名占用监测的原轨段。明确填写
+`retire_edge_ids` 和必要的 `retire_isolated_end_ids` 可退役脱离运营引用的原轨道及孤立点，
+退休前校验未选列车进路、调车、监视和原生图元引用。回执给出新顶点和轨道 ID、保存的岔腿
+与资源记录，以及新写的排他关系。可用该补片发布的 manifest 经
+`opentrack_prepare_geometry_edit_candidate` 准备带有旧、新进路证据的完整项目。
+
+### 更换全满方向端的既有岔腿
+
+`attachments.expected_edge_ids` 可列出已有的两条腿，顺序须与原工作表相符。在
+`release_occupied_edge_ids` 逐条选择需要腾位的旧轨，每条都必须连在至少一个审定的全满方向端，
+且同时列入 `retire_edge_ids`。例如原端按顺序连接 145 和 149，保留第一条、重接第二条时，
+填 `expected_edge_ids: [145, 149]` 及 `release_occupied_edge_ids: [149]`，然后用
+`turnouts.edge_order` 填写 145 和本次新轨键，明确新的默认腿和换位时间。
+
+旧线正反向走行从原图核对。新的物理图、原 Route 和 Shunting 的精确重绑、排他链接和占用组在
+同一候选事务内处理。所有仍依赖退役轨道的已存运动都必须改接。原始链接须显式迁移，原有监测和
+封锁事件也须按各自字段核对。先完成重绑和引用闭包，再保存及冷读，过程中没有断开的中间图档。
+回执的 `released_occupied_edge_ids`、`retired_original_track` 和 `patch_end_bindings` 给出腾位轨段、
+退役图元和最终岔腿顺序。
+
+### 测量仪器和封锁 Incident 随咽喉改接
+
+`instrument_edge_rebindings` 按原版图元 ID 填写 `instrument_id`、`expected_end_id`
+和完整有序的 `expected_edge_ids`。用 `edge_rebindings` 把每个受影响的旧观测轨段映射到
+同一工作表的新轨段，既有轨段用 ID，新建轨段用补片键。可选的 `replacement_end` 可指向
+替代走行内的既有端，或以 `{"vertex":"west_slip","half":0}` 指定新顶点。原端与新端必须
+属于同一条已核对的旧线和替代线。仪器 ID、显示选项和有序成员保留经审核的值。换端时图元坐标
+与已配置窗口框随原坐标差平移。计量信号停点和道岔动作会校验新端的原生信号或面岔归属。
+回执 `dependency_transfers.instrument_edge_rebindings` 给出迁移前后的归属、轨段与设置摘要。
+仪器附着独立标签和跨图转移仍需专项路径。
+
+直接封锁具体轨段的 `track_incident_rebindings` 按精确 `document` 和 `name` 填写旧轨段有序列表，
+其新成员也可用补片键。同次发布经回读的 `.courses` 候选。原版单轨封锁只接受一个新轨段，成组
+封锁按原有成员顺序展开，保留无关事件。按路线或里程引用的封锁继续使用 `span_incident_rebindings`。
+
+这一入口适用同一工作表内的普通岔腿。跨图连接器及站台端点重建仍需各自的操作。
+原版验收须涵盖全满方向端更换、顺逆向搜路、冷开、冲突锁闭及设施显示。
+
+### 合并多个既有安全单元
+
+只有提供 `existing_safety_merge` 时，补片才合并多个既有安全单元。`groups` 按组填写
+`retained_element_id` 和 `elements`。每组把保留的原版安全单元放在首位。每个成员必须填写
+`element_id`、保持原存档顺序的 `expected_end_ids`、按 ID 升序的 `expected_edge_ids`。
+每个既有单位至少有一个本次补片接入端，组间不可重复。旧成员保持顺序进入保留单元，新端随后按
+DVG 构建顺序加入。被合并的旧图元号在本次事务里不得重新分配。涉及连接器边界或被原版测速、
+计数等测量仪器绑定的旧资源需单独处置。
+
+各项 `expected_` 列应提供完整范围，确实没有对象时可以为空。
+
+- `expected_routes`、`expected_shuntings`、`expected_paths` 使用 `document`、`name`、
+  `array_id`、`start_id`。调车填原自动 Path 的标识。`expected_itineraries` 用 Itinerary 自己的
+  存档工作表和名称，原版 OTDest 在这里没有方向端所有者。审定合并前和最终资源闭包的并集。
+  本次几何 `alignments` 仍单独指定实际需要重绑的 Route 或 Shunting。还会核对命名 Overlap、
+  随前进路同步预留以及引用到这些运动的 Path 和 Itinerary。已绑定的 Overlap 在核对中要求
+  其主进路和调车保护都能解析实际 Edge。
+- `expected_exclusion_links` 列出与旧资源相连的完整原生方向排他图，每项用本工作表内
+  `source_edge_id`、`target_edge_id`。原来两侧独立、合组后落进同一安全单元的链接，应放在
+  `retire_internal_exclusion_links` 明确退役，或走 `moved_exclusions` 移到两个仍独立的资源。
+  冷读核对保留、移除、迁移和新建的全图精确连边、冲突与循环。
+- `expected_occupation_groups` 用 `document`、`name` 和原始顺序的 `expected_edge_ids`，
+  审定在原始或最终资源闭包上的全部具名占用组。按 `occupation_group_rebindings` 审定的
+  变更另行核对，其余组保留原配置、成员和顺序。
+
+回执 `existing_safety_merge` 包含每个原单位和保留单位的 End/Edge 归属、原始和最终涉及边、
+排他连边、受影响运动与监测组。构建补片前把原始运动的 Safety Element ID 归一到显式合并映射。
+经过局部进路重绑和独立冷读，再核对实际里程、原生引用、合并单位成员及监视设置。
+实跑仍需核对同一合并资源的互斥预留、释放及下一车实际取得占用。

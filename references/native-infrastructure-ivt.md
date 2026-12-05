@@ -93,3 +93,57 @@ ASCII 输入的八列依次为累计米数、速度 1、坡度 ‰、半径 m、
 `opentrack_import_native_ivt_infrastructure`，可另存为可编辑的原生工作表。
 两条链路使用按本机转换函数构造的报告和原版 Demo 图档完成冷读。厂商样本仍待核实。
 冷读与预检证据与本仓库分开存档
+
+## BVConsulting / Banverket 格式 6
+
+`opentrack_import_native_banverket_infrastructure` 对应原版 **Import Infrastructure Data (BVConsulting-Format)**。
+绑定 `source`、`header_document`、`shapes` 的路径和 SHA-256。按目标车种顺序填写
+`default_directional_limits_kmh`，每项为 `[沿文件创建方向, 反方向]`。站点字段需要绑定既有
+`stations_catalog`。信号字段需要 `signal_template.worksheet` 和 `signal_template.signal_id`，用原生
+样板明确目标 Inspector 设置。默认使用 Windows-1252，也可为已转换的文本显式选择 UTF-8。
+
+信号描述支持原版格式 6 和格式 7 共用的内置信号名称。原版格式 6 四行对照验证了限速开始信号、应答器、虚拟两态出站信号和供电开启信号。原版直导与正式发布均另存并独立重开，逐个核对信号方向端、类型、角色、虚拟位和其余已记录的归档字段。 [专用信号原版回执](D:/opentrack/OTAI/workspaces/batch3-live-bridge-20261202/evidence/banverket-71-special-signals-wt0c9b83/receipt.json) · [正式候选原版另存回执](D:/opentrack/OTAI/workspaces/batch3-live-bridge-20261202/evidence/banverket-71-special-signals-published-eodtnb1m/receipt.json)
+
+| 原文件列 | 原版数据 |
+|---|---|
+| 1–3 | 累计位置（m）、两个配对端共用的名称、公里标（km） |
+| 4–5 | 工作表 X/Y。原版按整数读。缺 X 时步进或换行，缺 Y 时沿用当前图面高度，初始高度取工作表视图框和 `y_offset_pt`。 |
+| 6–8 | 沿文件创建方向的三类限速。轨段起点缺值时，沿用前一已选起点的有效值。 |
+| 9–11 | 反向的三类限速。轨段终点缺值时使用该车种的建轨默认值。 |
+| 12–14 | 轨段起点的坡度（‰）、曲线半径（m）、隧道。缺值向后沿用。 |
+| 15–17 | 两方向的信号类型描述，以及既有站库中的站名或站码。 |
+
+数据保持文件顺序。可用 `selected_source_lines` 选择实际参与 Create 的文件行号。空公里标先在全部
+数据行中按原版公式补齐，再应用行选择。轨段实长按相邻选中行的累计位置绝对差取整，取整后为零的行
+不创建轨段。X 向左时按原版调整配对端图面朝向，文件方向仍决定限速和信号绑定。第四类及后续车种
+使用请求指定的建轨默认值。站名查找不区分大小写，未匹配时按确切站码查找。多个同名站须明确消歧。
+格式 6 的数值隧道系数以句点识别小数，乘 10 后按原版精度向零截断。逗号小数只读逗号前的数值。
+匹配站点按原有目录绑定两个配对端，站点模型在参考点上方 15 点建立。
+每个新站生成一枚站名标签，采用隔离原版会话记录的站点参数 `7/4/1`。标签使用黑字白底、14 点
+Helvetica 粗体，外框左边距站点参考位置 21 点。空站名保留站点绑定，超出 Windows-1252 或含控制字符的
+站名也保留绑定，回执记录标签省略原因。默认将标签垂直居中于站点参考位置。可传入
+`station_label_template` 的工作表路径和 SHA-256，按确切站码复用每个站的已存外框底边与站点 Y 坐标之差。
+模板须为每个生成标签的站提供一枚未旋转、与站点双向绑定的唯一标签。新标签的文字、字体和横向位置由目标图生成。
+
+Dalarna 论文图 13 中可见的 13 行已按前六列重建。原版预览全选并创建 13 对方向端和 12 条轨段。原版保存及新进程重开核对了 `Dvärgsi 121` 字符、重复 BI 顶点各自的坐标、小数 X 坐标读整、空公里标补齐和首类沿文件方向 200 km/h。复验输入使用 Windows-1252，图中未显示的第七至十七列留空。 [论文图 13](https://du.diva-portal.org/smash/get/diva2%3A518219/FULLTEXT01.pdf#page=22) · [原版十三行回执](D:/opentrack/OTAI/workspaces/batch3-live-bridge-20261202/evidence/banverket-71-published-extended-sxd2rpez/receipt.json)
+
+同一输入由正式工具发布新工作表。原版另存后由新进程重开，两次图形快照一致。正式工具和原版图档的档案对照逐一核对了配对端关系、名称、坐标、公里标、轨段数据和三类双向限速。空限速使用该原版测试会话的 200 km/h 默认设置。 [正式工具复验回执](D:/opentrack/OTAI/workspaces/batch3-live-bridge-20261202/evidence/banverket-71-candidate-_b9sispp/receipt.json)
+
+另用隔离站库让原版建出两个新站，按原版首次保存及重开归档补齐正式工具的站名标签。正式工具生成件经原版另存和独立重开，核对两站的标签文字、颜色、字体、外框尺寸及双向引用。原版首个标签受创建前选定字体影响，纵向比工具居中结果高 1.5 点。 [新站标签复验回执](D:/opentrack/OTAI/workspaces/batch3-live-bridge-20261202/evidence/banverket-71-candidate-stations-i3h0npza/receipt.json)
+
+将原版重开后保存的工作表作为标签模板，BVAW、BVAE 分别复用 `−13.5 pt` 和 `−15 pt` 的纵向偏移。正式工具候选经原版另存和第二个原版进程重开，两站标签的纵坐标与原版创建值均相差 0 点，拓扑和标签归属一致。 [模板对照回执](D:/opentrack/OTAI/workspaces/batch3-live-bridge-20261202/evidence/banverket-71-candidate-stations-dxz8j3zx/receipt.json)
+
+将隔离目录中的 `Diamond AW` 改为 `DIAMOND AW` 后，原版和正式工具仍将 BV-A 的两个方向端绑定到 AW，BV-D 继续绑定 AE。正式候选的标签保留目录原文。原版保存及独立重开一致。 [站名大小写回执](D:/opentrack/OTAI/workspaces/batch3-live-bridge-20261202/evidence/banverket-71-station-name-case-lzm1hi1m/receipt.json)
+
+需要由原版直接 Create 时，`make_banverket_native_import_plan` 将源行整理为 17 列 Windows-1252 CRLF 表，保留原行号和预览映射。隔离工作表旁暂存为 `Banverket.txt`，向 `native_banverket_stock_import` 提交暂存表 SHA-256、预期预览和按文件顺序的零基选行。桥在 Create 前核对文件散列，并逐行读取原版的里程、端名、双向信号和站名五项预览。使用五行自编表全选及跳行，原版分别生成四段和两段，保存及独立重开核对两向限速、坡度、曲线半径、隧道、信号和站端。图快照从原版字符串读取 Unicode 端名，与保存档一致。同一输入经正式工具发布的两份候选图档另由原版保存、独立重开，逐组与直导结果核对。 [通用原版导入回执](D:/opentrack/OTAI/workspaces/batch3-live-bridge-20261202/evidence/banverket-general-71-_nb85xhg/receipt.json) · [正式工具的原版另存及重开](D:/opentrack/OTAI/workspaces/batch3-live-bridge-20261202/evidence/banverket-general-candidate-71-d49m7b0h/receipt.json)
+
+另用自编双向表导入十架主信号和四段非对称限速轨道。原版搜得八条进路，桥以 Unicode 读取含瑞典字符的名称，与保存和独立重开的归档一致。AW→AE 和 AE→AW 各在原版单独运行一列车，均走完全程 1,920 m。占用按各自方向通过四段，分段速度样本在各向存档限速内。 [原版双向行车回执](D:/opentrack/OTAI/workspaces/batch3-live-bridge-20261202/evidence/banverket-sim-71-08109vad/receipt.json)
+
+保存时填写新 `target_directory` 和 `preview_only: false`。回执列出行号、原生端点、轨段实长、
+双向限速、公里标、工作表坐标和信号及站点的绑定。
+
+图档使用当前原生图档布局和已有工作表视图框，支持最多 1,000 行。信号覆盖主信号及远方组合、
+已审二至四显示类型、远方和调车信号及其虚拟选项。特殊运行信号需要对应的独立配置。
+完整厂商样本到位后可复核原版 Create 出图、站点附属标签、样板颜色和信号显示。
+源静态依据为 `0x430c24`、`0x54a1cc`、`0x551358`、`0x5516c4`、`0x549bf8`、`0x4a7d84`
+与 `0x4a924c`。此入口交付普通原生工作表与已绑定的源站库。原版窗口已用自编夹具及历史图示可见行完成导入、保存和重开。完整厂商文件仍待取得。

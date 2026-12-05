@@ -13,7 +13,8 @@ from .bundle_tools import Source
 from .next_tools import Save
 from .operation_tools import Name
 from .prepare_contract.auxiliary import records
-from .project_candidate_publication import ProjectSave
+from .multi_document_tools import Inventory, MultiDocumentTools
+from .project_candidate_publication import ProjectSave, project_target, publish_candidate, require_external_target
 from .tools import ArchiveTools, Input, sha
 
 
@@ -86,6 +87,59 @@ class EditStations(Save):
         if len({edit.sign for edit in self.edits}) != len(self.edits):
             raise ValueError('Select each station once')
         return self
+
+
+class RenameStationSign(Input):
+    action: Literal['rename']
+    old_sign: Name
+    new_sign: Name
+
+
+class DeleteStationSign(Input):
+    action: Literal['delete_if_unused']
+    old_sign: Name
+
+
+class EditStationIdentity(ProjectSave):
+    source_project: Inventory
+    operation: Annotated[RenameStationSign | DeleteStationSign, Field(discriminator='action')]
+
+
+class StationIdentityTools(MultiDocumentTools):
+    def edit_identity(self, args):
+        from .itinerary_edit_tools import EditableItineraryProject
+        from .project_workflow.relocation import relocate_project
+        from .station_identity import edit_project_stations
+
+        target = project_target(self, args)
+        require_external_target(target, self.path(args.source_project.project_directory))
+        state = self.load_project(args.source_project, minimum_documents=1)
+        try:
+            self.project(state, EditableItineraryProject)
+            fields = args.operation.model_dump(exclude={'action'})
+            members, documents, receipt = edit_project_stations(state, **fields)
+            self.project({**state, 'documents': documents, 'files': {**state['files'], **members}},
+                         EditableItineraryProject)
+            if target is not None:
+                members, relocation = relocate_project(
+                    members, source_root=state['root'], target_root=target.as_posix(),
+                    run_file=args.source_project.run_file, expected_hashes={name: sha(blob) for name, blob in members.items()},
+                    project_type=EditableItineraryProject,
+                )
+                receipt['relocation'] = relocation
+        except (ValueError, TypeError, IndexError, KeyError, OverflowError) as exc:
+            raise APIError('STATION_IDENTITY_EDIT', str(exc)[:700]) from exc
+
+        def recheck():
+            self.recheck(state)
+
+        result = {'saved': False, 'preview_only': args.preview_only, 'operation': args.operation.action,
+                  'source': self.source_receipt(args, state), 'receipt': receipt,
+                  'output_files': {name: {'sha256': sha(blob), 'bytes': len(blob)} for name, blob in members.items()}}
+        recheck()
+        if args.preview_only:
+            return checked_json(result)
+        return publish_candidate(self, target, members, result, recheck)
 
 
 class StationExchangeTools(ArchiveTools):
@@ -213,7 +267,13 @@ class StationExchangeTools(ArchiveTools):
 
 def tool_definitions(root):
     service = StationExchangeTools(root)
+    identity = StationIdentityTools(root)
     return [
+        ('opentrack_edit_station_identity',
+         'Rename a saved Station sign across a SHA-bound selected-run project, or delete an unreferenced Station. '
+         'Checks worksheet, timetable, both Connection endpoints and supported Corridor references. '
+         'Preview or publish a complete fresh native project.',
+         EditStationIdentity, identity.edit_identity, False, False),
         ('opentrack_edit_native_station_catalog',
          'Write selected existing native station metadata, including timing-point status and individual coordinates, '
          'to a fresh .stations copy. Upgrade Station0/1/2 using original defaults, keep saved station signs, '

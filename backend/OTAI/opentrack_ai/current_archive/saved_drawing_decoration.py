@@ -1,4 +1,4 @@
-"""Move, style and import supported native standalone worksheet drawings."""
+"""Create, edit and import supported native standalone worksheet drawings."""
 
 import math
 import re
@@ -8,12 +8,15 @@ from .graph_references import reference_inventory
 from .multi_document.core import layout, need
 from .saved_geometry import model_id, position
 from .saved_rich_labels import encode_native_color, native_color
+from .zero_generation.native_signal_routes import obj
 from .zero_generation.topology import flt, signature
 
 
 _GRAPHIC_CHAIN = [('OTGraphicModel', 1), ('NSObject', 0)]
 _GRAPHIC_FIELDS = ['i', 'f', 'f', 'f', 'i', 'i', '@']
-_RESIZABLE = {'OTRectModel', 'OTLineModel', 'OTCircleModel'}
+_SHAPES = {'line': 'OTLineModel', 'rectangle': 'OTRectModel', 'circle': 'OTCircleModel'}
+_RESIZABLE = set(_SHAPES.values())
+_RESIZE_FIELDS = _GRAPHIC_FIELDS + ['if', 'ff', 'ff', '@', '@']
 _SUPPORTED = _RESIZABLE | {'OTLabelModel', 'OTLogoModel'}
 # OTGraphicView.updateGraphicRect removes five points from each view dimension.
 _FRAME_MARGIN = 5.0
@@ -22,7 +25,7 @@ _RTF_TEXT = re.compile(rb'(?s)^(\{\\rtf0\\ansi\{\\fonttbl[^\r\n]+\}\r?\n'
                        rb'([ -~]{1,64})(\}\r?\n)$')
 
 
-def _drawing(root, mid):
+def _drawing(root, mid, *, allow_label_background=False):
     models = path_functions.mutable_array(root.contents[2].value)
     matches = [item for item in models if model_id(item) == mid]
     need(len(matches) == 1, 'A drawing must resolve exactly once in the native document')
@@ -32,13 +35,15 @@ def _drawing(root, mid):
          'Only standalone native Drawings, Labels and Logos without graph observers are supported')
     if kind in _RESIZABLE:
         parents = [(kind, 0), ('OTResizeModel', 0), *_GRAPHIC_CHAIN]
-        layout(model, parents, _GRAPHIC_FIELDS + ['if', 'ff', 'ff', '@', '@'])
+        layout(model, parents, _RESIZE_FIELDS)
         frame_index = 8
     elif kind == 'OTLabelModel':
         layout(model, [('OTLabelModel', 1), *_GRAPHIC_CHAIN],
                _GRAPHIC_FIELDS + ['@', 'ffff', '@', 'iii', '@', '@'])
-        need(model.contents[9].value is None and model.contents[10].values[1:] == [0, 0],
-             'Temporary or owner-bound labels need an explicit dependency contract')
+        _, label_type, flags = model.contents[10].values
+        need(model.contents[9].value is None and label_type == 0
+             and (flags == 0 or (allow_label_background and flags == 1)),
+             'Temporary, owner-bound or unsupported labels need an explicit dependency contract')
         frame_index = 8
     else:
         layout(model, [('OTLogoModel', 1), *_GRAPHIC_CHAIN],
@@ -127,6 +132,62 @@ def verify_style(project, document, report):
     need(_resize_appearance(model) == report['drawing_style_after'], 'Drawing style changed during native readback')
 
 
+def _rotation_state(model, frame_slot):
+    return {
+        'angle_degrees': model.contents[1].value,
+        'center_xy': position(model),
+        'frame_xywh': list(model.contents[frame_slot].values),
+    }
+
+
+def rotate_decoration(project, document, operation):
+    model, frame_slot = _drawing(project.roots[document], operation['graphic_id'], allow_label_background=True)
+    kind = writer.kind(model)
+    need(kind in ('OTLabelModel', 'OTLogoModel'), 'Native quarter-turn rotation requires a standalone Label or Picture')
+    if kind == 'OTLabelModel':
+        need(writer.kind(model.contents[7].value) in ('NSData', 'NSMutableData'),
+             'The rotation requires the original saved native Label payload')
+    delta = operation['delta_degrees']
+    need(type(delta) is int and delta in (-90, 90), 'Native decoration rotation uses one quarter-turn')
+    before = _rotation_state(model, frame_slot)
+    cx, cy = before['center_xy']
+    x, y, width, height = before['frame_xywh']
+    angle = before['angle_degrees']
+    need(all(map(math.isfinite, (cx, cy, x, y, width, height, angle))) and width > 0 and height > 0
+         and 0 <= angle <= 360, 'Rotation requires a finite native center, positive frame dimensions and a native angle')
+    need(kind != 'OTLabelModel' or max(width, height) <= 100000, 'Label frame exceeds the native load range')
+    # Stock Label/Logo views rebuild their saved frame about the model location on
+    # opening a drawing. Their quarter-turn swaps frame dimensions about that center.
+    model.contents[1].value = flt((angle + delta) % 360, 'Rotated decoration angle')
+    model.contents[frame_slot].values[:] = [
+        flt(cx - height / 2, 'Rotated decoration frame x'),
+        flt(cy - width / 2, 'Rotated decoration frame y'),
+        height, width,
+    ]
+    return {'graphic_id': model_id(model), 'type': kind, 'delta_degrees': delta,
+            'rotation_before': before, 'rotation_after': _rotation_state(model, frame_slot)}
+
+
+def verify_rotation(project, document, report, source_fingerprint):
+    root = project.roots[document]
+    model, frame_slot = _drawing(root, report['graphic_id'], allow_label_background=True)
+    after = report['rotation_after']
+    need(writer.kind(model) == report['type'] and _rotation_state(model, frame_slot) == after,
+         'The rotated native graphic frame or angle changed during archive readback')
+    angle = model.contents[1]
+    frame = model.contents[frame_slot].values
+    before = report['rotation_before']
+    angle.value = before['angle_degrees']
+    frame[:] = before['frame_xywh']
+    try:
+        need(writer.fingerprint(root) == source_fingerprint,
+             'The rotation changed the native payload, graphic position or unrelated worksheet fields')
+    finally:
+        angle.value = after['angle_degrees']
+        frame[:] = after['frame_xywh']
+    report['editable_payload_preserved'] = True
+
+
 def edit_decoration(project, document, operation):
     model, frame_slot = _drawing(project.roots[document], operation['graphic_id'])
     before = position(model)
@@ -142,6 +203,65 @@ def edit_decoration(project, document, operation):
     if style is not None:
         report['drawing_style_before'], report['drawing_style_after'] = _apply_style(model, style)
     return report
+
+
+def create_decoration(project, document, operation):
+    root = project.roots[document]
+    array = root.contents[2].value
+    path_functions.mutable_array(array)
+    mid = max(project.byid[document], default=-1) + 1
+    need(mid < 2147483647, 'Graphic ID exhausted')
+    kind = _SHAPES[operation['shape']]
+    center = operation['center_xy']
+    dimensions = (operation['width_points'], operation['height_points'])
+    if kind == 'OTLineModel':
+        # OTLineView.calcDisplay snaps deltas below half a point to an axis.
+        need(all(size == 0 or size >= 0.5 for size in dimensions),
+             'Use zero or at least half a point for each native line dimension')
+    # OTResizeView.calcOrigin:: places the view frame two and three points
+    # before the drawing origin. OTGraphicView.updateGraphicRect removes its border.
+    origin = [flt(coord - size / 2, 'Drawing origin') for coord, size in zip(center, dimensions)]
+    frame = [flt(coord - inset, 'Drawing frame origin') for coord, inset in zip(origin, (2, 3))]
+    values = [[mid], [0.0], [origin[0]], [origin[1]], [0], [0], [None],
+              [0, 1.0], frame, [_FRAME_MARGIN, _FRAME_MARGIN],
+              [encode_native_color((255, 255, 255))], [encode_native_color((0, 0, 0))]]
+    model = obj([(kind, 0), ('OTResizeModel', 0), *_GRAPHIC_CHAIN], list(zip(_RESIZE_FIELDS, values)))
+    _, appearance = _apply_style(model, operation)
+    signatures = {candidate.clazz.name: signature(candidate.clazz) for candidate in writer.objects(model)}
+    for existing in writer.objects(root):
+        if existing.clazz.name in signatures:
+            need(signature(existing.clazz) == signatures[existing.clazz.name],
+                 'The new drawing has a class version conflict with the document')
+
+    original = writer.fingerprint(root)
+    # Append to the existing native array so its encoding, position and aliases survive.
+    array.contents[0].value += 1
+    array.contents.append(writer.TypedValue(b'@', model))
+    report = {'graphic_id': mid, 'type': kind, 'shape': operation['shape'], 'xy': position(model),
+              'frame_origin_xy': list(frame), 'drawing_style_after': appearance}
+    return report, original
+
+
+def verify_created_decoration(project, document, report, source_fingerprint):
+    root = project.roots[document]
+    model, frame_slot = _drawing(root, report['graphic_id'])
+    need(writer.kind(model) == report['type'] and position(model) == report['xy']
+         and model.contents[1].value == 0 and model.contents[4].value == model.contents[5].value == 0
+         and model.contents[frame_slot].values == report['frame_origin_xy'],
+         'The new drawing changed its native type, location, alignment or frame in readback')
+    need(_resize_appearance(model) == report['drawing_style_after'],
+         'The new drawing changed its geometry or appearance in readback')
+    array = root.contents[2].value
+    need(array.contents[-1].value is model, 'The new drawing did not retain its native layer position')
+    group = array.contents.pop()
+    array.contents[0].value -= 1
+    try:
+        need(writer.fingerprint(root) == source_fingerprint,
+             'Drawing creation altered existing native worksheet objects, order or aliases')
+    finally:
+        array.contents[0].value += 1
+        array.contents.append(group)
+    report['existing_worksheet_preserved'] = True
 
 
 def import_decoration(project, document, operation, donor):

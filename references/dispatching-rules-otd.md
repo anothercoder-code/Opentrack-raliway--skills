@@ -21,6 +21,7 @@
 
 `opentrack_inspect_dispatching_rule_bindings` 读取既有 `source_manifest`、其绑定的 `project_run`
 和完整 `documents`，报告每个主进路 ID 的挂载次数、条件次数及原生走行、道岔、闭塞资源和防护字段。
+`rule_sets` 也列出每组规则的 ID 与原文件顺序的指派，可用于[开行候选中审核整组退役](complex-design-workflow.md)。
 
 `opentrack_rebind_dispatching_rules_otd` 接收 `source_manifest`、`original`、`candidate`、`route_rebindings`。
 两个工程分别提交自己的 `project_run` 和完整 `documents`，均使用路径与 SHA-256。每条审核记录

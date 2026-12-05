@@ -4,6 +4,7 @@ from __future__ import annotations
 import ctypes
 from ctypes import wintypes
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 import json
 from pathlib import Path
 import sys
@@ -37,6 +38,7 @@ from opentrack_runtime_bridge import (  # noqa: E402
     verify_saved_archive_against_snapshot,
     verify_snapshot_invariants,
 )
+from opentrack_runtime_bridge import client as bridge_client  # noqa: E402
 
 EXPECTED_ALLOWLIST = frozenset(
     {
@@ -51,11 +53,115 @@ EXPECTED_ALLOWLIST = frozenset(
         "set_end_attrs",
         "merge_elements",
         "reset_elements",
+        "release_group_detectors",
         "set_exclusion_link",
         "delete_graphic",
         "search_and_fetch_routes",
         "read_simulation_elements",
         "step_simulation",
+        "signal_stop_breakpoint",
+        "manual_edge_state",
+        "manual_signal_state",
+        "manual_turnout_position",
+        "manual_course_control",
+        "simulation_output_settings",
+        "calculate_train_braking",
+        "import_infraatlas_routes",
+        "adjust_actual_timetable",
+        "simulation_time_ratio",
+        "adopt_open_worksheet",
+        "checkpoint_open_worksheet",
+        "locate_worksheet_graphics",
+        "drive_sim_course",
+        "switch_defaults_from_actual",
+        "search_course_itineraries",
+        "configure_signal_display",
+        "native_timetable_display",
+        "formation_curves",
+        "worksheet_diagnostic_markers",
+        "native_occupation_table",
+        "native_messages",
+        "worksheet_canvas_metrics",
+        "worksheet_property_labels",
+        "worksheet_document_action",
+        "worksheet_selection",
+        "native_power_plot",
+        "native_worksheet_plot_snapshot",
+        "save_all_documents",
+        "export_all_databases",
+        "worksheet_transform",
+        "worksheet_connect_selected_vertices",
+        "course_route_dispatch",
+        "depot_diagram_export",
+        "close_live_document",
+        "create_native_balise",
+        "native_document_sets",
+        "native_document_print",
+        "native_corridor_display",
+        "native_course_corridor",
+        "native_course_update",
+        "native_route_retirement",
+        "native_itinerary_retirement",
+        "native_delay_distribution_export",
+        "native_timetable_marker",
+        "worksheet_display",
+        "worksheet_region_selection",
+        "native_window_layout",
+        "native_plot_delay_station_filter",
+        "native_plot_legend_group",
+        "native_timetable_sync",
+        "native_timetable_add",
+        "native_path_retirement",
+        "native_timetable_function",
+        "native_timetable_function_connections",
+        "native_ott_delay_panel",
+        "native_protim_filter",
+        "native_protim_roundtrip",
+        "native_private_font_pasteboard",
+        "native_private_worksheet_pasteboard",
+        "native_gmodel_database",
+        "native_legacy_infrastructure_picker_cancel",
+        "native_transrapid_stock_export",
+        "native_transrapid_stock_import",
+        "native_banverket_stock_import",
+        "native_etc_stock_import",
+        "native_mvp_stock_import",
+        "native_simon_stock_import",
+        "native_worksheet_font_range",
+        "capture_focused_worksheet",
+        "native_ott_delay_groups",
+        "native_document_batch",
+        "native_recent_documents_reopen_fixture",
+        "merge_native_rws_route",
+        "native_movement_table",
+        "export_native_worksheet_selection",
+        "worksheet_layer_order",
+        "native_treno_courses",
+        "live_worksheet_session",
+        "native_otml_export",
+        "native_netvisio_export",
+        "native_treno_course_import",
+        "native_trafit_courses_export",
+        "native_trafit_network_export",
+        "native_treno_network_export",
+        "native_treno_bundle_export",
+        "native_treno_network_import",
+        "native_trafit_network_import",
+        "native_aeplan_mode",
+        "native_aeplan_stock_import",
+        "native_aeplan_stock_save",
+        "native_aeplan_stock_export",
+        "native_partner_mode_status",
+        "native_puls_panels",
+        "native_delete_with_shift",
+        "native_live_document_edit",
+        "open_gmodel_document",
+        "native_itinerary_documents",
+        "native_conflict_categories",
+        "native_rtse_otd_export",
+        "native_opn_attachment_export",
+        "native_worksheet_clipboard",
+        "native_preferences_session",
     }
 )
 
@@ -280,7 +386,7 @@ class StatefulMockBridge:
                 "id": edge_id,
                 "end1_id": end1_id,
                 "end2_id": end2_id,
-                "element_id": elem_id,
+                "element_id": end1["element_id"],
                 "length": int(params.get("length", 100)),
                 "gradient": float(params.get("gradient", 0.0)),
                 "radius": float(params.get("radius", 0.0)),
@@ -295,6 +401,15 @@ class StatefulMockBridge:
             }
             self._attach_edge_to_end(doc, end1, edge_id)
             self._attach_edge_to_end(doc, end2, edge_id)
+            if end1["element_id"] != end2["element_id"]:
+                target_element_id = end1["element_id"]
+                absorbed_element_id = end2["element_id"]
+                for other_end in doc["ends"].values():
+                    if other_end["element_id"] == absorbed_element_id:
+                        other_end["element_id"] = target_element_id
+                doc["elements"].pop(absorbed_element_id, None)
+            doc["elements"].pop(elem_id, None)
+            self._sync_element_members(doc)
             return self._ok(req_id, {"edge_id": edge_id, "element_id": elem_id})
 
         if op_name == "set_edge_attrs":
@@ -346,15 +461,15 @@ class StatefulMockBridge:
             absorbed_elems: set[int] = set()
             for eid in edge_ids:
                 edge = doc["edges"][eid]
-                old_elem = edge["element_id"]
+                target_elem_id = doc["ends"][doc["edges"][edge_ids[0]]["end1_id"]]["element_id"]
+                old_elem = doc["ends"][edge["end1_id"]]["element_id"]
                 if old_elem != target_elem_id:
                     absorbed_elems.add(old_elem)
-                edge["element_id"] = target_elem_id
-                for end_key in ("end1_id", "end2_id"):
-                    end = doc["ends"][edge[end_key]]
-                    if end["element_id"] != target_elem_id:
-                        absorbed_elems.add(end["element_id"])
-                    end["element_id"] = target_elem_id
+                for end in doc["ends"].values():
+                    if end["element_id"] == old_elem:
+                        end["element_id"] = target_elem_id
+            for edge in doc["edges"].values():
+                edge["element_id"] = doc["ends"][edge["end1_id"]]["element_id"]
             for old_id in absorbed_elems:
                 in_use = any(ed["element_id"] == old_id for ed in doc["edges"].values()) or any(
                     en["element_id"] == old_id for en in doc["ends"].values()
@@ -365,21 +480,95 @@ class StatefulMockBridge:
             return self._ok(req_id, {"merged_element_id": target_elem_id, "edge_count": len(edge_ids)})
 
         if op_name == "reset_elements":
+            self._sync_element_members(doc)
             edge_ids = [int(item) for item in params.get("edge_ids", [])]
             elem_ids = {int(item) for item in params.get("element_ids", [])}
-            affected_edges = [
-                edge
-                for edge in doc["edges"].values()
-                if edge["id"] in edge_ids or edge["element_id"] in elem_ids
+            for edge_id in edge_ids:
+                if edge_id not in doc["edges"]:
+                    return self._err(req_id, "NOT_FOUND", "edge_id not found in document")
+            if any(element_id not in doc["elements"] for element_id in elem_ids):
+                return self._err(req_id, "NOT_FOUND", "element_id not found in document")
+            selected = set(elem_ids)
+            orphan_ids: list[int] = []
+            for edge_id in edge_ids:
+                element_id = doc["edges"][edge_id]["element_id"]
+                if element_id:
+                    selected.add(element_id)
+                elif edge_id not in orphan_ids:
+                    orphan_ids.append(edge_id)
+            if not selected and not orphan_ids:
+                return self._err(req_id, "INVALID_PARAMS", "provide non-empty element_ids or edge_ids")
+            before = [
+                {"element_id": item["id"], "end_ids": list(item["end_ids"])}
+                for item in doc["elements"].values()
             ]
-            created_ids: list[int] = []
-            for edge in affected_edges:
-                new_elem = self._alloc_id(doc)
-                doc["elements"][new_elem] = {"id": new_elem, "end_ids": []}
-                edge["element_id"] = new_elem
-                created_ids.append(new_elem)
+            selected_before = [dict(item) for item in before if item["element_id"] in selected]
+            retired = sorted(selected)
+            target_ends = [end_id for element_id in retired for end_id in doc["elements"][element_id]["end_ids"]]
+            for element_id in retired:
+                del doc["elements"][element_id]
+            for end in doc["ends"].values():
+                if end["element_id"] in selected:
+                    end["element_id"] = 0
+            for edge in doc["edges"].values():
+                if edge["element_id"] in selected:
+                    edge["element_id"] = 0
+            new_elements: dict[int, list[int]] = {}
+            for end_id in target_ends:
+                element_id = self._alloc_id(doc)
+                doc["elements"][element_id] = {"id": element_id, "end_ids": []}
+                new_elements[end_id] = element_id
+            for edge_id in orphan_ids:
+                edge = doc["edges"][edge_id]
+                element_id = self._alloc_id(doc)
+                doc["elements"][element_id] = {"id": element_id, "end_ids": []}
+                new_elements[edge["end1_id"]] = element_id
+                new_elements[edge["end2_id"]] = element_id
+            for edge in doc["edges"].values():
+                end_ids = (edge["end1_id"], edge["end2_id"])
+                if all(end_id in new_elements for end_id in end_ids):
+                    owner = new_elements[end_ids[0]]
+                    absorbed = new_elements[end_ids[1]]
+                    if owner != absorbed:
+                        for end_id, element_id in new_elements.items():
+                            if element_id == absorbed:
+                                new_elements[end_id] = owner
+                        del doc["elements"][absorbed]
+                for end_id in end_ids:
+                    if end_id in new_elements:
+                        doc["ends"][end_id]["element_id"] = new_elements[end_id]
+            for edge in doc["edges"].values():
+                first_id, second_id = edge["end1_id"], edge["end2_id"]
+                first = doc["ends"][first_id]
+                second = doc["ends"][second_id]
+                if (first["element_id"] and second["element_id"]
+                        and first["element_id"] != second["element_id"]):
+                    target_element_id = first["element_id"]
+                    absorbed_element_id = second["element_id"]
+                    for other_end in doc["ends"].values():
+                        if other_end["element_id"] == absorbed_element_id:
+                            other_end["element_id"] = target_element_id
+                    doc["elements"].pop(absorbed_element_id, None)
+            for edge in doc["edges"].values():
+                end_ids = (edge["end1_id"], edge["end2_id"])
+                if edge["id"] in orphan_ids or any(end_id in new_elements for end_id in end_ids):
+                    edge["element_id"] = doc["ends"][edge["end1_id"]]["element_id"]
             self._sync_element_members(doc)
-            return self._ok(req_id, {"reset_count": len(created_ids), "element_ids": created_ids})
+            return self._ok(req_id, {
+                "reset_count": len(selected), "orphan_count": len(orphan_ids),
+                "retired_element_ids": retired, "ungrouped_edge_ids": orphan_ids,
+                "safety_elements_before": before, "selected_safety_elements_before": selected_before,
+                "safety_elements_after": [
+                    {"element_id": item["id"], "end_ids": list(item["end_ids"])}
+                    for item in doc["elements"].values()
+                ],
+            })
+
+        if op_name == "release_group_detectors":
+            return self._ok(req_id, {
+                "action": params["action"], "native_selector": "stock-selector",
+                "selected_graphic_count": len(params["expected_selected_graphic_ids"]),
+            })
 
         if op_name == "set_exclusion_link":
             src_id = int(params["source_edge_id"])
@@ -482,10 +671,9 @@ def _make_client(nonce: str = "0123456789abcdef0123456789abcdef") -> tuple[State
 
 def test_allowlist_and_error_propagation(tmp_path: Path) -> None:
     assert ALLOWLISTED_OPS == EXPECTED_ALLOWLIST
-    assert len(ALLOWLISTED_OPS) == 16
 
     server, client = _make_client()
-    assert client.health()["allowlisted_ops"] == 16
+    assert client.health()["allowlisted_ops"] == len(EXPECTED_ALLOWLIST)
 
     with pytest.raises(BridgeError) as bad_op:
         client.call("arbitrary_objc_selector", {})
@@ -508,8 +696,103 @@ def test_allowlist_and_error_propagation(tmp_path: Path) -> None:
     assert objc_err.value.code == "OBJC_EXCEPTION"
 
 
+def test_native_worksheet_plot_snapshot_sends_exact_binding_and_pagination(tmp_path: Path, monkeypatch) -> None:
+    server, client = _make_client()
+    document = tmp_path / "source.opentrack"
+    sha = "1" * 64
+    requests = []
+    point_bits = [[0x4711BCCD, 0x426A6666]]
+
+    def reply(request):
+        requests.append(request)
+        return server._ok(request["id"], {"points_f32_bits": point_bits})
+
+    monkeypatch.setattr(server, "send_request", reply)
+    result = client.native_worksheet_plot_snapshot(document, sha, 62, 1, "DIA-A overwrite", "DIA-A",
+                                                    offset=1024, limit=1)
+    assert result["points_f32_bits"] == point_bits
+    params = {
+        "document": str(document), "source_sha256": sha, "plot_id": 62, "series_index": 1,
+        "series_name": "DIA-A overwrite", "course_id": "DIA-A",
+    }
+    assert requests[0]["op"] == "native_worksheet_plot_snapshot"
+    assert requests[0]["params"] == {**params, "offset": 1024, "limit": 1}
+    client.native_worksheet_plot_snapshot(document, sha, 62, 1, "DIA-A overwrite", "DIA-A")
+    assert requests[1]["params"] == params
+
+
+def test_infraatlas_import_keeps_worksheet_indices_distinct_from_end_ids(monkeypatch) -> None:
+    server, client = _make_client()
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        return server._ok(request["id"], {})
+
+    monkeypatch.setattr(server, "send_request", reply)
+    local = {"start_end_id": 4, "last_end_id": 8, "route_name": "Local 1"}
+    remote = {"start_end_id": 8, "last_end_id": 8, "route_name": "Cross 1",
+              "source_connector_id": 17, "receiving_connector_id": 0,
+              "end_keys": [[0, 8], [0, 12], [0, 16], [1, 4], [1, 8]]}
+    client.import_infraatlas_routes(7, "1" * 64, [local], 24, ["GL"])
+    client.import_infraatlas_routes(7, "1" * 64, [local, remote], 24, ["GL"], cross_documents=[11, 5])
+    common = {"doc_handle": 7, "source_sha256": "1" * 64, "mapping_signal_id": 24, "aspect_codes": ["GL"]}
+    assert requests[0]["op"] == requests[1]["op"] == "import_infraatlas_routes"
+    assert requests[0]["params"] == {**common, "routes": [local]}
+    assert requests[1]["params"] == {**common, "routes": [local, remote], "cross_documents": [11, 5]}
+
+
+def test_trafit_network_export_keeps_ordered_binding_and_local_request(tmp_path: Path, monkeypatch) -> None:
+    server, client = _make_client()
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        return server._ok(request["id"], {})
+
+    monkeypatch.setattr(server, "send_request", reply)
+    documents = [{"doc_handle": 7, "source_sha256": "1" * 64}, {"doc_handle": 2, "source_sha256": "2" * 64}]
+    target = tmp_path / "Network.xml"
+    client.native_trafit_network_export("start", documents=documents, target_path=target, panel_decision="cancel")
+    client.native_trafit_network_export("start", doc_handle=7, source_sha256="1" * 64, target_path=target)
+    client.native_trafit_network_export("status", job_id=19)
+    with pytest.raises(ValueError):
+        client.native_trafit_network_export("start", documents=documents, doc_handle=7, target_path=target)
+    assert [row["op"] for row in requests] == ["native_trafit_network_export"] * 3
+    assert requests[0]["params"] == {"action": "start", "documents": documents, "target_path": str(target),
+                                      "panel_decision": "cancel"}
+    assert requests[1]["params"] == {"action": "start", "doc_handle": 7, "source_sha256": "1" * 64,
+                                      "target_path": str(target)}
+    assert requests[2]["params"] == {"action": "status", "job_id": 19}
+
+
+def test_treno_network_import_preserves_ordered_conflict_events(tmp_path: Path, monkeypatch) -> None:
+    server, client = _make_client()
+    requests = []
+
+    def reply(request):
+        requests.append(request)
+        return server._ok(request["id"], {})
+
+    monkeypatch.setattr(server, "send_request", reply)
+    archive_paths = {
+        "xml_path": tmp_path / "Network.xml",
+        "source_worksheet_path": tmp_path / "Source" / "Diamond.opentrack",
+        "source_dest_path": tmp_path / "Source" / "Routes.dest",
+        "candidate_dest_path": tmp_path / "Candidate" / "Routes.dest",
+    }
+    hashes = {"xml_sha256": "1" * 64, "source_worksheet_sha256": "2" * 64, "source_dest_sha256": "3" * 64}
+    conflicts = {"policy": "replace_all", "names": ["First", "Other", "First"]}
+    client.native_treno_network_import(7, **archive_paths, **hashes)
+    client.native_treno_network_import(7, itinerary_conflicts=conflicts, **archive_paths, **hashes)
+    expected = {"doc_handle": 7, **hashes, **{key: str(path) for key, path in archive_paths.items()}}
+    assert [row["op"] for row in requests] == ["native_treno_network_import"] * 2
+    assert requests[0]["params"] == expected
+    assert requests[1]["params"] == {**expected, "itinerary_conflicts": conflicts}
+
+
 def test_lifecycle_guards_degree_limit_and_fresh_save_as(tmp_path: Path) -> None:
-    _, client = _make_client()
+    server, client = _make_client()
     src_file = tmp_path / "source.opentrack"
     src_file.write_bytes(b"existing-source")
     doc = client.open_document(src_file)
@@ -548,7 +831,37 @@ def test_lifecycle_guards_degree_limit_and_fresh_save_as(tmp_path: Path) -> None
 
     merged = client.merge_elements(handle, [edge1["edge_id"], edge2["edge_id"]])
     reset = client.reset_elements(handle, element_ids=[merged["merged_element_id"]])
-    assert reset["reset_count"] == 2
+    assert reset["reset_count"] == 1
+    assert reset["retired_element_ids"] == [merged["merged_element_id"]]
+    assert len(reset["selected_safety_elements_before"][0]["end_ids"]) == 3
+    after_membership = {
+        element["element_id"]: set(element["end_ids"])
+        for element in reset["safety_elements_after"]
+            if set(element["end_ids"]) <= set(reset["selected_safety_elements_before"][0]["end_ids"])
+    }
+    assert len(after_membership) == 1
+    assert all(len(end_ids) == 3 for end_ids in after_membership.values())
+    assert set().union(*after_membership.values()) == set(reset["selected_safety_elements_before"][0]["end_ids"])
+
+    orphan_a = client.create_double_vertex(handle, 350.0, 60.0, vertex_name="ORPHAN_A")
+    orphan_b = client.create_double_vertex(handle, 450.0, 60.0, vertex_name="ORPHAN_B")
+    orphan_edge_id = client.create_edge(handle, orphan_a["end2_id"], orphan_b["end1_id"])["edge_id"]
+    orphan_edge = server.docs[handle]["edges"][orphan_edge_id]
+    orphan_end_ids = (orphan_edge["end1_id"], orphan_edge["end2_id"])
+    server.docs[handle]["elements"].pop(orphan_edge["element_id"], None)
+    orphan_edge["element_id"] = 0
+    for end_id in orphan_end_ids:
+        server.docs[handle]["ends"][end_id]["element_id"] = 0
+    orphan_reset = client.reset_elements(handle, edge_ids=[orphan_edge_id])
+    assert orphan_reset["orphan_count"] == 1
+    assert orphan_reset["ungrouped_edge_ids"] == [orphan_edge_id]
+    assert set(orphan_reset["safety_elements_after"][-1]["end_ids"]) == set(orphan_end_ids)
+    assert verify_snapshot_invariants(client.snapshot_graph(handle)) == []
+
+    receipt = client.release_group_detectors(
+        handle, "place_axle_counters", expected_selected_graphic_ids=[v_hub["end1_id"]],
+    )
+    assert receipt["selected_graphic_count"] == 1
 
     with pytest.raises(BridgeError) as self_xlink:
         client.set_exclusion_link(handle, edge1["edge_id"], edge1["edge_id"])
@@ -1000,3 +1313,148 @@ def test_session_authorization_gate_offline(tmp_path: Path, monkeypatch: pytest.
     with pytest.raises(BridgeError) as tampered_err:
         session_tampered._require_software_authorization()
     assert tampered_err.value.code == "SOFTWARE_AUTHORIZATION_REQUIRED"
+
+
+@pytest.mark.parametrize("options", [
+    {"inspect_puls": 1},
+    {"inspect_puls": True, "edit_otd": True},
+    {"inspect_puls": True, "edit_rtse": True},
+    {"inspect_puls": True, "edit_aeplan": True},
+    {"inspect_puls": True, "observe_runfile": "owned.run"},
+    {"inspect_puls": True, "observe_runfile": "owned.run", "gui_run": True},
+    {"inspect_puls": True, "observe_runfile": "owned.run", "observe_otd": (12345, 12346)},
+])
+def test_puls_inspection_requires_separate_session(options: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="PULS inspection requires a separate owned session"):
+        RuntimeBridgeSession("bridge.exe", "OpenTrack.exe", **options)
+
+
+@pytest.mark.parametrize("inspect_puls, ready_fields, accepted", [
+    (False, {}, True),
+    (True, {}, False),
+    (True, {"puls_inspection": 1}, False),
+    (True, {"puls_inspection": True}, True),
+])
+def test_puls_session_launcher_attestation_offline(
+    monkeypatch: pytest.MonkeyPatch, inspect_puls: bool, ready_fields: dict[str, Any], accepted: bool,
+) -> None:
+    class Process:
+        stdin = StringIO()
+        stdout = StringIO(json.dumps({"status": "ready", "pipe": "test-pipe", "nonce": "test-nonce", **ready_fields}))
+        stderr = StringIO()
+
+        def wait(self, *, timeout: float) -> None:
+            assert self.stdin.closed
+
+    def launch(arguments: list[str], **_options: Any) -> Process:
+        expected = ["bridge.exe", "--launch", "OpenTrack.exe", "--wait-eof"]
+        assert arguments == expected + (["--inspect-puls"] if inspect_puls else [])
+        return Process()
+
+    class PanelTransport:
+        def __init__(self, pipe: str, *, connect_timeout_s: float):
+            assert accepted and pipe == "test-pipe"
+
+        def send_request(self, request: dict[str, Any]) -> dict[str, Any]:
+            assert request["op"] == "native_puls_panels"
+            assert request["nonce"] == "test-nonce"
+            return {"id": request["id"], "ok": True, "result": request["params"]}
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(bridge_client.subprocess, "Popen", launch)
+    monkeypatch.setattr(bridge_client, "Win32NamedPipeTransport", PanelTransport)
+    monkeypatch.setattr(RuntimeBridgeSession, "_require_software_authorization", lambda _session: None)
+    session = RuntimeBridgeSession("bridge.exe", "OpenTrack.exe", inspect_puls=inspect_puls)
+    if not accepted:
+        with pytest.raises(BridgeError, match="read-only PULS inspection mode"):
+            with session:
+                pytest.fail("Entered an unattested PULS session")
+        assert session._proc is None
+        return
+
+    with session as client:
+        assert client.native_puls_panels() == {"action": "inspect"}
+        for action in ("settings", "control", "inspect", "close"):
+            assert client.native_puls_panels(action=action) == {"action": action}
+
+
+def test_native_delete_with_shift_and_live_document_edit_wire_contracts() -> None:
+    sent: list[dict[str, Any]] = []
+
+    class RecordingTransport:
+        def send_request(self, request: dict[str, Any]) -> dict[str, Any]:
+            sent.append(request)
+            return {"id": request["id"], "ok": True, "result": request["params"]}
+
+        def close(self) -> None:
+            pass
+
+    client = RuntimeBridgeClient(RecordingTransport(), "0123456789abcdef0123456789abcdef")
+    assert client.native_delete_with_shift(7, [12, 13], "inspect") == {
+        "doc_handle": 7,
+        "action": "inspect",
+        "expected_selected_ids": [12, 13],
+    }
+    assert client.native_delete_with_shift(7, [12, 13], "apply") == {
+        "doc_handle": 7,
+        "action": "apply",
+        "expected_selected_ids": [12, 13],
+    }
+    assert client.native_live_document_edit(
+        family="depot",
+        action="add_engine",
+        window_number=3,
+        expected_title="chain.depot",
+        expected_path=r"D:\opentrack\chain.depot",
+        expected_dirty=False,
+        engine_name="TEST_ENG_66",
+    ) == {
+        "family": "depot",
+        "action": "add_engine",
+        "window_number": 3,
+        "expected_title": "chain.depot",
+        "expected_path": r"D:\opentrack\chain.depot",
+        "expected_dirty": False,
+        "engine_name": "TEST_ENG_66",
+    }
+    assert client.native_live_document_edit(
+        family="simulation_network",
+        action="set_comment",
+        index=0,
+        expected_title="BatchSimNet",
+        expected_path=r"D:\opentrack\BatchSimNet.otsimnet",
+        expected_dirty=False,
+        comment="Item 66 live comment",
+    ) == {
+        "family": "simulation_network",
+        "action": "set_comment",
+        "index": 0,
+        "expected_title": "BatchSimNet",
+        "expected_path": r"D:\opentrack\BatchSimNet.otsimnet",
+        "expected_dirty": False,
+        "comment": "Item 66 live comment",
+    }
+    assert [req["op"] for req in sent] == [
+        "native_delete_with_shift",
+        "native_delete_with_shift",
+        "native_live_document_edit",
+        "native_live_document_edit",
+    ]
+    with pytest.raises(ValueError, match="window_number"):
+        client.native_live_document_edit(
+            family="depot",
+            action="add_engine",
+            expected_title="chain.depot",
+            expected_path=r"D:\opentrack\chain.depot",
+            expected_dirty=False,
+        )
+    with pytest.raises(ValueError, match="index and comment"):
+        client.native_live_document_edit(
+            family="simulation_network",
+            action="set_comment",
+            expected_title="BatchSimNet",
+            expected_path=r"D:\opentrack\BatchSimNet.otsimnet",
+            expected_dirty=False,
+        )

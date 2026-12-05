@@ -1,6 +1,6 @@
 """SHA-bound current Connection archive operations; no runtime/circulation solver."""
 from typing import Annotated, Literal
-from pydantic import Field, model_validator
+from pydantic import Field
 from .tools import Input
 from .operation_tools import Name
 from .bundle_tools import Source

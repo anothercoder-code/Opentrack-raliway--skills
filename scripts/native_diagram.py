@@ -1,4 +1,4 @@
-"""Prepare original OpenTrack train-diagram capture, H2 projection and export jobs.
+"""Prepare original OpenTrack train-diagram and worksheet export jobs.
 
 Commands prepare files only. No command starts or attaches to OpenTrack, loads a
 DLL, changes licence checks, or redraws curves. Native execution remains a
@@ -291,7 +291,7 @@ def prepare_diagram_batch(args):
     need(isinstance(request['drawings'], list) and 1 <= len(request['drawings']) <= 24, 'Choose one to 24 drawings')
     base_fields = {'name', 'source', 'courses'}
     for item in request['drawings']:
-        need(isinstance(item, dict) and base_fields <= item.keys() <= base_fields | {'time_window_s'},
+        need(isinstance(item, dict) and base_fields <= item.keys() <= base_fields | {'time_window_s', 'flip_axes', 'plot_online'},
              'Each drawing requires name, native source and expected Courses')
         binding = item['source']
         need(isinstance(binding, dict) and binding.keys() == {'path', 'sha256'}, 'Exact drawing source and SHA required')
@@ -565,7 +565,7 @@ def original_exe_bytes(root, path):
     need(path.is_file() and path.stat().st_size<=32*1024*1024,'Bounded original EXE required')
     return path.read_bytes()
 
-def prepare_export(args):
+def native_export_context(args):
     from yard import require_software_authorization
     authorization=require_software_authorization(args.root)
     reader,profile=setup(args.root)
@@ -578,9 +578,14 @@ def prepare_export(args):
     need(not exe_relative.is_absolute() and '..' not in exe_relative.parts,
          'EXE must be an explicit traversal-free relative path within --root')
     exe=reader.root/exe_relative
-    corridor=reader.path(args.corridor)
     need(sha(original_exe_bytes(reader.root,exe))==EXE_SHA,'Unsupported original EXE SHA; do not change guard addresses')
-    raw=reader.secure_bytes(corridor)
+    return reader, profile, authorization, authorization_expiry, exe
+
+
+def prepare_export(args):
+    reader, profile, authorization, expiry, exe = native_export_context(args)
+    corridor = reader.path(args.corridor)
+    raw = reader.secure_bytes(corridor)
     need(len(raw)<=64*1024*1024,'Corridor exceeds bounded input size')
     w,pf=profile.w,profile.pf
     root,version=w.load_next_compatible(raw)
@@ -614,28 +619,78 @@ def prepare_export(args):
                  'Native point outside the finite H2 time/distance/draw domain')
         times=[p.contents[0].value for p in points]
         need(all(a<=b for a,b in zip(times,times[1:])),'Unordered native times')
-    job=fresh(reader,args.job_dir)
-    ascii_path(exe);ascii_path(corridor)
+    job = fresh(reader,args.job_dir)
+    state = write_native_export_job(args, job, exe, corridor, sha(raw), authorization, expiry,
+                                    output_stem='H2_Actual', counts=counts)
+    counts_by_course = dict(zip(COURSES, counts))
+    result = {'schema': 'prepared-native-H2-export-job/1', 'corridor': str(corridor),
+              'corridor_sha256': sha(raw), 'course_event_counts': counts_by_course, **state}
+    write(job/'job-preparation.json', result)
+    return {'prepared': str(job), 'native_application_executed': False,
+            'course_event_counts': counts_by_course}
+
+
+def prepare_worksheet_export(args):
+    reader, _, authorization, expiry, exe = native_export_context(args)
+    from opentrack_ai.current_archive.path_functions import mutable_array
+    from opentrack_ai.current_archive.saved_page_layout import worksheet_page
+
+    source = reader.path(args.worksheet)
+    need(source.suffix.lower() == '.opentrack', 'Expected a native .opentrack worksheet')
+    need(re.fullmatch(r'[0-9a-fA-F]{64}', args.worksheet_sha256), 'Expected a worksheet SHA-256')
+    raw = reader.secure_bytes(source)
+    digest = sha(raw)
+    need(digest == args.worksheet_sha256.lower(), 'Worksheet differs from the requested SHA-256')
+    root, _ = worksheet_page(raw)
+    models = mutable_array(root.contents[2].value)
+    need(models, 'Native whole-worksheet rendering requires at least one saved graphic')
+    graphic_ids = [model.contents[0].value for model in models]
+    need(all(type(model_id) is int for model_id in graphic_ids)
+         and len(set(graphic_ids)) == len(models), 'Worksheet graphic IDs must be unique native integers')
+
+    job = fresh(reader, args.job_dir)
+    state = write_native_export_job(args, job, exe, source, digest, authorization, expiry,
+                                    output_stem='Worksheet', graphic_count=len(models))
+    result = {'schema': 'prepared-native-worksheet-export-job/1', 'worksheet': str(source),
+              'worksheet_sha256': digest, 'saved_document_version': root.clazz.version,
+              'graphic_count': len(models), **state}
+    write(job/'job-preparation.json', result)
+    return {'prepared': str(job), 'native_application_executed': False, 'worksheet_sha256': digest,
+            'graphic_count': len(models), 'outputs': state['outputs']}
+
+
+def write_native_export_job(args, job, exe, source_path, source_sha, authorization, expiry, *,
+                            output_stem, counts=None, graphic_count=None):
+    ascii_path(exe)
+    ascii_path(source_path)
+    worksheet = graphic_count is not None
     job.mkdir(parents=True)
     for source in ASSET.glob('*'):
         if source.suffix in ('.c','.h'):
             text=source.read_text('utf-8-sig')
-            if source.name=='direct_export.c':
-                text=re.sub(r'static const unsigned g_expectedCounts\[5\] = \{[^}]+\};',
-                            'static const unsigned g_expectedCounts[5] = {'+','.join(map(str,counts))+'};',text)
+            if counts is not None and source.name == 'direct_export.c':
+                text = re.sub(r'static const unsigned g_expectedCounts\[5\] = \{[^}]+\};',
+                              'static const unsigned g_expectedCounts[5] = {'+','.join(map(str,counts))+'};', text)
             (job/source.name).write_text(text,encoding='utf-8')
+    eps = job/(output_stem+'.eps')
+    tiff = job/(output_stem+'.tiff')
     definitions={'EXPORT_ROOT_W':c_literal(str(job),True),'EXPORT_ROOT_A':c_literal(job.as_posix()),
                  'ORIGINAL_EXE_W':c_literal(str(exe),True),'ORIGINAL_SHA':c_literal(EXE_SHA),
                  'ORIGINAL_COMMAND_W':c_literal('"'+str(exe)+'"',True),'ORIGINAL_CWD_W':c_literal(str(exe.parent),True),
-                 'CORRIDOR_W':c_literal(str(corridor),True),'CORRIDOR_A':c_literal(corridor.as_posix()),
-                 'CORRIDOR_SHA':c_literal(sha(raw)),
+                 'INPUT_W':c_literal(str(source_path),True),'INPUT_A':c_literal(source_path.as_posix()),
+                 'INPUT_SHA':c_literal(source_sha),
                  'AUTHORIZATION_RECORD_W':c_literal(authorization['record_path'],True),
                  'AUTHORIZATION_RECORD_SHA':c_literal(authorization['record_sha256']),
-                 'AUTHORIZATION_EXPIRES_UNIX':str(authorization_expiry)+'ULL',
-                 'EPS_A':'EXPORT_ROOT_A "/H2_Actual.eps"','TIFF_A':'EXPORT_ROOT_A "/H2_Actual.tiff"',
+                 'AUTHORIZATION_EXPIRES_UNIX':str(expiry)+'ULL',
+                 'EPS_A':c_literal(eps.as_posix()),'TIFF_A':c_literal(tiff.as_posix()),
+                 'EPS_W':c_literal(str(eps), True),'TIFF_W':c_literal(str(tiff), True),
                  'READY_EVENT':'L"Local\\\\OpenTrack.NativeExport.Ready.%lu"',
                  'FAILED_EVENT':'L"Local\\\\OpenTrack.NativeExport.Failed.%lu"',
                  'OWNED_EVENT':'L"Local\\\\OpenTrack.NativeExport.Owned.%lu"'}
+    if worksheet:
+        definitions.update(WORKSHEET_EXPORT='1', WORKSHEET_GRAPHIC_COUNT=f'{graphic_count}U',
+                           EPS_PENDING_A=c_literal((job/'Worksheet.eps.native-pending').as_posix()),
+                           TIFF_PENDING_A=c_literal((job/'Worksheet.tiff.native-pending').as_posix()))
     header='#ifndef NATIVE_EXPORT_CONTRACT_H\n#define NATIVE_EXPORT_CONTRACT_H\n'
     header+=''.join('#define '+key+' '+value+'\n' for key,value in definitions.items())
     header+='int verify_sha256(const wchar_t *path, const char *expected);\nint verify_software_authorization(void);\n#endif\n'
@@ -663,19 +718,16 @@ link /nologo /MACHINE:X86 /SUBSYSTEM:CONSOLE /OUT:launch-owned.exe launch_owned.
 exit /b %errorlevel%
 '''
     (job/'build.cmd').write_text(build,encoding='ascii')
-    result={'schema':'prepared-native-H2-export-job/1','original_EXE':str(exe),'original_EXE_sha256':EXE_SHA,
-            'corridor':str(corridor),'corridor_sha256':sha(raw),'course_event_counts':dict(zip(COURSES,counts)),
-            'software_authorization':{'record_path':authorization['record_path'],
-                                      'record_sha256':authorization['record_sha256'],
-                                      'required_original_license':'full','expires_unix_seconds':authorization_expiry,
-                                      'attestation_only':True,
-                                      'vendor_verification_performed':False},
-            'compiled':False,'native_application_executed':False,'native_export_verified':False,
-            'execution':'Review generated sources, compile x86 with build.cmd, run launch-owned.exe --check, then --run-native-export only within authorized native work. Never attach to an existing process.',
-            'licence':'Requires user full-license attestation; missing/changed/revoked record invalidates this job. Original versionAllowsSaving is still checked twice; false stops. No bypass.',
-            'idle_boundary':'Original successful case resumed its native pump after about40s. Launcher timeout leaves child open; inspect PID/log/files before any retry.'}
-    write(job/'job-preparation.json',result)
-    return {'prepared':str(job),'native_application_executed':False,'course_event_counts':dict(zip(COURSES,counts))}
+    return {'original_EXE': str(exe), 'original_EXE_sha256': EXE_SHA,
+            'outputs': {'eps': str(eps), 'tiff': str(tiff)},
+            'software_authorization': {'record_path': authorization['record_path'],
+                                       'record_sha256': authorization['record_sha256'],
+                                       'required_original_license': 'full', 'expires_unix_seconds': expiry,
+                                       'attestation_only': True, 'vendor_verification_performed': False},
+            'compiled': False, 'native_application_executed': False, 'native_export_verified': False,
+            'execution': 'Review generated sources, compile x86 with build.cmd, run launch-owned.exe --check, then --run-native-export in authorized native work.',
+            'licence': 'Requires valid full-license attestation and the original versionAllowsSaving before load and export.',
+            'idle_boundary': 'Launcher timeout retains the owned child for review. Inspect PID, log and files before retrying.'}
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
@@ -711,6 +763,12 @@ def main(argv=None):
     p.add_argument('--corridor',required=True);p.add_argument('--job-dir',required=True)
     p.add_argument('--vcvars');p.add_argument('--sdk-root');p.add_argument('--sdk-version')
     p.set_defaults(action=prepare_export)
+    p = sub.add_parser('prepare-worksheet-export')
+    p.add_argument('--root', required=True); p.add_argument('--exe', required=True)
+    p.add_argument('--worksheet', required=True); p.add_argument('--worksheet-sha256', required=True)
+    p.add_argument('--job-dir', required=True)
+    p.add_argument('--vcvars'); p.add_argument('--sdk-root'); p.add_argument('--sdk-version')
+    p.set_defaults(action=prepare_worksheet_export)
     args=parser.parse_args(argv)
     try:
         print(json.dumps(args.action(args),ensure_ascii=True));return 0

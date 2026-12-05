@@ -4,6 +4,9 @@
 #include <winsock2.h>
 #include <windows.h>
 #include <aclapi.h>
+#include <float.h>
+#include <intrin.h>
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -36,17 +39,25 @@ typedef char RbOtLocSizeIs16[(sizeof(OtLoc) == 16) ? 1 : -1];
 typedef char RbOtLocAlignAt8[(offsetof(OtLoc, align) == 8) ? 1 : -1];
 
 static HMODULE g_self_module = NULL;
-static volatile int g_status = 0; /* 0 = pending, 1 = ready, -1 = failed */
+static volatile int g_status = 0; /* 0 = pending, 1 = ready, 2 = waiting launch finish, -1 = failed */
 static int g_fingerprinted = 0;
 static int g_bound = 0;
 static char g_last_error[256];
 static RbPolicyState g_policy;
 static WCHAR g_observe_root[RB_MAX_PATH_LEN];
+static char g_gui_runfile[RB_MAX_PATH_LEN];
+static int g_gui_ott_run;
+static int g_puls_inspection;
+static char g_expected_defaults_domain[64];
+static int g_gui_imported = 0;
+static int g_gui_started = 0;
 static int g_otd_loopback_only = 0;
 static volatile LONG g_otd_startup_refusal_seen = 0;
 #ifndef RB_TEST_HARNESS
 static DWORD g_otd_refusal_from = 0;
 static DWORD g_otd_refusal_until = 0;
+static char g_session_token[40];
+static Id *g_nsapp_ptr = NULL;
 #endif
 static int (WSAAPI *g_stock_bind)(SOCKET, const struct sockaddr *, int) = NULL;
 static int (WSAAPI *g_stock_connect)(SOCKET, const struct sockaddr *, int) = NULL;
@@ -84,6 +95,7 @@ static void *g_orig_ns_run_alert_panel = NULL;
 #define VOID_INT(o, s, v) (((void (__cdecl *)(Id, Sel, int))g_objc_send)((o), SEL(s), (v)))
 #define VOID_FLOAT(o, s, v) (((void (__cdecl *)(Id, Sel, float))g_objc_send)((o), SEL(s), (v)))
 #define VOID_CHAR(o, s, v) (((void (__cdecl *)(Id, Sel, signed char))g_objc_send)((o), SEL(s), (v)))
+#define VOID_CHAR_ID(o, s, v, a) (((void (__cdecl *)(Id, Sel, signed char, Id))g_objc_send)((o), SEL(s), (v), (Id)(a)))
 #define VOID_INT2(o, s, a, b) (((void (__cdecl *)(Id, Sel, int, int))g_objc_send)((o), SEL(s), (a), (b)))
 #define VOID_LOC_OUT(o, s, locp) (((void (__cdecl *)(Id, Sel, OtLoc *))g_objc_send)((o), SEL(s), (locp)))
 #define VOID_RESET(o, s, a1, a2, ask) (((void (__cdecl *)(Id, Sel, Id, Id, signed char))g_objc_send)((o), SEL(s), (a1), (a2), (ask)))
@@ -92,6 +104,7 @@ static void *g_orig_ns_run_alert_panel = NULL;
 #define UINT0(o, s) (((unsigned (__cdecl *)(Id, Sel))g_objc_send)((o), SEL(s)))
 #define CHAR0(o, s) (((signed char (__cdecl *)(Id, Sel))g_objc_send)((o), SEL(s)))
 #define CHAR1(o, s, a) (((signed char (__cdecl *)(Id, Sel, Id))g_objc_send)((o), SEL(s), (Id)(a)))
+#define CHAR_CHAR(o, s, a) (((signed char (__cdecl *)(Id, Sel, signed char))g_objc_send)((o), SEL(s), (a)))
 #define INT1(o, s, a) (((int (__cdecl *)(Id, Sel, Id))g_objc_send)((o), SEL(s), (Id)(a)))
 #define FLOAT0(o, s) (((float (__cdecl *)(Id, Sel))g_objc_send)((o), SEL(s)))
 #define BOOL_CLOSE(o, s, d, ask) (((signed char (__cdecl *)(Id, Sel, Id, signed char))g_objc_send)((o), SEL(s), (d), (ask)))
@@ -151,13 +164,61 @@ static void read_nsstring_utf8(Id nsstr, char *utf8_out, size_t utf8_cap)
     }
 }
 
+static void read_model_name_utf8(Id name, char *utf8_out, size_t utf8_cap)
+{
+    WCHAR characters[RB_MAX_NAME_LEN + 1];
+    unsigned length;
+    if (!utf8_cap) return;
+    utf8_out[0] = 0;
+    if (!name) return;
+    __try {
+        length = UINT0(name, "length");
+        if (length >= _countof(characters) || !length) return;
+        /* Classic Foundation's cString encoding can differ from the Windows ACP. */
+        ((void (__cdecl *)(Id, Sel, WCHAR *))g_objc_send)(name, SEL("getCharacters:"), characters);
+        characters[length] = 0;
+        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, characters, -1, utf8_out, (int)utf8_cap, NULL, NULL))
+            utf8_out[0] = 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        utf8_out[0] = 0;
+    }
+}
+
+static int native_course_update_alert(const void *caller, Id title, Id message,
+                                      Id default_button, Id alternate_button, Id other_button, int *answer);
+static int native_route_retirement_alert(const void *caller, Id title, Id message,
+                                          Id default_button, Id alternate_button, Id other_button, int *answer);
+static int native_timetable_sync_alert(const void *caller, Id title, Id message,
+                                       Id default_button, Id alternate_button, Id other_button, int *answer);
+static int native_path_retirement_alert(const void *caller, Id title, Id message,
+                                        Id default_button, Id alternate_button, Id other_button, int *answer);
+static int native_treno_course_import_alert(const void *caller, Id title, Id message,
+                                             Id default_button, Id alternate_button, Id other_button, int *answer);
+static int native_gmodel_catalog_alert(const void *caller, Id title, Id message,
+                                       Id default_button, Id alternate_button, Id other_button, int *answer);
+static int native_protim_roundtrip_alert(const void *caller, Id title, Id message,
+                                         Id default_button, Id alternate_button, Id other_button, int *answer);
+static int native_treno_itinerary_alert(const void *caller, Id title, Id message,
+                                        Id default_button, Id alternate_button, Id other_button, int *answer);
+static int native_trafit_itinerary_alert(const void *caller, Id title, Id message,
+                                         Id default_button, Id alternate_button, Id other_button, int *answer);
+
 static int __cdecl intercept_ns_run_alert_panel(Id title, Id msg, Id def_btn, Id alt_btn, Id other_btn)
 {
     char title_buf[96];
     char msg_buf[140];
-    (void)def_btn;
-    (void)alt_btn;
-    (void)other_btn;
+    int answer;
+    const void *caller = _ReturnAddress();
+    if (native_treno_itinerary_alert(caller, title, msg, def_btn, alt_btn, other_btn, &answer) ||
+        native_trafit_itinerary_alert(caller, title, msg, def_btn, alt_btn, other_btn, &answer) ||
+        native_protim_roundtrip_alert(caller, title, msg, def_btn, alt_btn, other_btn, &answer) ||
+        native_gmodel_catalog_alert(caller, title, msg, def_btn, alt_btn, other_btn, &answer) ||
+        native_course_update_alert(caller, title, msg, def_btn, alt_btn, other_btn, &answer) ||
+        native_route_retirement_alert(caller, title, msg, def_btn, alt_btn, other_btn, &answer) ||
+        native_timetable_sync_alert(caller, title, msg, def_btn, alt_btn, other_btn, &answer) ||
+        native_path_retirement_alert(caller, title, msg, def_btn, alt_btn, other_btn, &answer) ||
+        native_treno_course_import_alert(caller, title, msg, def_btn, alt_btn, other_btn, &answer))
+        return answer;
     g_alert_triggered = 1;
     ++g_policy.alert_block_count;
     read_nsstring_utf8(title, title_buf, sizeof(title_buf));
@@ -299,6 +360,29 @@ static Id get_controller(void)
     return shared ? SEND0(shared, "delegate") : NULL;
 }
 
+typedef struct {
+    float x;
+    float y;
+} RbAppKitPoint;
+
+static void ensure_appkit_active(void)
+{
+    Class app_cls = g_lookup("NSApplication");
+    Class evt_cls = g_lookup("NSEvent");
+    Id nsapp = app_cls ? SEND0(app_cls, "sharedApplication") : NULL;
+    Sel other_sel = SEL("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:");
+    if (!nsapp || !evt_cls) return;
+    if (!CHAR1(nsapp, "respondsToSelector:", SEL("isActive")) || CHAR0(nsapp, "isActive")) return;
+    if (!CHAR1(nsapp, "respondsToSelector:", SEL("sendEvent:")) ||
+        !CHAR1((Id)evt_cls, "respondsToSelector:", other_sel)) return;
+    {
+        RbAppKitPoint zero = {0.0f, 0.0f};
+        Id evt = ((Id (__cdecl *)(Id, Sel, int, RbAppKitPoint, unsigned int, double, int, Id, short, int, int))g_objc_send)(
+            (Id)evt_cls, other_sel, 13, zero, 0u, 0.0, 0, NULL, (short)1, 0, 0);
+        if (evt) VOID1(nsapp, "sendEvent:", evt);
+    }
+}
+
 static int doc_is_live(Id doc)
 {
     Class doc_cls = g_lookup("OTDocument");
@@ -315,6 +399,10 @@ static int doc_is_live(Id doc)
     }
     return 0;
 }
+
+static Id observe_document(const WCHAR *path);
+static int live_regular_digest(const WCHAR *path, char hash[65]);
+static int live_session_worksheet_is_untitled(Id doc);
 
 static RbDocSlot *resolve_live_doc(const RbJsonValue *params, char *err_code, size_t code_cap,
                                    char *err_msg, size_t msg_cap)
@@ -333,9 +421,18 @@ static RbDocSlot *resolve_live_doc(const RbJsonValue *params, char *err_code, si
         return NULL;
     }
     if (!doc_is_live((Id)slot->doc_ptr)) {
+        Id retained = slot->retained_worksheet ? (Id)slot->doc_ptr : NULL;
         rb_policy_unregister_doc(&g_policy, slot->handle_id);
+        if (retained) VOID0(retained, "release");
         _snprintf_s(err_code, code_cap, _TRUNCATE, "INVALID_HANDLE");
         _snprintf_s(err_msg, msg_cap, _TRUNCATE, "document is no longer present in OTDocument documentList");
+        return NULL;
+    }
+    if (slot->retained_worksheet &&
+        (slot->source_path[0] ? observe_document(slot->source_path) != (Id)slot->doc_ptr :
+                                !live_session_worksheet_is_untitled((Id)slot->doc_ptr))) {
+        _snprintf_s(err_code, code_cap, _TRUNCATE, "LIVE_WORKSHEET_REBOUND");
+        _snprintf_s(err_msg, msg_cap, _TRUNCATE, "The original worksheet changed path or now has an ambiguous identity");
         return NULL;
     }
     return slot;
@@ -482,7 +579,23 @@ typedef struct {
     const RbJsonValue *id_val;
     const RbJsonValue *params;
     RbJsonBuf response;
+    HANDLE infraatlas_file;
+    HANDLE worksheet_revert_guard;
 } RbExecCtx;
+
+static int isolated_defaults_match(void)
+{
+    Id defaults = SEND0(g_lookup("NSUserDefaults"), "standardUserDefaults");
+    Id search = SEND0(defaults, "searchList");
+    char argument[64], application[64], global[64];
+    if (!g_expected_defaults_domain[0] || !search || UINT0(search, "count") < 3u) return 0;
+    /* Foundation writes to the application domain at search-list index 1. */
+    read_nsstring_utf8(AT(search, 0), argument, sizeof(argument));
+    read_nsstring_utf8(AT(search, 1), application, sizeof(application));
+    read_nsstring_utf8(AT(search, 2), global, sizeof(global));
+    return !strcmp(argument, "NSArgumentDomain") && !strcmp(application, g_expected_defaults_domain) &&
+           !strcmp(global, "NSGlobalDomain");
+}
 
 static void handle_health(RbExecCtx *ctx)
 {
@@ -493,6 +606,22 @@ static void handle_health(RbExecCtx *ctx)
     rb_jbuf_uint(&ctx->response, rb_policy_allowlist_count());
     rb_jbuf_key(&ctx->response, "observation_only", 1);
     rb_jbuf_raw(&ctx->response, g_observe_root[0] ? "true" : "false");
+    if (g_gui_runfile[0]) {
+        rb_jbuf_key(&ctx->response, "gui_runfile", 1);
+        rb_jbuf_bool(&ctx->response, 1);
+    }
+    if (g_gui_ott_run) {
+        rb_jbuf_key(&ctx->response, "gui_ott", 1);
+        rb_jbuf_bool(&ctx->response, 1);
+    }
+    if (g_puls_inspection) {
+        rb_jbuf_key(&ctx->response, "puls_inspection", 1);
+        rb_jbuf_bool(&ctx->response, 1);
+    }
+    if (g_expected_defaults_domain[0]) {
+        rb_jbuf_key(&ctx->response, "isolated_defaults_domain", 1);
+        rb_jbuf_str(&ctx->response, isolated_defaults_match() ? g_expected_defaults_domain : "");
+    }
     if (g_otd_loopback_only) {
         rb_jbuf_key(&ctx->response, "otd_loopback_only", 1);
         rb_jbuf_raw(&ctx->response, "true");
@@ -591,6 +720,11 @@ static void handle_close_document(RbExecCtx *ctx)
         return;
     }
     handle = slot->handle_id;
+    if (slot->retained_worksheet) {
+        write_error_json(&ctx->response, ctx->id_val, "LIVE_WORKSHEET_CLOSE_REQUIRES_GUI",
+                         "Close a continued worksheet through the original GUI to keep its save confirmation");
+        return;
+    }
     closed = BOOL_CLOSE(controller, "docClose:ask:", (Id)slot->doc_ptr, 0);
     rb_policy_unregister_doc(&g_policy, handle);
     begin_ok_json(&ctx->response, ctx->id_val);
@@ -646,6 +780,8 @@ static void handle_save_as(RbExecCtx *ctx)
     end_ok_json(&ctx->response);
 }
 
+static unsigned observe_float_bits(float value);
+
 static void handle_snapshot_graph(RbExecCtx *ctx)
 {
     char err_code[64];
@@ -658,12 +794,20 @@ static void handle_snapshot_graph(RbExecCtx *ctx)
     int first_end = 1;
     int first_edge = 1;
     int first_elem = 1;
+    int include_edge_name_presence = 0, include_edge_attributes = 0;
+    const RbJsonValue *name_presence = rb_json_get(ctx->params, "include_edge_name_presence");
+    const RbJsonValue *attributes = rb_json_get(ctx->params, "include_edge_attributes");
     char file_utf8[RB_MAX_PATH_LEN];
     if (!slot) {
         write_error_json(&ctx->response, ctx->id_val, err_code, err_msg);
         return;
     }
     doc = (Id)slot->doc_ptr;
+    if ((name_presence && !rb_json_as_bool(name_presence, &include_edge_name_presence)) ||
+        (attributes && !rb_json_as_bool(attributes, &include_edge_attributes))) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "Edge snapshot options must be booleans");
+        return;
+    }
     graphics = SEND0(doc, "graphicArray");
     count = graphics ? UINT0(graphics, "count") : 0;
     read_nsstring_utf8(SEND0(doc, "docFileName"), file_utf8, sizeof(file_utf8));
@@ -691,7 +835,7 @@ static void handle_snapshot_graph(RbExecCtx *ctx)
         e2 = SEND0(obj, "getSecondEdge");
         elem = SEND0(obj, "element");
         rlist = SEND0(obj, "routeList");
-        read_nsstring_utf8(SEND0(obj, "vertexName"), vname, sizeof(vname));
+        read_model_name_utf8(SEND0(obj, "vertexName"), vname, sizeof(vname));
         if (!first_end) rb_jbuf_char(&ctx->response, ',');
         first_end = 0;
         rb_jbuf_char(&ctx->response, '{');
@@ -720,7 +864,7 @@ static void handle_snapshot_graph(RbExecCtx *ctx)
     rb_jbuf_char(&ctx->response, '[');
     for (idx = 0; idx < count; ++idx) {
         Id obj = AT(graphics, idx);
-        Id e1, e2, elem, xto, xfrom, skeys;
+        Id e1, e2, elem, xto, xfrom, skeys, track_name, line_name;
         unsigned skey_n;
         char tname[RB_MAX_NAME_LEN + 1];
         char lname[RB_MAX_NAME_LEN + 1];
@@ -732,8 +876,10 @@ static void handle_snapshot_graph(RbExecCtx *ctx)
         xfrom = SEND0(obj, "xLinkFrom");
         skeys = SEND0(obj, "speedKeys");
         skey_n = skeys ? UINT0(skeys, "count") : 0;
-        read_nsstring_utf8(SEND0(obj, "trackName"), tname, sizeof(tname));
-        read_nsstring_utf8(SEND0(obj, "lineName"), lname, sizeof(lname));
+        track_name = SEND0(obj, "trackName");
+        line_name = SEND0(obj, "lineName");
+        read_model_name_utf8(track_name, tname, sizeof(tname));
+        read_model_name_utf8(line_name, lname, sizeof(lname));
         if (!first_edge) rb_jbuf_char(&ctx->response, ',');
         first_edge = 0;
         rb_jbuf_char(&ctx->response, '{');
@@ -746,7 +892,21 @@ static void handle_snapshot_graph(RbExecCtx *ctx)
         rb_jbuf_key(&ctx->response, "radius", 1); rb_jbuf_double(&ctx->response, FLOAT0(obj, "radius"));
         rb_jbuf_key(&ctx->response, "track_name", 1); rb_jbuf_str(&ctx->response, tname);
         rb_jbuf_key(&ctx->response, "line_name", 1); rb_jbuf_str(&ctx->response, lname);
+        if (include_edge_name_presence) {
+            rb_jbuf_key(&ctx->response, "track_name_is_nil", 1); rb_jbuf_bool(&ctx->response, track_name == NULL);
+            rb_jbuf_key(&ctx->response, "line_name_is_nil", 1); rb_jbuf_bool(&ctx->response, line_name == NULL);
+        }
         rb_jbuf_key(&ctx->response, "equal_speed", 1); rb_jbuf_bool(&ctx->response, CHAR0(obj, "equalSpeed") != 0);
+        if (include_edge_attributes) {
+            rb_jbuf_key(&ctx->response, "tunnel_type_raw", 1); rb_jbuf_int(&ctx->response, INT0(obj, "trackType"));
+            rb_jbuf_key(&ctx->response, "loop_type_raw", 1); rb_jbuf_int(&ctx->response, INT0(obj, "loopType"));
+            rb_jbuf_key(&ctx->response, "dlink_type_raw", 1); rb_jbuf_int(&ctx->response, INT0(obj, "dLinkType"));
+            rb_jbuf_key(&ctx->response, "rack_rail", 1); rb_jbuf_bool(&ctx->response, CHAR0(obj, "rackRail") != 0);
+            rb_jbuf_key(&ctx->response, "gradient_f32_bits", 1);
+            rb_jbuf_uint(&ctx->response, observe_float_bits(FLOAT0(obj, "gradient")));
+            rb_jbuf_key(&ctx->response, "radius_f32_bits", 1);
+            rb_jbuf_uint(&ctx->response, observe_float_bits(FLOAT0(obj, "radius")));
+        }
         rb_jbuf_key(&ctx->response, "xlink_to_id", 1); rb_jbuf_int(&ctx->response, xto ? INT0(xto, "identification") : 0);
         rb_jbuf_key(&ctx->response, "xlink_from_id", 1); rb_jbuf_int(&ctx->response, xfrom ? INT0(xfrom, "identification") : 0);
         rb_jbuf_key(&ctx->response, "speed_key_count", 1); rb_jbuf_uint(&ctx->response, skey_n);
@@ -1129,6 +1289,52 @@ static void handle_merge_elements(RbExecCtx *ctx)
     end_ok_json(&ctx->response);
 }
 
+static void write_safety_element_json(RbJsonBuf *out, Id element)
+{
+    Id ends = SEND0(element, "ends");
+    unsigned end_count = ends ? UINT0(ends, "count") : 0;
+    unsigned end_idx;
+    rb_jbuf_char(out, '{');
+    rb_jbuf_key(out, "element_id", 0);
+    rb_jbuf_int(out, INT0(element, "identification"));
+    rb_jbuf_key(out, "end_ids", 1);
+    rb_jbuf_char(out, '[');
+    for (end_idx = 0; end_idx < end_count; ++end_idx) {
+        Id end = AT(ends, end_idx);
+        if (end_idx) rb_jbuf_char(out, ',');
+        rb_jbuf_int(out, INT0(end, "identification"));
+    }
+    rb_jbuf_raw(out, "]}");
+}
+
+static void write_safety_elements_json(RbJsonBuf *out, Id doc)
+{
+    Id graphics = SEND0(doc, "graphicArray");
+    unsigned graphic_count = graphics ? UINT0(graphics, "count") : 0;
+    unsigned idx;
+    int first_element = 1;
+    rb_jbuf_char(out, '[');
+    for (idx = 0; idx < graphic_count; ++idx) {
+        Id element = AT(graphics, idx);
+        if (!element || !CHAR0(element, "isElement")) continue;
+        if (!first_element) rb_jbuf_char(out, ',');
+        first_element = 0;
+        write_safety_element_json(out, element);
+    }
+    rb_jbuf_char(out, ']');
+}
+
+static void write_selected_safety_elements_json(RbJsonBuf *out, const Id *elements, size_t count)
+{
+    size_t idx;
+    rb_jbuf_char(out, '[');
+    for (idx = 0; idx < count; ++idx) {
+        if (idx) rb_jbuf_char(out, ',');
+        write_safety_element_json(out, elements[idx]);
+    }
+    rb_jbuf_char(out, ']');
+}
+
 static void handle_reset_elements(RbExecCtx *ctx)
 {
     char err_code[64];
@@ -1137,17 +1343,28 @@ static void handle_reset_elements(RbExecCtx *ctx)
     const RbJsonValue *elem_ids_val = rb_json_get(ctx->params, "element_ids");
     const RbJsonValue *edge_ids_val = rb_json_get(ctx->params, "edge_ids");
     Id targets[RB_MAX_BATCH_IDS];
+    Id orphans[RB_MAX_BATCH_IDS];
+    int target_ids[RB_MAX_BATCH_IDS];
+    int orphan_ids[RB_MAX_BATCH_IDS];
     size_t target_count = 0;
+    size_t orphan_count = 0;
     size_t idx, jdx;
     Id doc, elem_array, orphan_array;
+    RbJsonBuf before_json;
+    RbJsonBuf selected_before_json;
     Class arr_cls;
     if (!slot) {
         write_error_json(&ctx->response, ctx->id_val, err_code, err_msg);
         return;
     }
     doc = (Id)slot->doc_ptr;
+    if (elem_ids_val && elem_ids_val->type != RB_JSON_ARRAY && elem_ids_val->type != RB_JSON_NULL ||
+        edge_ids_val && edge_ids_val->type != RB_JSON_ARRAY && edge_ids_val->type != RB_JSON_NULL) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "element_ids and edge_ids must be arrays");
+        return;
+    }
     if (elem_ids_val && elem_ids_val->type == RB_JSON_ARRAY) {
-        for (idx = 0; idx < elem_ids_val->count && target_count < RB_MAX_BATCH_IDS; ++idx) {
+        for (idx = 0; idx < elem_ids_val->count; ++idx) {
             int el_id = 0;
             Id el_obj;
             int dup = 0;
@@ -1161,11 +1378,18 @@ static void handle_reset_elements(RbExecCtx *ctx)
                 return;
             }
             for (jdx = 0; jdx < target_count; ++jdx) if (targets[jdx] == el_obj) { dup = 1; break; }
-            if (!dup) targets[target_count++] = el_obj;
+            if (!dup) {
+                if (target_count >= RB_MAX_BATCH_IDS) {
+                    write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "too many distinct Safety Elements");
+                    return;
+                }
+                targets[target_count] = el_obj;
+                target_ids[target_count++] = el_id;
+            }
         }
     }
     if (edge_ids_val && edge_ids_val->type == RB_JSON_ARRAY) {
-        for (idx = 0; idx < edge_ids_val->count && target_count < RB_MAX_BATCH_IDS; ++idx) {
+        for (idx = 0; idx < edge_ids_val->count; ++idx) {
             int eid = 0;
             Id edge_obj, el_obj;
             int dup = 0;
@@ -1176,14 +1400,34 @@ static void handle_reset_elements(RbExecCtx *ctx)
             edge_obj = find_edge_by_id(doc, eid);
             el_obj = edge_obj ? SEND0(edge_obj, "element") : NULL;
             if (!el_obj) {
-                write_error_json(&ctx->response, ctx->id_val, "NOT_FOUND", "edge_id not found or missing element");
-                return;
+                if (!edge_obj) {
+                    write_error_json(&ctx->response, ctx->id_val, "NOT_FOUND", "edge_id not found in document");
+                    return;
+                }
+                if (orphan_count >= RB_MAX_BATCH_IDS) {
+                    write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "too many ungrouped edge IDs");
+                    return;
+                }
+                for (jdx = 0; jdx < orphan_count; ++jdx) if (orphans[jdx] == edge_obj) { dup = 1; break; }
+                if (!dup) {
+                    orphans[orphan_count] = edge_obj;
+                    orphan_ids[orphan_count++] = eid;
+                }
+                continue;
             }
+            eid = INT0(el_obj, "identification");
             for (jdx = 0; jdx < target_count; ++jdx) if (targets[jdx] == el_obj) { dup = 1; break; }
-            if (!dup) targets[target_count++] = el_obj;
+            if (!dup) {
+                if (target_count >= RB_MAX_BATCH_IDS) {
+                    write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "too many distinct Safety Elements");
+                    return;
+                }
+                targets[target_count] = el_obj;
+                target_ids[target_count++] = eid;
+            }
         }
     }
-    if (target_count == 0) {
+    if (target_count == 0 && orphan_count == 0) {
         write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "provide non-empty element_ids or edge_ids");
         return;
     }
@@ -1192,10 +1436,29 @@ static void handle_reset_elements(RbExecCtx *ctx)
         write_error_json(&ctx->response, ctx->id_val, "RUNTIME_UNAVAILABLE", "NSMutableArray class unavailable");
         return;
     }
+    rb_jbuf_init(&before_json);
+    rb_jbuf_init(&selected_before_json);
+    if (before_json.failed || selected_before_json.failed) {
+        rb_jbuf_free(&before_json);
+        rb_jbuf_free(&selected_before_json);
+        write_error_json(&ctx->response, ctx->id_val, "RUNTIME_UNAVAILABLE", "could not allocate before-state receipt");
+        return;
+    }
+    write_safety_elements_json(&before_json, doc);
+    write_selected_safety_elements_json(&selected_before_json, targets, target_count);
+    if (before_json.failed || selected_before_json.failed) {
+        rb_jbuf_free(&before_json);
+        rb_jbuf_free(&selected_before_json);
+        write_error_json(&ctx->response, ctx->id_val, "RUNTIME_UNAVAILABLE", "could not serialize reset before-state");
+        return;
+    }
     elem_array = SEND_UINT(SEND0(arr_cls, "alloc"), "initWithCapacity:", (unsigned)target_count);
-    orphan_array = SEND_UINT(SEND0(arr_cls, "alloc"), "initWithCapacity:", 1u);
+    orphan_array = SEND_UINT(SEND0(arr_cls, "alloc"), "initWithCapacity:", (unsigned)orphan_count);
     for (idx = 0; idx < target_count; ++idx) {
         VOID1(elem_array, "addObject:", targets[idx]);
+    }
+    for (idx = 0; idx < orphan_count; ++idx) {
+        VOID1(orphan_array, "addObject:", orphans[idx]);
     }
     VOID_RESET(doc, "resetElementsOfArray:andCreateElementsForArray:askToReset:", elem_array, orphan_array, 0);
     VOID0(elem_array, "release");
@@ -1203,9 +1466,107 @@ static void handle_reset_elements(RbExecCtx *ctx)
     VOID_CHAR(doc, "setDirty:", 1);
     ++g_policy.world_epoch;
 
+    rb_jbuf_free(&ctx->response);
     begin_ok_json(&ctx->response, ctx->id_val);
+    rb_jbuf_key(&ctx->response, "safety_elements_before", 0);
+    rb_jbuf_raw(&ctx->response, before_json.data);
+    rb_jbuf_key(&ctx->response, "selected_safety_elements_before", 1);
+    rb_jbuf_raw(&ctx->response, selected_before_json.data);
+    rb_jbuf_char(&ctx->response, ',');
+    rb_jbuf_free(&before_json);
+    rb_jbuf_free(&selected_before_json);
     rb_jbuf_key(&ctx->response, "reset_count", 0);
     rb_jbuf_uint(&ctx->response, target_count);
+    rb_jbuf_key(&ctx->response, "orphan_count", 1);
+    rb_jbuf_uint(&ctx->response, orphan_count);
+    rb_jbuf_key(&ctx->response, "retired_element_ids", 1);
+    rb_jbuf_char(&ctx->response, '[');
+    for (idx = 0; idx < target_count; ++idx) {
+        if (idx) rb_jbuf_char(&ctx->response, ',');
+        rb_jbuf_int(&ctx->response, target_ids[idx]);
+    }
+    rb_jbuf_char(&ctx->response, ']');
+    rb_jbuf_key(&ctx->response, "ungrouped_edge_ids", 1);
+    rb_jbuf_char(&ctx->response, '[');
+    for (idx = 0; idx < orphan_count; ++idx) {
+        if (idx) rb_jbuf_char(&ctx->response, ',');
+        rb_jbuf_int(&ctx->response, orphan_ids[idx]);
+    }
+    rb_jbuf_char(&ctx->response, ']');
+    rb_jbuf_key(&ctx->response, "safety_elements_after", 1);
+    write_safety_elements_json(&ctx->response, doc);
+    end_ok_json(&ctx->response);
+}
+
+static void handle_release_group_detectors(RbExecCtx *ctx)
+{
+    char err_code[64], err_msg[192];
+    RbDocSlot *slot = resolve_live_doc(ctx->params, err_code, sizeof(err_code), err_msg, sizeof(err_msg));
+    const char *action = rb_json_as_string(rb_json_get(ctx->params, "action"));
+    const RbJsonValue *selection = rb_json_get(ctx->params, "expected_selected_graphic_ids");
+    const char *selector;
+    Id doc, graphics;
+    unsigned count, idx, remaining;
+    if (!slot) {
+        write_error_json(&ctx->response, ctx->id_val, err_code, err_msg);
+        return;
+    }
+    if (!action || !selection || selection->type != RB_JSON_ARRAY ||
+        selection->count > RB_MAX_BATCH_IDS || ctx->params->count != 3u) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS",
+                         "provide action, doc_handle, and the exact current selected_graphic_ids");
+        return;
+    }
+    if (!strcmp(action, "place_insulated_joints"))
+        selector = "placeInsulatedJointsForRouteReleaseGroups:";
+    else if (!strcmp(action, "place_axle_counters"))
+        selector = "placeAxleCountersForRouteReleaseGroups:";
+    else if (!strcmp(action, "derive_from_detectors"))
+        selector = "adjustRouteReleaseGroupsBasedOnInsulatedJointsAndAxleCounters:";
+    else {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "unsupported release-group detector action");
+        return;
+    }
+    doc = (Id)slot->doc_ptr;
+    graphics = SEND0(doc, "graphicArray");
+    count = graphics ? UINT0(graphics, "count") : 0;
+    remaining = (unsigned)selection->count;
+    for (idx = 0; idx < selection->count; ++idx) {
+        int ident;
+        Id graphic;
+        if (!rb_json_as_int(selection->items[idx], &ident) || ident < 0 ||
+            !(graphic = find_graphic_by_id(doc, ident)) ||
+            !CHAR0(SEND0(graphic, "graphicView"), "isSelected")) {
+            write_error_json(&ctx->response, ctx->id_val, "SELECTION_CHANGED",
+                             "selected_graphic_ids must match the current native selection");
+            return;
+        }
+    }
+    for (idx = 0; idx < count; ++idx) {
+        Id graphic = AT(graphics, idx);
+        if (graphic && CHAR0(SEND0(graphic, "graphicView"), "isSelected")) {
+            if (!remaining) {
+                write_error_json(&ctx->response, ctx->id_val, "SELECTION_CHANGED",
+                                 "the native selection has additional graphics");
+                return;
+            }
+            --remaining;
+        }
+    }
+    if (remaining) {
+        write_error_json(&ctx->response, ctx->id_val, "SELECTION_CHANGED", "selected graphic IDs are duplicated");
+        return;
+    }
+    VOID1(doc, selector, NULL);
+    VOID_CHAR(doc, "setDirty:", 1);
+    ++g_policy.world_epoch;
+    begin_ok_json(&ctx->response, ctx->id_val);
+    rb_jbuf_key(&ctx->response, "action", 0);
+    rb_jbuf_str(&ctx->response, action);
+    rb_jbuf_key(&ctx->response, "native_selector", 1);
+    rb_jbuf_str(&ctx->response, selector);
+    rb_jbuf_key(&ctx->response, "selected_graphic_count", 1);
+    rb_jbuf_uint(&ctx->response, selection->count);
     end_ok_json(&ctx->response);
 }
 
@@ -1435,7 +1796,7 @@ static void handle_search_and_fetch_routes(RbExecCtx *ctx)
             Id fe, le;
             char rname[RB_MAX_NAME_LEN + 1];
             if (!route) continue;
-            read_nsstring_utf8(SEND0(route, "routeName"), rname, sizeof(rname));
+            read_model_name_utf8(SEND0(route, "routeName"), rname, sizeof(rname));
             fe = SEND0(route, "firstEnd");
             le = SEND0(route, "lastEnd");
             if (!first_route) rb_jbuf_char(&ctx->response, ',');
@@ -1497,6 +1858,13 @@ static Id observe_document(const WCHAR *path)
 #define RB_OBSERVE_MAX_MATCHES 64u
 
 typedef struct {
+    char name[RB_MAX_NAME_LEN + 1u];
+    int start_end_id;
+    int last_end_id;
+    char last_document_path[RB_MAX_PATH_LEN];
+} RbObserveHeadRoute;
+
+typedef struct {
     const char *course_id;
     Id native_course;
     int present;
@@ -1504,6 +1872,7 @@ typedef struct {
     int stop_at_signals;
     float last_stop_s;
     int dispatching_priority;
+    RbObserveHeadRoute head_route;
 } RbObserveCourse;
 
 typedef struct {
@@ -1526,6 +1895,16 @@ typedef struct {
     RbObserveQueueEvent events[RB_OBSERVE_MAX_MATCHES];
 } RbObserveQueue;
 
+static int valid_observe_course_id(const char *name)
+{
+    const unsigned char *byte = (const unsigned char *)name;
+    if (!name || !name[0] || strlen(name) > RB_OBSERVE_MAX_COURSE_ID) return 0;
+    for (; *byte; ++byte) {
+        if (*byte < 0x20u || *byte > 0x7Eu) return 0;
+    }
+    return 1;
+}
+
 static int observe_course_ids(const RbJsonValue *ids, RbObserveCourse *courses)
 {
     size_t i, j;
@@ -1533,11 +1912,7 @@ static int observe_course_ids(const RbJsonValue *ids, RbObserveCourse *courses)
     if (ids->type != RB_JSON_ARRAY || !ids->count || ids->count > RB_OBSERVE_MAX_COURSES) return 0;
     for (i = 0; i < ids->count; ++i) {
         const char *name = rb_json_as_string(ids->items[i]);
-        const unsigned char *byte = (const unsigned char *)name;
-        if (!name || !name[0] || strlen(name) > RB_OBSERVE_MAX_COURSE_ID) return 0;
-        for (; *byte; ++byte) {
-            if (*byte < 0x20u || *byte > 0x7Eu) return 0;
-        }
+        if (!valid_observe_course_id(name)) return 0;
         for (j = 0; j < i; ++j) {
             if (strcmp(name, courses[j].course_id) == 0) return 0;
         }
@@ -1568,12 +1943,61 @@ static int observe_exact_class(Id obj, Class expected)
     return actual == expected;
 }
 
+static void observe_course_head_route(Id course, Id doc, RbObserveHeadRoute *result)
+{
+    Id group = SEND0(course, "destGroup");
+    Id position = SEND0(course, "headSimPosition");
+    Id route, first, last;
+    int start_end_id, last_end_id;
+    if (!position || !observe_exact_class(group, g_lookup("OTDestGroup"))) return;
+    route = SEND1(group, "routeForSimPos:", position);
+    if (!observe_exact_class(route, g_lookup("OTRoute"))) return;
+    first = SEND0(route, "firstEnd");
+    last = SEND0(route, "lastEnd");
+    if (!first || !last) return;
+    start_end_id = INT0(first, "identification");
+    last_end_id = INT0(last, "identification");
+    if (find_end_by_id(doc, start_end_id) != first) return;
+    if (find_end_by_id(doc, last_end_id) != last) {
+        Id last_document = SEND0(last, "document");
+        WCHAR wide[RB_MAX_PATH_LEN];
+        char path[RB_MAX_PATH_LEN], ansi[RB_MAX_PATH_LEN], error[80];
+        size_t root_length = wcslen(g_observe_root);
+        if (!last_document || last_document == doc || find_end_by_id(last_document, last_end_id) != last) return;
+        read_nsstring_utf8(SEND0(last_document, "fileNameWithPathAndExtension"), path, sizeof(path));
+        if (!root_length ||
+            !rb_policy_utf8_to_wide_and_ansi(path, wide, _countof(wide), ansi, sizeof(ansi), error, sizeof(error)) ||
+            _wcsnicmp(wide, g_observe_root, root_length) || wide[root_length] != L'\\' ||
+            observe_document(wide) != last_document) return;
+        if (strcpy_s(result->last_document_path, sizeof(result->last_document_path), path)) return;
+    }
+    read_model_name_utf8(SEND0(route, "routeName"), result->name, sizeof(result->name));
+    result->start_end_id = start_end_id;
+    result->last_end_id = last_end_id;
+}
+
+static void write_observe_head_route(RbJsonBuf *response, const RbObserveHeadRoute *route)
+{
+    if (!route->name[0]) {
+        rb_jbuf_null(response);
+        return;
+    }
+    rb_jbuf_char(response, '{');
+    rb_jbuf_key(response, "name", 0); rb_jbuf_str(response, route->name);
+    rb_jbuf_key(response, "start_end_id", 1); rb_jbuf_int(response, route->start_end_id);
+    rb_jbuf_key(response, "last_end_id", 1); rb_jbuf_int(response, route->last_end_id);
+    if (route->last_document_path[0]) {
+        rb_jbuf_key(response, "last_document_path", 1); rb_jbuf_str(response, route->last_document_path);
+    }
+    rb_jbuf_char(response, '}');
+}
+
 static void observe_pending_route(RbObserveQueueEvent *event, Id route, Id edge)
 {
     Id start = route ? SEND0(route, "firstEnd") : NULL;
     event->first_end_id = start ? INT0(start, "identification") : -1;
     event->route_edge_index = route ? INT1(route, "indexOfEdge:", edge) : -1;
-    if (route) read_nsstring_utf8(SEND0(route, "routeName"), event->route_name, sizeof(event->route_name));
+    if (route) read_model_name_utf8(SEND0(route, "routeName"), event->route_name, sizeof(event->route_name));
 }
 
 static int observe_pending_queue(Id simulation, Id edge, const RbObserveCourse *courses,
@@ -1678,6 +2102,7 @@ static void handle_read_simulation_elements(RbExecCtx *ctx)
     const RbJsonValue *ids = rb_json_get(ctx->params, "element_ids");
     const RbJsonValue *course_ids = rb_json_get(ctx->params, "course_ids");
     const RbJsonValue *pending_edge = rb_json_get(ctx->params, "pending_edge_id");
+    const RbJsonValue *head_routes = rb_json_get(ctx->params, "include_head_routes");
     const char *path = rb_json_as_string(rb_json_get(ctx->params, "document_path"));
     WCHAR wide[RB_MAX_PATH_LEN];
     char ansi[RB_MAX_PATH_LEN];
@@ -1688,7 +2113,7 @@ static void handle_read_simulation_elements(RbExecCtx *ctx)
     RbObserveCourse courses[RB_OBSERVE_MAX_COURSES] = {0};
     RbObserveQueue pending = {0};
     Id doc, simulation, edge = NULL, edge_element = NULL;
-    int pending_edge_id = 0, pending_element_id = -1;
+    int pending_edge_id = 0, pending_element_id = -1, include_head_routes = 0;
     int state;
     float clock, step;
     size_t i, j, root_len = wcslen(g_observe_root);
@@ -1698,6 +2123,10 @@ static void handle_read_simulation_elements(RbExecCtx *ctx)
     }
     if (!observe_course_ids(course_ids, courses)) {
         write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "select 1 to 8 unique printable ASCII Course IDs, at most 127 bytes each");
+        return;
+    }
+    if (head_routes && (!course_ids || !rb_json_as_bool(head_routes, &include_head_routes))) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "include_head_routes requires course_ids and a boolean");
         return;
     }
     if (pending_edge && (!course_ids || !rb_json_as_int(pending_edge, &pending_edge_id) || pending_edge_id < 0)) {
@@ -1781,6 +2210,7 @@ static void handle_read_simulation_elements(RbExecCtx *ctx)
         entry->stop_at_signals = INT0(native_course, "numberOfStopAtSignals");
         entry->last_stop_s = FLOAT0(native_course, "lastStopAtSignalTime_s");
         entry->dispatching_priority = INT0(native_course, "dispatchingPriority");
+        if (include_head_routes) observe_course_head_route(native_course, doc, &entry->head_route);
     }
     if (pending_edge && pending_element_id < 0) {
         write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "include the exact Safety Element of the physical Edge in element_ids");
@@ -1796,7 +2226,7 @@ static void handle_read_simulation_elements(RbExecCtx *ctx)
         return;
     }
     begin_ok_json(&ctx->response, ctx->id_val);
-    rb_jbuf_key(&ctx->response, "time_s", 0); rb_jbuf_double(&ctx->response, clock);
+    rb_jbuf_key(&ctx->response, "time_s", 0); write_observe_time(&ctx->response, clock);
     rb_jbuf_key(&ctx->response, "state", 1); rb_jbuf_int(&ctx->response, state);
     rb_jbuf_key(&ctx->response, "step_s", 1); rb_jbuf_double(&ctx->response, step);
     rb_jbuf_key(&ctx->response, "elements", 1); rb_jbuf_char(&ctx->response, '[');
@@ -1827,11 +2257,15 @@ static void handle_read_simulation_elements(RbExecCtx *ctx)
             else rb_jbuf_null(&ctx->response);
             rb_jbuf_key(&ctx->response, "last_stop_s", 1);
             if (entry->present && isfinite(entry->last_stop_s) && entry->last_stop_s >= 0.0f)
-                rb_jbuf_double(&ctx->response, entry->last_stop_s);
+                write_observe_time(&ctx->response, entry->last_stop_s);
             else rb_jbuf_null(&ctx->response);
             rb_jbuf_key(&ctx->response, "dispatching_priority", 1);
             if (entry->present) rb_jbuf_int(&ctx->response, entry->dispatching_priority);
             else rb_jbuf_null(&ctx->response);
+            if (include_head_routes) {
+                rb_jbuf_key(&ctx->response, "route_at_head", 1);
+                write_observe_head_route(&ctx->response, &entry->head_route);
+            }
             rb_jbuf_char(&ctx->response, '}');
         }
         rb_jbuf_char(&ctx->response, ']');
@@ -1851,18 +2285,990 @@ static void handle_step_simulation(RbExecCtx *ctx)
         return;
     }
     clock = FLOAT0(simulation, "simulationTime");
+    VOID_CHAR(simulation, "setPauseRequested:", 0);
     VOID0(simulation, "step");
     begin_ok_json(&ctx->response, ctx->id_val);
-    rb_jbuf_key(&ctx->response, "step_requested_at_s", 0); rb_jbuf_double(&ctx->response, clock);
+    rb_jbuf_key(&ctx->response, "step_requested_at_s", 0); write_observe_time(&ctx->response, clock);
     end_ok_json(&ctx->response);
 }
+
+static void dismiss_startup_empty_untitled_docs(Id controller);
+
+#define RB_GUI_IMPORTED_DOCUMENT_LIMIT 100u
+
+typedef struct {
+    Id document;
+    WCHAR path[RB_MAX_PATH_LEN];
+    char source_sha256[65];
+} RbGuiImportedWorksheet;
+
+static RbGuiImportedWorksheet g_gui_imported_worksheets[RB_GUI_IMPORTED_DOCUMENT_LIMIT];
+static unsigned g_gui_imported_worksheet_count;
+
+#include "owned_gui_run_import.inc"
+
+static int ensure_owned_gui_run_imported(Id controller, Id sim_controller)
+{
+    if (g_gui_imported > 0) return 1;
+    if (g_gui_imported < 0) return 0;
+    g_gui_imported = -1;
+    if (!import_owned_gui_run(controller, sim_controller)) return 0;
+    g_gui_imported = 1;
+    return 1;
+}
+
+static Id read_sim_controller_outlet(Id sim_controller, const char *name)
+{
+    const Ivar *ivar = g_get_ivar(g_lookup("OTSimController"), name);
+    Id cell = NULL;
+    if (ivar) memcpy(&cell, (const BYTE *)sim_controller + ivar->offset, sizeof(cell));
+    return cell;
+}
+
+static void handle_signal_stop_breakpoint(RbExecCtx *ctx)
+{
+    const RbJsonValue *threshold = rb_json_get(ctx->params, "threshold_s");
+    const RbJsonValue *start_field = rb_json_get(ctx->params, "start");
+    int start_requested = 0, state, enabled;
+    double seconds = 0.0;
+    float actual, clock;
+    Id controller, sim_controller, simulation;
+    if (!g_gui_runfile[0]) {
+        write_error_json(&ctx->response, ctx->id_val, "OP_NOT_ALLOWED", "A native stop breakpoint requires an owned GUI run");
+        return;
+    }
+    enabled = threshold && threshold->type != RB_JSON_NULL;
+    if ((enabled && (!rb_json_as_double(threshold, &seconds) || !isfinite(seconds) ||
+                     seconds < 0.0 || seconds > 16777216.0)) ||
+        (start_field && (!threshold || !rb_json_as_bool(start_field, &start_requested))) ||
+        (ctx->params && ctx->params->count != (unsigned)((threshold != NULL) + (start_field != NULL)))) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "Use an explicit threshold_s (nonnegative seconds or null) and optional start");
+        return;
+    }
+    controller = get_controller();
+    simulation = controller ? SEND0(controller, "simulation") : NULL;
+    sim_controller = controller ? SEND0(controller, "simController") : NULL;
+    if (!simulation || !sim_controller || CHAR0(controller, "scriptInitOrScriptMode") || g_gui_imported < 0) {
+        write_error_json(&ctx->response, ctx->id_val, "GUI_RUN_UNAVAILABLE", "The original non-script simulation controller is unavailable");
+        return;
+    }
+    state = observe_state(simulation);
+    if (threshold) {
+        Id cell;
+        if (!(state == 0 && !g_gui_started) && state != 2) {
+            write_error_json(&ctx->response, ctx->id_val, "SIMULATION_NOT_PAUSED", "Configure before the first start or during a pause");
+            return;
+        }
+        if (!ensure_owned_gui_run_imported(controller, sim_controller)) {
+            write_error_json(&ctx->response, ctx->id_val, "GUI_RUN_IMPORT_FAILED",
+                             g_owned_gui_run_import_stage ? g_owned_gui_run_import_stage :
+                             "The original did not open the isolated worksheet set");
+            return;
+        }
+        cell = read_sim_controller_outlet(sim_controller, "maximumStopTimeToPauseCell");
+        if (!cell) {
+            write_error_json(&ctx->response, ctx->id_val, "GUI_RUN_UNAVAILABLE", "The original threshold field is unavailable");
+            return;
+        }
+        VOID_CHAR(sim_controller, "setUseMaximumStopTimeToPause:", (signed char)enabled);
+        if (enabled) VOID_FLOAT(cell, "setFloatValue:", (float)seconds);
+        if (state == 2) VOID0(sim_controller, "prepareForSimulationAfterBreak");
+        if ((CHAR0(sim_controller, "useMaximumStopTimeToPause") != 0) != enabled ||
+            (enabled && FLOAT0(sim_controller, "maximumStopTimeToPause_s") != (float)seconds)) {
+            write_error_json(&ctx->response, ctx->id_val, "GUI_SETTING_MISMATCH", "The original threshold readback did not match");
+            return;
+        }
+    }
+    clock = FLOAT0(simulation, "simulationTime");
+    enabled = g_gui_imported > 0 && CHAR0(sim_controller, "useMaximumStopTimeToPause") != 0;
+    actual = enabled ? FLOAT0(sim_controller, "maximumStopTimeToPause_s") : 0.0f;
+    if (start_requested) {
+        g_gui_started = 1;
+        if (state == 2) {
+            VOID_CHAR(simulation, "setPauseRequested:", 0);
+            VOID0(simulation, "start");
+        } else {
+            VOID1(sim_controller, "goPressed:", NULL);
+        }
+    }
+    begin_ok_json(&ctx->response, ctx->id_val);
+    rb_jbuf_key(&ctx->response, "threshold_s", 0);
+    if (enabled) rb_jbuf_double(&ctx->response, actual);
+    else rb_jbuf_null(&ctx->response);
+    rb_jbuf_key(&ctx->response, "simulation_state", 1);
+    rb_jbuf_str(&ctx->response, state == 2 ? "paused" : state == 1 ? "running" :
+                 state == 3 ? "stopping" : (g_gui_started && !start_requested) ? "stopped" : "ready");
+    rb_jbuf_key(&ctx->response, "simulation_time_s", 1); write_observe_time(&ctx->response, clock);
+    rb_jbuf_key(&ctx->response, "start_requested", 1); rb_jbuf_bool(&ctx->response, start_requested);
+    end_ok_json(&ctx->response);
+}
+
+typedef struct {
+    Id simulation;
+    float clock;
+} RbPausedIntervention;
+
+static int get_paused_intervention(RbExecCtx *ctx, RbPausedIntervention *sample)
+{
+    sample->simulation = active_simulation();
+    if (!sample->simulation || observe_state(sample->simulation) != 2) {
+        write_error_json(&ctx->response, ctx->id_val, "SIMULATION_NOT_PAUSED", "Intervention requires a paused owned original simulation");
+        return 0;
+    }
+    sample->clock = FLOAT0(sample->simulation, "simulationTime");
+    if (!isfinite(sample->clock)) {
+        write_error_json(&ctx->response, ctx->id_val, "NATIVE_STATE_MISMATCH", "The original simulation clock is not readable");
+        return 0;
+    }
+    return 1;
+}
+
+static Id paused_intervention_document(RbExecCtx *ctx, const char *path, RbPausedIntervention *sample)
+{
+    WCHAR wide[RB_MAX_PATH_LEN];
+    char ansi[RB_MAX_PATH_LEN], error[80];
+    size_t root_len = wcslen(g_observe_root);
+    Id doc;
+    if (!rb_policy_validate_open_path(path, wide, RB_MAX_PATH_LEN, ansi, RB_MAX_PATH_LEN, error, sizeof(error)) ||
+        _wcsnicmp(wide, g_observe_root, root_len) != 0 || wide[root_len] != L'\\') {
+        write_error_json(&ctx->response, ctx->id_val, "PATH_POLICY_REJECTED", "Select a worksheet within the owned observation project");
+        return NULL;
+    }
+    if (!get_paused_intervention(ctx, sample)) return NULL;
+    doc = observe_document(wide);
+    if (!doc) {
+        write_error_json(&ctx->response, ctx->id_val, "NOT_FOUND", "The worksheet must be uniquely loaded in the paused session");
+        return NULL;
+    }
+    return doc;
+}
+
+static int same_intervention_step(const RbPausedIntervention *sample)
+{
+    return observe_state(sample->simulation) == 2 &&
+        observe_float_bits(FLOAT0(sample->simulation, "simulationTime")) == observe_float_bits(sample->clock);
+}
+
+static int track_element_is_clear(Id element)
+{
+    return element && INT0(element, "occState") == 0 &&
+        !SEND0(element, "reservedForSimCourse") && !CHAR0(element, "isPrereserved");
+}
+
+static int track_edge_is_clear(Id edge)
+{
+    return edge && CHAR0(edge, "isEdgeModel") && !CHAR0(edge, "isOccupied") &&
+        track_element_is_clear(SEND0(edge, "element"));
+}
+
+static int exclusion_edges_are_clear(Id edge, Id element)
+{
+    Id peers[2] = { SEND0(edge, "xLinkTo"), SEND0(edge, "xLinkFrom") };
+    unsigned i;
+    for (i = 0; i < 2; ++i) {
+        if (peers[i] && (!CHAR0(peers[i], "isEdgeModel") || CHAR0(peers[i], "isOccupied") ||
+            (SEND0(peers[i], "element") != element && !track_edge_is_clear(peers[i])))) return 0;
+    }
+    return 1;
+}
+
+static int other_element_edges_are_unoccupied(Id element, Id selected)
+{
+    Id ends = SEND0(element, "ends");
+    unsigned count = ends ? UINT0(ends, "count") : 0;
+    unsigned i;
+    if (!count || count > 8192u) return 0;
+    for (i = 0; i < count; ++i) {
+        Id end = AT(ends, i);
+        Id first, second;
+        if (!end || !CHAR0(end, "isEndModel")) return 0;
+        first = SEND0(end, "getFirstEdge");
+        second = SEND0(end, "getSecondEdge");
+        if ((first && first != selected && SEND0(first, "element") == element && CHAR0(first, "isOccupied")) ||
+            (second && second != selected && SEND0(second, "element") == element && CHAR0(second, "isOccupied"))) return 0;
+    }
+    return 1;
+}
+
+typedef struct {
+    Id owner;
+    int occupation_state;
+    int prereserved;
+    int edge_occupied;
+    unsigned phase;
+} RbManualEdgeState;
+
+static const char *const manual_edge_phases[] = {
+    "free", "user_prereserved", "user_reserved", "user_occupied", "locked"
+};
+
+static RbManualEdgeState read_manual_edge_state(Id edge, Id element, Id user)
+{
+    RbManualEdgeState row;
+    row.owner = SEND0(element, "reservedForSimCourse");
+    row.occupation_state = INT0(element, "occState");
+    row.prereserved = CHAR0(element, "isPrereserved") != 0;
+    row.edge_occupied = CHAR0(edge, "isOccupied") != 0;
+    row.phase = 4;
+    if (!row.owner && row.occupation_state == 0 && !row.prereserved && !row.edge_occupied) row.phase = 0;
+    if (row.owner == user && row.occupation_state == 1) {
+        if (row.edge_occupied && !row.prereserved) row.phase = 3;
+        if (!row.edge_occupied) row.phase = row.prereserved ? 1u : 2u;
+    }
+    return row;
+}
+
+static void write_manual_edge_state(RbJsonBuf *response, const RbManualEdgeState *row, Id user)
+{
+    char owner_name[128] = {0};
+    rb_jbuf_char(response, '{');
+    rb_jbuf_key(response, "state", 0); rb_jbuf_str(response, manual_edge_phases[row->phase]);
+    rb_jbuf_key(response, "native_element_state", 1); rb_jbuf_int(response, row->occupation_state);
+    rb_jbuf_key(response, "prereserved", 1); rb_jbuf_bool(response, row->prereserved);
+    rb_jbuf_key(response, "edge_occupied", 1); rb_jbuf_bool(response, row->edge_occupied);
+    rb_jbuf_key(response, "owner_is_user", 1); rb_jbuf_bool(response, row->owner == user);
+    if (row->owner) read_nsstring_utf8(SEND0(row->owner, "courseID"), owner_name, sizeof(owner_name));
+    rb_jbuf_key(response, "owner_course_id", 1);
+    if (row->owner) rb_jbuf_str(response, owner_name);
+    else rb_jbuf_null(response);
+    rb_jbuf_char(response, '}');
+}
+
+static void handle_manual_edge_state(RbExecCtx *ctx)
+{
+    const char *path = rb_json_as_string(rb_json_get(ctx->params, "document_path"));
+    const char *action = rb_json_as_string(rb_json_get(ctx->params, "action"));
+    const char *expected = rb_json_as_string(rb_json_get(ctx->params, "expected_state"));
+    RbPausedIntervention sample;
+    RbManualEdgeState before, after;
+    Id doc, edge, element, user, view;
+    int edge_id, element_id, changing, native_ok = 1;
+    unsigned wanted;
+    if (!action || !rb_json_as_int(rb_json_get(ctx->params, "edge_id"), &edge_id) || edge_id < 0 ||
+        !rb_json_as_int(rb_json_get(ctx->params, "element_id"), &element_id) || element_id < 0) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "Select a physical Edge, its Safety Element and an explicit action");
+        return;
+    }
+    changing = strcmp(action, "inspect") != 0;
+    if (!ctx->params || ctx->params->count != (changing ? 5u : 4u) || (changing && !expected) ||
+        (changing && strcmp(action, "advance") != 0 && strcmp(action, "occupy") != 0 &&
+                     strcmp(action, "release") != 0)) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "Use inspect or choose advance, occupy or release with expected_state");
+        return;
+    }
+    doc = paused_intervention_document(ctx, path, &sample);
+    if (!doc) return;
+    edge = find_edge_by_id(doc, edge_id);
+    element = find_element_by_id(doc, element_id);
+    user = SEND0(sample.simulation, "userSimCourse");
+    if (!edge || !element || !user || SEND0(edge, "element") != element) {
+        write_error_json(&ctx->response, ctx->id_val, "NOT_FOUND", "The selected physical Edge, its bound Safety Element and stock User must match");
+        return;
+    }
+    before = read_manual_edge_state(edge, element, user);
+    wanted = before.phase;
+    if (changing) {
+        int release = strcmp(action, "release") == 0;
+        int occupy = strcmp(action, "occupy") == 0;
+        if (strcmp(expected, manual_edge_phases[before.phase]) != 0) {
+            write_error_json(&ctx->response, ctx->id_val, "STATE_CHANGED", "The native Edge state differs from expected_state. Inspect before retrying");
+            return;
+        }
+        if (before.phase == 4 || (release && before.phase == 0) || (occupy && before.phase != 0) ||
+            !other_element_edges_are_unoccupied(element, edge) ||
+            (!release && before.phase != 3 && !exclusion_edges_are_clear(edge, element))) {
+            write_error_json(&ctx->response, ctx->id_val, "NATIVE_TRACK_LOCKED", "The requested transition needs a matching User or free Edge with clear conflicting resources");
+            return;
+        }
+        if (release) {
+            wanted = 0u;
+            native_ok = CHAR0(edge, "tryToFreeManually") != 0;
+        } else if (occupy) {
+            wanted = 3u;
+            native_ok = CHAR0(edge, "tryToOccupyManually") != 0;
+        } else {
+            wanted = (before.phase + 1u) % 4u;
+            VOID0(edge, "changeStateManually");
+        }
+        view = SEND0(edge, "graphicView");
+        if (view) VOID0(view, "updateView");
+    }
+    after = read_manual_edge_state(edge, element, user);
+    if (!native_ok || after.phase != wanted || !same_intervention_step(&sample)) {
+        write_error_json(&ctx->response, ctx->id_val, "NATIVE_STATE_MISMATCH", "The original did not confirm the requested Edge transition in the same step. Inspect the native state");
+        return;
+    }
+    begin_ok_json(&ctx->response, ctx->id_val);
+    rb_jbuf_key(&ctx->response, "edge_id", 0); rb_jbuf_int(&ctx->response, edge_id);
+    rb_jbuf_key(&ctx->response, "element_id", 1); rb_jbuf_int(&ctx->response, element_id);
+    rb_jbuf_key(&ctx->response, "simulation_time_s", 1); write_observe_time(&ctx->response, sample.clock);
+    rb_jbuf_key(&ctx->response, "before", 1); write_manual_edge_state(&ctx->response, &before, user);
+    rb_jbuf_key(&ctx->response, "after", 1); write_manual_edge_state(&ctx->response, &after, user);
+    end_ok_json(&ctx->response);
+}
+
+static void handle_manual_signal_state(RbExecCtx *ctx)
+{
+    const char *path = rb_json_as_string(rb_json_get(ctx->params, "document_path"));
+    const RbJsonValue *expected_field = rb_json_get(ctx->params, "expected_allows_passing");
+    RbPausedIntervention sample;
+    int signal_id, expected = 0, before, after;
+    Id doc, signal, end, view;
+    if (!ctx->params || ctx->params->count != (expected_field ? 3u : 2u) ||
+        !rb_json_as_int(rb_json_get(ctx->params, "signal_id"), &signal_id) || signal_id < 0 ||
+        (expected_field && !rb_json_as_bool(expected_field, &expected))) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "Select a main signal and provide expected_allows_passing only to toggle its native manual restriction");
+        return;
+    }
+    doc = paused_intervention_document(ctx, path, &sample);
+    if (!doc) return;
+    signal = find_graphic_by_id(doc, signal_id);
+    end = signal && CHAR0(signal, "isSignalModel") ? SEND0(signal, "end") : NULL;
+    if (!end || !CHAR0(signal, "isMainSignal") || SEND0(end, "document") != doc) {
+        write_error_json(&ctx->response, ctx->id_val, "NOT_FOUND", "Select a native main signal attached in the specified worksheet");
+        return;
+    }
+    before = CHAR0(signal, "allowsPassing") != 0;
+    if (expected_field) {
+        if (before != expected) {
+            write_error_json(&ctx->response, ctx->id_val, "STATE_CHANGED", "The original signal permission differs from expected_allows_passing");
+            return;
+        }
+        VOID0(signal, "changeAllowsPassing");
+        view = SEND0(signal, "graphicView");
+        if (view) {
+            VOID0(view, "updateView");
+            VOID0(view, "updateSignalImage");
+            VOID0(view, "display");
+        }
+    }
+    after = CHAR0(signal, "allowsPassing") != 0;
+    if (after != (expected_field ? !before : before) || !same_intervention_step(&sample)) {
+        write_error_json(&ctx->response, ctx->id_val, "NATIVE_STATE_MISMATCH", "The original did not confirm the requested signal permission in the same step. Inspect the native state");
+        return;
+    }
+    begin_ok_json(&ctx->response, ctx->id_val);
+    rb_jbuf_key(&ctx->response, "signal_id", 0); rb_jbuf_int(&ctx->response, signal_id);
+    rb_jbuf_key(&ctx->response, "end_id", 1); rb_jbuf_int(&ctx->response, INT0(end, "identification"));
+    rb_jbuf_key(&ctx->response, "simulation_time_s", 1); write_observe_time(&ctx->response, sample.clock);
+    rb_jbuf_key(&ctx->response, "allows_passing_before", 1); rb_jbuf_bool(&ctx->response, before);
+    rb_jbuf_key(&ctx->response, "allows_passing_after", 1); rb_jbuf_bool(&ctx->response, after);
+    end_ok_json(&ctx->response);
+}
+
+static void handle_manual_turnout_position(RbExecCtx *ctx)
+{
+    const char *path = rb_json_as_string(rb_json_get(ctx->params, "document_path"));
+    const RbJsonValue *expected_field = rb_json_get(ctx->params, "expected_position");
+    RbPausedIntervention sample;
+    int end_id, expected = 0, before, after, default_before, native_ok = 1;
+    Id doc, toe, heel, edges[3];
+    const Ivar *position = g_get_ivar(g_lookup("OTEndModel"), "switchPosition");
+    unsigned i;
+    if (!ctx->params || ctx->params->count != (expected_field ? 3u : 2u) ||
+        !rb_json_as_int(rb_json_get(ctx->params, "end_id"), &end_id) || end_id < 0 ||
+        (expected_field && (!rb_json_as_int(expected_field, &expected) || expected < 0 || expected > 2))) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "Select the facing turnout End and provide expected_position only to switch it");
+        return;
+    }
+    doc = paused_intervention_document(ctx, path, &sample);
+    if (!doc) return;
+    toe = find_end_by_id(doc, end_id);
+    heel = toe ? SEND0(toe, "related") : NULL;
+    if (!heel || !CHAR0(toe, "isSwitch") || !CHAR0(heel, "isSwitchForRelated") ||
+        SEND0(heel, "document") != doc || SEND0(heel, "related") != toe ||
+        SEND0(toe, "getSecondEdge") || !position) {
+        write_error_json(&ctx->response, ctx->id_val, "NOT_FOUND", "Select the facing End of a normal local three-leg turnout");
+        return;
+    }
+    edges[0] = SEND0(toe, "getFirstEdge");
+    edges[1] = SEND0(heel, "getFirstEdge");
+    edges[2] = SEND0(heel, "getSecondEdge");
+    if (!edges[0] || !edges[1] || !edges[2] || edges[0] == edges[1] || edges[0] == edges[2] || edges[1] == edges[2]) {
+        write_error_json(&ctx->response, ctx->id_val, "NOT_FOUND", "The turnout does not identify three different physical Edges");
+        return;
+    }
+    memcpy(&before, (const BYTE *)heel + position->offset, sizeof(before));
+    default_before = INT0(heel, "switchDefaultPosition");
+    if (before < 0 || before > 2 || default_before < 1 || default_before > 2) {
+        write_error_json(&ctx->response, ctx->id_val, "NATIVE_STATE_MISMATCH", "The original turnout position cannot be interpreted");
+        return;
+    }
+    if (expected_field) {
+        if (before != expected) {
+            write_error_json(&ctx->response, ctx->id_val, "STATE_CHANGED", "The original turnout position differs from expected_position");
+            return;
+        }
+        if (!track_element_is_clear(SEND0(toe, "element")) || !track_element_is_clear(SEND0(heel, "element"))) {
+            write_error_json(&ctx->response, ctx->id_val, "NATIVE_TRACK_LOCKED", "The original turnout has an active reservation or occupation");
+            return;
+        }
+        for (i = 0; i < 3; ++i) {
+            Id edge = edges[i];
+            if (!track_edge_is_clear(edge) || !exclusion_edges_are_clear(edge, SEND0(edge, "element"))) {
+                write_error_json(&ctx->response, ctx->id_val, "NATIVE_TRACK_LOCKED", "A turnout leg or exclusion-linked resource is in use");
+                return;
+            }
+        }
+        native_ok = CHAR_CHAR(heel, "changeSwitchWithRedraw:", 1) != 0;
+    }
+    memcpy(&after, (const BYTE *)heel + position->offset, sizeof(after));
+    if (!native_ok || after != (expected_field ? (before == 1 ? 2 : 1) : before) ||
+        INT0(heel, "switchDefaultPosition") != default_before || !same_intervention_step(&sample)) {
+        write_error_json(&ctx->response, ctx->id_val, "NATIVE_STATE_MISMATCH", "The original did not confirm switching with the same default and simulation step. Inspect the native state");
+        return;
+    }
+    begin_ok_json(&ctx->response, ctx->id_val);
+    rb_jbuf_key(&ctx->response, "end_id", 0); rb_jbuf_int(&ctx->response, end_id);
+    rb_jbuf_key(&ctx->response, "branch_end_id", 1); rb_jbuf_int(&ctx->response, INT0(heel, "identification"));
+    rb_jbuf_key(&ctx->response, "simulation_time_s", 1); write_observe_time(&ctx->response, sample.clock);
+    rb_jbuf_key(&ctx->response, "position_before", 1); rb_jbuf_int(&ctx->response, before);
+    rb_jbuf_key(&ctx->response, "position_after", 1); rb_jbuf_int(&ctx->response, after);
+    rb_jbuf_key(&ctx->response, "default_position", 1); rb_jbuf_int(&ctx->response, default_before);
+    rb_jbuf_key(&ctx->response, "selected_branch_edge_id", 1);
+    if (after) rb_jbuf_int(&ctx->response, INT0(edges[after], "identification"));
+    else rb_jbuf_null(&ctx->response);
+    end_ok_json(&ctx->response);
+}
+
+static void handle_manual_course_control(RbExecCtx *ctx)
+{
+    const char *course_id = rb_json_as_string(rb_json_get(ctx->params, "course_id"));
+    const RbJsonValue *dispatch = rb_json_get(ctx->params, "expected_external_dispatch");
+    const RbJsonValue *engine = rb_json_get(ctx->params, "expected_engine_on");
+    RbPausedIntervention sample;
+    char actual_id[RB_OBSERVE_MAX_COURSE_ID + 2u];
+    int expected = 0, process_state, dispatch_before, dispatch_after, engine_before, engine_after;
+    Id native_name, course, controller;
+    if (!valid_observe_course_id(course_id) || !ctx->params || (dispatch && engine) ||
+        ctx->params->count != (dispatch || engine ? 2u : 1u) ||
+        ((dispatch || engine) && !rb_json_as_bool(dispatch ? dispatch : engine, &expected))) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "Select an exact Course ID and at most one expected boolean to toggle");
+        return;
+    }
+    if (!get_paused_intervention(ctx, &sample)) return;
+    controller = get_controller();
+    native_name = make_nsstring_ansi(course_id);
+    course = native_name ? SEND1(sample.simulation, "simCourseWithCourseID:", native_name) : NULL;
+    if (!course || !controller || course == SEND0(sample.simulation, "userSimCourse")) {
+        write_error_json(&ctx->response, ctx->id_val, "NOT_FOUND", "The requested running Course is not present in the owned simulation");
+        return;
+    }
+    read_nsstring_utf8(SEND0(course, "courseID"), actual_id, sizeof(actual_id));
+    if (strcmp(course_id, actual_id) != 0) {
+        write_error_json(&ctx->response, ctx->id_val, "NOT_FOUND", "The original Course identity did not exactly match");
+        return;
+    }
+    dispatch_before = CHAR1(sample.simulation, "otd_externalDispatchingActiveForCourseID:", native_name) != 0;
+    engine_before = CHAR0(course, "useEngine") != 0;
+    process_state = INT0(course, "processState");
+    if (dispatch) {
+        if (g_otd_loopback_only || CHAR0(controller, "isOTDVersion")) {
+            write_error_json(&ctx->response, ctx->id_val, "OTD_MODE_MANAGED", "The original OTD edition manages dispatch globally, not through this Course control");
+            return;
+        }
+        if (dispatch_before != expected) {
+            write_error_json(&ctx->response, ctx->id_val, "STATE_CHANGED", "The original per-Course dispatch mode differs from the expected value");
+            return;
+        }
+        VOID_CHAR_ID(sample.simulation, "otd_setExternalDispatchingActive:forCourseID:",
+                     (signed char)!dispatch_before, native_name);
+    } else if (engine) {
+        if (engine_before != expected) {
+            write_error_json(&ctx->response, ctx->id_val, "STATE_CHANGED", "The original traction switch differs from the expected value");
+            return;
+        }
+        if ((process_state != 0 && process_state != 1) || !SEND0(course, "headSimPosition")) {
+            write_error_json(&ctx->response, ctx->id_val, "COURSE_NOT_ACTIVE", "Traction intervention requires an active original train with a known head position");
+            return;
+        }
+        VOID1(course, "contextMenuChangeEngineSwitch:", NULL);
+    }
+    dispatch_after = CHAR1(sample.simulation, "otd_externalDispatchingActiveForCourseID:", native_name) != 0;
+    engine_after = CHAR0(course, "useEngine") != 0;
+    if (dispatch_after != (dispatch ? !dispatch_before : dispatch_before) ||
+        engine_after != (engine ? !engine_before : engine_before) || !same_intervention_step(&sample)) {
+        write_error_json(&ctx->response, ctx->id_val, "NATIVE_STATE_MISMATCH", "The original did not confirm the Course toggle in the same step. Inspect the native state");
+        return;
+    }
+    begin_ok_json(&ctx->response, ctx->id_val);
+    rb_jbuf_key(&ctx->response, "course_id", 0); rb_jbuf_str(&ctx->response, actual_id);
+    rb_jbuf_key(&ctx->response, "native_process_state", 1); rb_jbuf_int(&ctx->response, process_state);
+    rb_jbuf_key(&ctx->response, "simulation_time_s", 1); write_observe_time(&ctx->response, sample.clock);
+    rb_jbuf_key(&ctx->response, "external_dispatch_before", 1); rb_jbuf_bool(&ctx->response, dispatch_before);
+    rb_jbuf_key(&ctx->response, "external_dispatch_after", 1); rb_jbuf_bool(&ctx->response, dispatch_after);
+    rb_jbuf_key(&ctx->response, "engine_on_before", 1); rb_jbuf_bool(&ctx->response, engine_before);
+    rb_jbuf_key(&ctx->response, "engine_on_after", 1); rb_jbuf_bool(&ctx->response, engine_after);
+    end_ok_json(&ctx->response);
+}
+
+/* Stock OTSimController.nib menu item tags, in tag order. */
+static const char *const output_sampling_names[] = {"continuous", "changes_only"};
+static const char *const output_units_names[] = {"metric", "uk_imperial", "us"};
+static const char *const occupation_display_names[] = {
+    "none", "average_train_count", "maximum_train_count", "average_occupation_percent",
+    "maximum_occupation_percent", "train_count_in_slot", "occupation_percent_in_slot"
+};
+
+static int occupation_display_uses_percentage(int display)
+{
+    return display == 3 || display == 4 || display == 6;
+}
+
+typedef struct {
+    int day_offset;
+    const char *clock;
+    float seconds;
+} RbOccupationTime;
+
+typedef struct {
+    int sampling;
+    int units;
+    int has_occupation;
+    int display;
+    int has_slot;
+    int has_thresholds;
+    float low;
+    float medium;
+    float high;
+    RbOccupationTime start;
+    RbOccupationTime end;
+} RbOutputSettings;
+
+static int output_menu_tag(const RbJsonValue *field, const char *const *names, size_t count, int *tag)
+{
+    size_t i;
+    const char *name;
+    *tag = -1;
+    if (!field) return 1;
+    name = rb_json_as_string(field);
+    if (!name) return 0;
+    for (i = 0; i < count; ++i) {
+        if (strcmp(name, names[i]) == 0) {
+            *tag = (int)i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int read_occupation_time(const RbJsonValue *value, RbOccupationTime *time)
+{
+    const RbJsonValue *day;
+    const char *clock;
+    int hour, minute, i;
+    if (!value || value->type != RB_JSON_OBJECT) return 0;
+    day = rb_json_get(value, "day_offset");
+    clock = rb_json_as_string(rb_json_get(value, "clock"));
+    if (!clock || strlen(clock) != 5u || clock[2] != ':' ||
+        value->count != (day ? 2u : 1u)) return 0;
+    for (i = 0; i < 5; ++i) {
+        if (i != 2 && (clock[i] < '0' || clock[i] > '9')) return 0;
+    }
+    hour = (clock[0] - '0') * 10 + clock[1] - '0';
+    minute = (clock[3] - '0') * 10 + clock[4] - '0';
+    time->day_offset = 0;
+    if (hour > 23 || minute > 59 ||
+        (day && (!rb_json_as_int(day, &time->day_offset) || time->day_offset < 0 || time->day_offset > 24854))) return 0;
+    time->clock = clock;
+    time->seconds = (float)(86400.0 * time->day_offset + 3600.0 * hour + 60.0 * minute);
+    return 1;
+}
+
+static int read_occupation_threshold(const RbJsonValue *obj, const char *key, float *result)
+{
+    double value;
+    if (!rb_json_as_double(rb_json_get(obj, key), &value) || !isfinite(value) ||
+        value < 0.0 || value > FLT_MAX) return 0;
+    *result = (float)value;
+    return 1;
+}
+
+static int read_output_settings(const RbJsonValue *params, RbOutputSettings *settings)
+{
+    const RbJsonValue *sampling, *units, *occupation, *display, *slot, *thresholds;
+    if (!params || !params->count) return 0;
+    sampling = rb_json_get(params, "sampling");
+    units = rb_json_get(params, "units");
+    occupation = rb_json_get(params, "occupation");
+    if (params->count != (unsigned)((sampling != NULL) + (units != NULL) + (occupation != NULL)) ||
+        !output_menu_tag(sampling, output_sampling_names, sizeof(output_sampling_names) / sizeof(output_sampling_names[0]), &settings->sampling) ||
+        !output_menu_tag(units, output_units_names, sizeof(output_units_names) / sizeof(output_units_names[0]), &settings->units)) return 0;
+    settings->has_occupation = occupation != NULL;
+    if (!occupation) return 1;
+    if (occupation->type != RB_JSON_OBJECT || !occupation->count) return 0;
+    display = rb_json_get(occupation, "display");
+    slot = rb_json_get(occupation, "slot");
+    thresholds = rb_json_get(occupation, "thresholds");
+    if (occupation->count != (unsigned)((display != NULL) + (slot != NULL) + (thresholds != NULL)) ||
+        !output_menu_tag(display, occupation_display_names,
+                         sizeof(occupation_display_names) / sizeof(occupation_display_names[0]), &settings->display)) return 0;
+    settings->has_slot = slot != NULL;
+    if (slot && (slot->type != RB_JSON_OBJECT || slot->count != 2u ||
+        !read_occupation_time(rb_json_get(slot, "start"), &settings->start) ||
+        !read_occupation_time(rb_json_get(slot, "end"), &settings->end) ||
+        settings->start.seconds >= settings->end.seconds)) return 0;
+    if ((settings->display == 5 || settings->display == 6) && !settings->has_slot) return 0;
+    settings->has_thresholds = thresholds != NULL;
+    if (thresholds && (thresholds->type != RB_JSON_OBJECT || thresholds->count != 3u ||
+        !read_occupation_threshold(thresholds, "low", &settings->low) ||
+        !read_occupation_threshold(thresholds, "medium", &settings->medium) ||
+        !read_occupation_threshold(thresholds, "high", &settings->high) ||
+        settings->low > settings->medium || settings->medium > settings->high)) return 0;
+    return 1;
+}
+
+static void write_occupation_time(Id day_cell, Id clock_cell, const RbOccupationTime *time, Id clock_string, Id blank)
+{
+    if (time->day_offset) VOID_INT(day_cell, "setIntValue:", time->day_offset);
+    else VOID1(day_cell, "setStringValue:", blank);
+    VOID1(clock_cell, "setStringValue:", clock_string);
+}
+
+static int apply_output_settings(Id sim_controller, const RbOutputSettings *requested)
+{
+    Id from_day = NULL, from_time = NULL, to_day = NULL, to_time = NULL;
+    Id start_clock = NULL, end_clock = NULL, blank = NULL;
+    if (requested->has_slot) {
+        from_day = read_sim_controller_outlet(sim_controller, "occFromDayCell");
+        from_time = read_sim_controller_outlet(sim_controller, "occFromTimeCell");
+        to_day = read_sim_controller_outlet(sim_controller, "occToDayCell");
+        to_time = read_sim_controller_outlet(sim_controller, "occToTimeCell");
+        start_clock = make_nsstring_ansi(requested->start.clock);
+        end_clock = make_nsstring_ansi(requested->end.clock);
+        blank = make_nsstring_ansi("");
+        if (!from_day || !from_time || !to_day || !to_time || !start_clock || !end_clock || !blank) return 0;
+    }
+    if (requested->sampling >= 0) VOID_INT(sim_controller, "setDataType:", requested->sampling);
+    if (requested->units >= 0) VOID_INT(sim_controller, "setUnitType:", requested->units);
+    if (requested->has_occupation) {
+        VOID_CHAR(sim_controller, "setLogRouteOccupations:", 1);
+        if (requested->has_slot) {
+            write_occupation_time(from_day, from_time, &requested->start, start_clock, blank);
+            write_occupation_time(to_day, to_time, &requested->end, end_clock, blank);
+        }
+        if (requested->display >= 0) VOID_INT(sim_controller, "setShowOccupationValue:", requested->display);
+        if (requested->has_thresholds) {
+            int eff_display = requested->display >= 0 ? requested->display : INT0(sim_controller, "showOccupationValue");
+            if (occupation_display_uses_percentage(eff_display)) {
+                VOID_FLOAT(sim_controller, "setLowPercentage:", requested->low);
+                VOID_FLOAT(sim_controller, "setMediumPercentage:", requested->medium);
+                VOID_FLOAT(sim_controller, "setHighPercentage:", requested->high);
+            } else {
+                VOID_FLOAT(sim_controller, "setLowOccupation:", requested->low);
+                VOID_FLOAT(sim_controller, "setMediumOccupation:", requested->medium);
+                VOID_FLOAT(sim_controller, "setHighOccupation:", requested->high);
+            }
+        }
+        VOID1(sim_controller, "showOccupationChanged:", NULL);
+    }
+    return 1;
+}
+
+static void handle_simulation_output_settings(RbExecCtx *ctx)
+{
+    RbOutputSettings requested = {0};
+    Id controller, sim_controller, simulation;
+    int sampling, units, display = -1;
+    float low = 0.0f, medium = 0.0f, high = 0.0f, start = 0.0f, end = 0.0f;
+    char occasion[80] = {0};
+    if (!g_gui_runfile[0]) {
+        write_error_json(&ctx->response, ctx->id_val, "OP_NOT_ALLOWED", "Output settings require an owned GUI run");
+        return;
+    }
+    if (!read_output_settings(ctx->params, &requested)) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_PARAMS", "Use named native output settings, a strictly increasing interval and ordered nonnegative thresholds");
+        return;
+    }
+    controller = get_controller();
+    simulation = controller ? SEND0(controller, "simulation") : NULL;
+    sim_controller = controller ? SEND0(controller, "simController") : NULL;
+    if (!simulation || !sim_controller || CHAR0(controller, "scriptInitOrScriptMode") ||
+        g_gui_started || observe_state(simulation) != 0) {
+        write_error_json(&ctx->response, ctx->id_val, "GUI_RUN_UNAVAILABLE", "Configure original output before the first stock GUI start");
+        return;
+    }
+    if (!ensure_owned_gui_run_imported(controller, sim_controller) || !apply_output_settings(sim_controller, &requested)) {
+        write_error_json(&ctx->response, ctx->id_val, "GUI_SETTING_UNAVAILABLE", "The bound original preferences or output controls are unavailable");
+        return;
+    }
+    sampling = INT0(sim_controller, "outputDataType");
+    units = INT0(sim_controller, "outputUnitType");
+    if (sampling < 0 || sampling >= (int)(sizeof(output_sampling_names) / sizeof(output_sampling_names[0])) ||
+        units < 0 || units >= (int)(sizeof(output_units_names) / sizeof(output_units_names[0])) ||
+        (requested.sampling >= 0 && sampling != requested.sampling) ||
+        (requested.units >= 0 && units != requested.units)) goto mismatch;
+    if (requested.has_occupation) {
+        int use_pct;
+        display = INT0(sim_controller, "showOccupationValue");
+        use_pct = occupation_display_uses_percentage(display);
+        low = FLOAT0(sim_controller, use_pct ? "lowPercentage" : "lowOccupation");
+        medium = FLOAT0(sim_controller, use_pct ? "mediumPercentage" : "mediumOccupation");
+        high = FLOAT0(sim_controller, use_pct ? "highPercentage" : "highOccupation");
+        if (!CHAR0(sim_controller, "logRouteOccupations") || display < 0 ||
+            display >= (int)(sizeof(occupation_display_names) / sizeof(occupation_display_names[0])) ||
+            (requested.display >= 0 && display != requested.display) ||
+            (requested.has_thresholds && (low != requested.low || medium != requested.medium || high != requested.high))) goto mismatch;
+        if (requested.has_slot) {
+            start = FLOAT0(sim_controller, "occTimeSlotStartTime_s");
+            end = FLOAT0(sim_controller, "occTimeSlotEndTime_s");
+            read_nsstring_utf8(SEND0(sim_controller, "occTimeSlotString"), occasion, sizeof(occasion));
+            if (start != requested.start.seconds || end != requested.end.seconds || !occasion[0]) goto mismatch;
+        }
+    }
+    begin_ok_json(&ctx->response, ctx->id_val);
+    rb_jbuf_key(&ctx->response, "sampling", 0); rb_jbuf_str(&ctx->response, output_sampling_names[sampling]);
+    rb_jbuf_key(&ctx->response, "units", 1); rb_jbuf_str(&ctx->response, output_units_names[units]);
+    if (requested.has_occupation) {
+        rb_jbuf_key(&ctx->response, "occupation", 1); rb_jbuf_char(&ctx->response, '{');
+        rb_jbuf_key(&ctx->response, "route_occupations_enabled", 0); rb_jbuf_bool(&ctx->response, 1);
+        rb_jbuf_key(&ctx->response, "display", 1); rb_jbuf_str(&ctx->response, occupation_display_names[display]);
+        if (requested.has_thresholds) {
+            rb_jbuf_key(&ctx->response, "thresholds", 1); rb_jbuf_char(&ctx->response, '{');
+            rb_jbuf_key(&ctx->response, "low", 0); rb_jbuf_double(&ctx->response, low);
+            rb_jbuf_key(&ctx->response, "medium", 1); rb_jbuf_double(&ctx->response, medium);
+            rb_jbuf_key(&ctx->response, "high", 1); rb_jbuf_double(&ctx->response, high);
+            rb_jbuf_char(&ctx->response, '}');
+        }
+        if (requested.has_slot) {
+            rb_jbuf_key(&ctx->response, "slot", 1); rb_jbuf_char(&ctx->response, '{');
+            rb_jbuf_key(&ctx->response, "start_s", 0); write_observe_time(&ctx->response, start);
+            rb_jbuf_key(&ctx->response, "end_s", 1); write_observe_time(&ctx->response, end);
+            rb_jbuf_key(&ctx->response, "native_label", 1); rb_jbuf_str(&ctx->response, occasion);
+            rb_jbuf_char(&ctx->response, '}');
+        }
+        rb_jbuf_char(&ctx->response, '}');
+    }
+    end_ok_json(&ctx->response);
+    return;
+
+mismatch:
+    write_error_json(&ctx->response, ctx->id_val, "GUI_SETTING_MISMATCH", "The original output settings differed from the requested values");
+}
+
+
+/* The original menu action sets the tag and wakes a throttled event loop with
+ * its own dummy event. Do not change the time step or the event queue directly. */
+static int supported_playback_ratio(int tag)
+{
+    switch (tag) {
+    case 0: case 1: case 2: case 5: case 10: case 20: case 30:
+    case 60: case 120: case 300: case 600:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static void handle_simulation_time_ratio(RbExecCtx *ctx)
+{
+    const RbJsonValue *tag_value = rb_json_get(ctx->params, "ratio_tag");
+    int tag = 0, before, after, state;
+    Id controller = get_controller(), sim = active_simulation(), control, menu;
+    float clock_before, clock_after, factor;
+    if (!ctx->params || ctx->params->count > 1u || (ctx->params->count && !tag_value) ||
+        (tag_value && (!rb_json_as_int(tag_value, &tag) || !supported_playback_ratio(tag)))) {
+        write_error_json(&ctx->response, ctx->id_val, "INVALID_ARGS", "Use a stock playback ratio tag or query without arguments");
+        return;
+    }
+    if (!controller || !sim || !g_gui_started || !g_gui_runfile[0]) goto unavailable;
+    state = observe_state(sim);
+    control = SEND0(controller, "simController");
+    if ((state != 1 && state != 2) || !control) goto unavailable;
+    menu = read_sim_controller_outlet(control, "timeRatioMenu");
+    if (!menu) goto unavailable;
+    before = INT0(control, "timeRatioTag");
+    clock_before = FLOAT0(sim, "simulationTime");
+    if (!supported_playback_ratio(before) || !isfinite(clock_before)) goto mismatch;
+    if (tag_value && tag != before) {
+        VOID_INT(control, "setTimeRatio:", tag);
+        if (INT0(control, "timeRatioTag") != tag) goto mismatch;
+        VOID1(control, "timeRatioFactorChanged:", menu);
+    }
+    after = INT0(control, "timeRatioTag");
+    factor = FLOAT0(control, "timeRatioFactor");
+    clock_after = FLOAT0(sim, "simulationTime");
+    if (after != (tag_value ? tag : before) || factor != (float)after || !isfinite(clock_after)) goto mismatch;
+    begin_ok_json(&ctx->response, ctx->id_val);
+    rb_jbuf_key(&ctx->response, "before_ratio_tag", 0); rb_jbuf_int(&ctx->response, before);
+    rb_jbuf_key(&ctx->response, "ratio_tag", 1); rb_jbuf_int(&ctx->response, after);
+    rb_jbuf_key(&ctx->response, "factor", 1); rb_jbuf_double(&ctx->response, factor);
+    rb_jbuf_key(&ctx->response, "changed", 1); rb_jbuf_bool(&ctx->response, before != after);
+    rb_jbuf_key(&ctx->response, "clock_before_s", 1); write_observe_time(&ctx->response, clock_before);
+    rb_jbuf_key(&ctx->response, "clock_after_s", 1); write_observe_time(&ctx->response, clock_after);
+    rb_jbuf_key(&ctx->response, "simulation_state", 1);
+    rb_jbuf_str(&ctx->response, state == 2 ? "paused" : "running");
+    end_ok_json(&ctx->response);
+    return;
+
+unavailable:
+    write_error_json(&ctx->response, ctx->id_val, "GUI_RUN_UNAVAILABLE", "Playback ratio is only available during the owned original GUI run");
+    return;
+mismatch:
+    write_error_json(&ctx->response, ctx->id_val, "GUI_SETTING_MISMATCH", "Original playback ratio or clock did not match");
+}
+
+#include "train_braking.inc"
+#include "infraatlas_import.inc"
+#include "actual_timetable.inc"
+#include "live_worksheet.inc"
+#include "save_all_documents.inc"
+#include "close_live_document.inc"
+#include "native_document_sets.inc"
+#include "native_document_batch.inc"
+#include "native_document_print.inc"
+#include "export_all_databases.inc"
+#include "native_itinerary_documents.inc"
+#include "live_worksheet_session.inc"
+#include "native_otml_export.inc"
+#include "native_rtse_otd_export.inc"
+#include "native_netvisio_export.inc"
+#include "native_treno_courses.inc"
+#include "native_treno_course_import.inc"
+#include "native_trafit_courses_export.inc"
+#include "native_treno_network_export.inc"
+#include "native_trafit_network_export.inc"
+#include "native_treno_bundle_export.inc"
+#include "native_preferences_save_panel.inc"
+#include "native_preferences_session.inc"
+#include "native_conflict_categories.inc"
+#include "native_treno_network_import.inc"
+#include "native_trafit_network_import.inc"
+#include "native_aeplan_mode.inc"
+#include "native_partner_mode_status.inc"
+#include "depot_diagram_export.inc"
+#include "native_live_document_edit.inc"
+#include "drive_sim_course.inc"
+#include "course_route_dispatch.inc"
+#include "switch_defaults.inc"
+#include "course_itinerary_search.inc"
+#include "signal_display.inc"
+#include "native_balise.inc"
+#include "native_rws_merge.inc"
+#include "timetable_display.inc"
+#include "native_timetable_marker.inc"
+#include "native_timetable_add.inc"
+#include "native_timetable_function.inc"
+#include "native_timetable_function_connections.inc"
+#include "worksheet_diagnostic_markers.inc"
+#include "worksheet_property_labels.inc"
+#include "worksheet_document_action.inc"
+
+static void dismiss_startup_empty_untitled_docs(Id controller)
+{
+    Id list = SEND0(g_lookup("OTDocument"), "documentList");
+    unsigned count = list ? UINT0(list, "count") : 0u;
+    unsigned i;
+    if (!controller || !list || !count || count > 16u) return;
+    for (i = count; i > 0u; --i) {
+        Id doc = AT(list, i - 1u);
+        Id graphics, window;
+        if (!doc || rb_policy_find_doc_by_ptr(&g_policy, doc)) continue;
+        if (!live_session_worksheet_is_untitled(doc)) continue;
+        if (CHAR0(doc, "isDirty")) continue;
+        graphics = SEND0(doc, "graphicArray");
+        if (!graphics || UINT0(graphics, "count") != 0u) continue;
+        window = SEND0(doc, "docWindow");
+        if (window) (void)worksheet_action_close(doc, window, controller);
+    }
+}
+
+#include "worksheet_canvas.inc"
+#include "occupation_table.inc"
+#include "native_messages.inc"
+#include "worksheet_selection.inc"
+#include "worksheet_selection_transfer.inc"
+#include "worksheet_focused_capture.inc"
+#include "worksheet_layer_order.inc"
+#include "worksheet_clipboard.inc"
+#include "native_private_font_pasteboard.inc"
+#include "native_private_worksheet_pasteboard.inc"
+#include "native_worksheet_font_range.inc"
+#include "native_movement_table.inc"
+#include "worksheet_transform.inc"
+#include "worksheet_kilometration.inc"
+#include "worksheet_connect_selected_vertices.inc"
+#include "native_delete_with_shift.inc"
+#include "native_power_plot.inc"
+#include "native_worksheet_plot_snapshot.inc"
+#include "native_corridor_display.inc"
+#include "worksheet_display.inc"
+#include "worksheet_region_selection.inc"
+#include "native_window_layout.inc"
+#include "native_plot_delay_station_filter.inc"
+#include "native_plot_legend_group.inc"
+#include "native_ott_delay.inc"
+#include "native_ott_delay_panel.inc"
+#include "native_protim_filter.inc"
+#include "native_opn_attachment_export.inc"
+#include "native_protim_roundtrip.inc"
+#include "native_legacy_infrastructure_picker_cancel.inc"
+#include "native_recent_documents_reopen.inc"
+#include "native_document_set_open_fixture.inc"
+#include "native_document_set_persistence_store.inc"
+#include "native_document_set_persist_fixture.inc"
+#include "native_aeplan_stock_import.inc"
+#include "native_transrapid_stock_export.inc"
+#include "native_transrapid_stock_import.inc"
+#include "native_etc_stock_import.inc"
+#include "native_mvp_stock_import.inc"
+#include "native_simon_stock_import.inc"
+#include "native_aeplan_stock_save.inc"
+#include "native_rws_open_picker.inc"
+#include "native_rws_export_picker.inc"
+#include "native_gmodel_database.inc"
+#include "native_course_corridor.inc"
+#include "native_course_update.inc"
+#include "native_timetable_sync.inc"
+#include "native_route_retirement.inc"
+#include "native_itinerary_retirement.inc"
+#include "native_path_retirement.inc"
+#include "native_delay_distribution_export.inc"
+#include "native_puls_panels.inc"
 
 static void dispatch_op_body(void *raw_ctx)
 {
     RbExecCtx *ctx = (RbExecCtx *)raw_ctx;
-    int observation = ctx->op == RB_OP_READ_SIMULATION_ELEMENTS || ctx->op == RB_OP_STEP_SIMULATION;
-    if (ctx->op != RB_OP_HEALTH && (observation != (g_observe_root[0] != 0))) {
+    int observation = ctx->op == RB_OP_READ_SIMULATION_ELEMENTS || ctx->op == RB_OP_STEP_SIMULATION ||
+                      ctx->op == RB_OP_SIGNAL_STOP_BREAKPOINT || ctx->op == RB_OP_MANUAL_EDGE_STATE ||
+                      ctx->op == RB_OP_MANUAL_SIGNAL_STATE || ctx->op == RB_OP_MANUAL_TURNOUT_POSITION ||
+                      ctx->op == RB_OP_MANUAL_COURSE_CONTROL || ctx->op == RB_OP_SIMULATION_OUTPUT_SETTINGS ||
+                      ctx->op == RB_OP_ADJUST_ACTUAL_TIMETABLE || ctx->op == RB_OP_SIMULATION_TIME_RATIO ||
+                      ctx->op == RB_OP_DRIVE_SIM_COURSE || ctx->op == RB_OP_NATIVE_TIMETABLE_DISPLAY ||
+                      ctx->op == RB_OP_NATIVE_OCCUPATION_TABLE || ctx->op == RB_OP_NATIVE_MESSAGES ||
+                      ctx->op == RB_OP_NATIVE_POWER_PLOT || ctx->op == RB_OP_COURSE_ROUTE_DISPATCH ||
+                      ctx->op == RB_OP_NATIVE_WORKSHEET_PLOT_SNAPSHOT ||
+                      ((ctx->op == RB_OP_NATIVE_OTT_DELAY_GROUPS || ctx->op == RB_OP_NATIVE_OTT_DELAY_PANEL) &&
+                       g_gui_ott_run);
+    if ((g_puls_inspection && ctx->op != RB_OP_HEALTH && ctx->op != RB_OP_NATIVE_PULS_PANELS &&
+         (ctx->op != RB_OP_NATIVE_PARTNER_MODE_STATUS || !ctx->params || ctx->params->count != 0u)) ||
+        (!g_puls_inspection && ctx->op == RB_OP_NATIVE_PULS_PANELS)) {
+        write_error_json(&ctx->response, ctx->id_val, "OP_NOT_ALLOWED", "Operation is outside the owned PULS inspection session mode");
+        return;
+    }
+    if (ctx->op != RB_OP_HEALTH && ctx->op != RB_OP_SWITCH_DEFAULTS_FROM_ACTUAL &&
+        ctx->op != RB_OP_NATIVE_CORRIDOR_DISPLAY && ctx->op != RB_OP_NATIVE_PLOT_DELAY_STATION_FILTER &&
+        ctx->op != RB_OP_NATIVE_PARTNER_MODE_STATUS && observation != (g_observe_root[0] != 0)) {
         write_error_json(&ctx->response, ctx->id_val, "OP_NOT_ALLOWED", "operation is outside the owned session mode");
+        return;
+    }
+    if (ctx->op != RB_OP_HEALTH &&
+        ((ctx->op != RB_OP_NATIVE_OTML_EXPORT && native_otml_export_pending()) ||
+         (ctx->op != RB_OP_NATIVE_NETVISIO_EXPORT && native_netvisio_export_pending()) ||
+         (ctx->op != RB_OP_NATIVE_COURSE_CORRIDOR && native_course_corridor_pending()) ||
+         (ctx->op != RB_OP_NATIVE_RTSE_OTD_EXPORT && native_rtse_otd_export_pending()) ||
+         (ctx->op != RB_OP_NATIVE_TRENO_COURSE_IMPORT && native_treno_course_import_pending()) ||
+         (ctx->op != RB_OP_NATIVE_TRAFIT_COURSES_EXPORT && native_trafit_courses_export_pending()) ||
+         (ctx->op != RB_OP_NATIVE_TRAFIT_NETWORK_EXPORT && native_trafit_network_export_pending()) ||
+         (ctx->op != RB_OP_NATIVE_TRENO_BUNDLE_EXPORT && native_treno_bundle_export_pending()) ||
+         (ctx->op != RB_OP_NATIVE_WORKSHEET_CLIPBOARD && worksheet_clip_route_cut_pending()) ||
+         (ctx->op != RB_OP_NATIVE_PREFERENCES_SESSION && (g_pref_export.state == 1 || g_pref_export.state == 2)))) {
+        write_error_json(&ctx->response, ctx->id_val, "NATIVE_SAVE_PANEL_PENDING",
+                         "Complete the open original import, export, or Cut confirmation before another editing operation");
+        return;
+    }
+    if ((g_train_braking_used || g_course_itinerary_search_used) && ctx->op != RB_OP_HEALTH) {
+        write_error_json(&ctx->response, ctx->id_val, "OP_NOT_ALLOWED", "Close the dedicated one-shot native session");
         return;
     }
     switch (ctx->op) {
@@ -1877,14 +3283,187 @@ static void dispatch_op_body(void *raw_ctx)
     case RB_OP_SET_END_ATTRS: handle_set_end_attrs(ctx); break;
     case RB_OP_MERGE_ELEMENTS: handle_merge_elements(ctx); break;
     case RB_OP_RESET_ELEMENTS: handle_reset_elements(ctx); break;
+    case RB_OP_RELEASE_GROUP_DETECTORS: handle_release_group_detectors(ctx); break;
     case RB_OP_SET_EXCLUSION_LINK: handle_set_exclusion_link(ctx); break;
     case RB_OP_DELETE_GRAPHIC: handle_delete_graphic(ctx); break;
     case RB_OP_SEARCH_AND_FETCH_ROUTES: handle_search_and_fetch_routes(ctx); break;
     case RB_OP_READ_SIMULATION_ELEMENTS: handle_read_simulation_elements(ctx); break;
     case RB_OP_STEP_SIMULATION: handle_step_simulation(ctx); break;
+    case RB_OP_SIGNAL_STOP_BREAKPOINT: handle_signal_stop_breakpoint(ctx); break;
+    case RB_OP_MANUAL_EDGE_STATE: handle_manual_edge_state(ctx); break;
+    case RB_OP_MANUAL_SIGNAL_STATE: handle_manual_signal_state(ctx); break;
+    case RB_OP_MANUAL_TURNOUT_POSITION: handle_manual_turnout_position(ctx); break;
+    case RB_OP_MANUAL_COURSE_CONTROL: handle_manual_course_control(ctx); break;
+    case RB_OP_SIMULATION_OUTPUT_SETTINGS: handle_simulation_output_settings(ctx); break;
+    case RB_OP_CALCULATE_TRAIN_BRAKING: handle_calculate_train_braking(ctx); break;
+    case RB_OP_IMPORT_INFRAATLAS_ROUTES: handle_import_infraatlas_routes(ctx); break;
+    case RB_OP_ADJUST_ACTUAL_TIMETABLE: handle_adjust_actual_timetable(ctx); break;
+    case RB_OP_SIMULATION_TIME_RATIO: handle_simulation_time_ratio(ctx); break;
+    case RB_OP_ADOPT_OPEN_WORKSHEET: handle_adopt_open_worksheet(ctx); break;
+    case RB_OP_CHECKPOINT_OPEN_WORKSHEET: handle_checkpoint_open_worksheet(ctx); break;
+    case RB_OP_LOCATE_WORKSHEET_GRAPHICS: handle_locate_worksheet_graphics(ctx); break;
+    case RB_OP_DRIVE_SIM_COURSE: handle_drive_sim_course(ctx); break;
+    case RB_OP_SWITCH_DEFAULTS_FROM_ACTUAL: handle_switch_defaults_from_actual(ctx); break;
+    case RB_OP_SEARCH_COURSE_ITINERARIES: handle_search_course_itineraries(ctx); break;
+    case RB_OP_CONFIGURE_SIGNAL_DISPLAY: handle_configure_signal_display(ctx); break;
+    case RB_OP_NATIVE_TIMETABLE_DISPLAY: handle_native_timetable_display(ctx); break;
+    case RB_OP_FORMATION_CURVES: handle_formation_curves(ctx); break;
+    case RB_OP_WORKSHEET_DIAGNOSTIC_MARKERS: handle_worksheet_diagnostic_markers(ctx); break;
+    case RB_OP_NATIVE_OCCUPATION_TABLE: handle_native_occupation_table(ctx); break;
+    case RB_OP_NATIVE_MESSAGES: handle_native_messages(ctx); break;
+    case RB_OP_WORKSHEET_CANVAS_METRICS: handle_worksheet_canvas_metrics(ctx); break;
+    case RB_OP_WORKSHEET_PROPERTY_LABELS: handle_worksheet_property_labels(ctx); break;
+    case RB_OP_WORKSHEET_DOCUMENT_ACTION: handle_worksheet_document_action(ctx); break;
+    case RB_OP_WORKSHEET_SELECTION: handle_worksheet_selection(ctx); break;
+    case RB_OP_NATIVE_POWER_PLOT: handle_native_power_plot(ctx); break;
+    case RB_OP_NATIVE_WORKSHEET_PLOT_SNAPSHOT: handle_native_worksheet_plot_snapshot(ctx); break;
+    case RB_OP_SAVE_ALL_DOCUMENTS: handle_save_all_documents(ctx); break;
+    case RB_OP_EXPORT_ALL_DATABASES: handle_export_all_databases(ctx); break;
+    case RB_OP_WORKSHEET_TRANSFORM: handle_worksheet_transform(ctx); break;
+    case RB_OP_WORKSHEET_CONNECT_SELECTED_VERTICES: handle_worksheet_connect_selected_vertices(ctx); break;
+    case RB_OP_COURSE_ROUTE_DISPATCH: handle_course_route_dispatch(ctx); break;
+    case RB_OP_DEPOT_DIAGRAM_EXPORT: handle_depot_diagram_export(ctx); break;
+    case RB_OP_CLOSE_LIVE_DOCUMENT: handle_close_live_document(ctx); break;
+    case RB_OP_CREATE_NATIVE_BALISE: handle_create_native_balise(ctx); break;
+    case RB_OP_NATIVE_DOCUMENT_SETS: handle_native_document_sets(ctx); break;
+    case RB_OP_NATIVE_DOCUMENT_PRINT: handle_native_document_print(ctx); break;
+    case RB_OP_NATIVE_CORRIDOR_DISPLAY: handle_native_corridor_display(ctx); break;
+    case RB_OP_NATIVE_COURSE_CORRIDOR: handle_native_course_corridor(ctx); break;
+    case RB_OP_NATIVE_COURSE_UPDATE: handle_native_course_update(ctx); break;
+    case RB_OP_NATIVE_TIMETABLE_SYNC: handle_native_timetable_sync(ctx); break;
+    case RB_OP_NATIVE_TIMETABLE_ADD: handle_native_timetable_add(ctx); break;
+    case RB_OP_NATIVE_TIMETABLE_FUNCTION: handle_native_timetable_function(ctx); break;
+    case RB_OP_NATIVE_TIMETABLE_FUNCTION_CONNECTIONS: handle_native_timetable_function_connections(ctx); break;
+    case RB_OP_NATIVE_PATH_RETIREMENT: handle_native_path_retirement(ctx); break;
+    case RB_OP_NATIVE_ROUTE_RETIREMENT: handle_native_route_retirement(ctx); break;
+    case RB_OP_NATIVE_ITINERARY_RETIREMENT: handle_native_itinerary_retirement(ctx); break;
+    case RB_OP_NATIVE_DELAY_DISTRIBUTION_EXPORT: handle_native_delay_distribution_export(ctx); break;
+    case RB_OP_NATIVE_TIMETABLE_MARKER: handle_native_timetable_marker(ctx); break;
+    case RB_OP_WORKSHEET_DISPLAY: handle_worksheet_display(ctx); break;
+    case RB_OP_WORKSHEET_REGION_SELECTION: handle_worksheet_region_selection(ctx); break;
+    case RB_OP_NATIVE_WINDOW_LAYOUT: handle_native_window_layout(ctx); break;
+    case RB_OP_NATIVE_PLOT_DELAY_STATION_FILTER: handle_native_plot_delay_station_filter(ctx); break;
+    case RB_OP_NATIVE_PLOT_LEGEND_GROUP: handle_native_plot_legend_group(ctx); break;
+    case RB_OP_NATIVE_OTT_DELAY_GROUPS: handle_native_ott_delay_groups(ctx); break;
+    case RB_OP_NATIVE_OTT_DELAY_PANEL: handle_native_ott_delay_panel(ctx); break;
+    case RB_OP_NATIVE_PROTIM_FILTER: handle_native_protim_filter(ctx); break;
+    case RB_OP_NATIVE_PROTIM_ROUNDTRIP: handle_native_protim_roundtrip(ctx); break;
+    case RB_OP_NATIVE_PRIVATE_FONT_PASTEBOARD: handle_native_private_font_pasteboard(ctx); break;
+    case RB_OP_NATIVE_PRIVATE_WORKSHEET_PASTEBOARD: handle_native_private_worksheet_pasteboard(ctx); break;
+    case RB_OP_NATIVE_GMODEL_DATABASE: handle_native_gmodel_database(ctx); break;
+    case RB_OP_NATIVE_LEGACY_INFRASTRUCTURE_PICKER_CANCEL: handle_native_legacy_infrastructure_picker_cancel(ctx); break;
+    case RB_OP_NATIVE_TRANSRAPID_STOCK_EXPORT: handle_native_transrapid_stock_export(ctx); break;
+    case RB_OP_NATIVE_TRANSRAPID_STOCK_IMPORT: handle_native_transrapid_stock_import(ctx); break;
+    case RB_OP_NATIVE_BANVERKET_STOCK_IMPORT: handle_native_banverket_stock_import(ctx); break;
+    case RB_OP_NATIVE_ETC_STOCK_IMPORT: handle_native_etc_stock_import(ctx); break;
+    case RB_OP_NATIVE_MVP_STOCK_IMPORT: handle_native_mvp_stock_import(ctx); break;
+    case RB_OP_NATIVE_SIMON_STOCK_IMPORT: handle_native_simon_stock_import(ctx); break;
+    case RB_OP_NATIVE_WORKSHEET_FONT_RANGE: handle_native_worksheet_font_range(ctx); break;
+    case RB_OP_NATIVE_DOCUMENT_BATCH: handle_native_document_batch(ctx); break;
+    case RB_OP_NATIVE_RECENT_DOCUMENTS_REOPEN_FIXTURE: handle_native_recent_documents_reopen_fixture(ctx); break;
+    case RB_OP_MERGE_NATIVE_RWS_ROUTE: handle_merge_native_rws_route(ctx); break;
+    case RB_OP_NATIVE_MOVEMENT_TABLE: handle_native_movement_table(ctx); break;
+    case RB_OP_EXPORT_NATIVE_WORKSHEET_SELECTION: handle_export_native_worksheet_selection(ctx); break;
+    case RB_OP_CAPTURE_FOCUSED_WORKSHEET: handle_capture_focused_worksheet(ctx); break;
+    case RB_OP_WORKSHEET_LAYER_ORDER: handle_worksheet_layer_order(ctx); break;
+    case RB_OP_NATIVE_TRENO_COURSES: handle_native_treno_courses(ctx); break;
+    case RB_OP_LIVE_WORKSHEET_SESSION: handle_live_worksheet_session(ctx); break;
+    case RB_OP_NATIVE_OTML_EXPORT: handle_native_otml_export(ctx); break;
+    case RB_OP_NATIVE_NETVISIO_EXPORT: handle_native_netvisio_export(ctx); break;
+    case RB_OP_NATIVE_TRENO_COURSE_IMPORT: handle_native_treno_course_import(ctx); break;
+    case RB_OP_NATIVE_TRAFIT_COURSES_EXPORT: handle_native_trafit_courses_export(ctx); break;
+    case RB_OP_NATIVE_TRAFIT_NETWORK_EXPORT: handle_native_trafit_network_export(ctx); break;
+    case RB_OP_NATIVE_TRENO_NETWORK_EXPORT: handle_native_treno_network_export(ctx); break;
+    case RB_OP_NATIVE_TRENO_BUNDLE_EXPORT: handle_native_treno_bundle_export(ctx); break;
+    case RB_OP_NATIVE_TRENO_NETWORK_IMPORT: handle_native_treno_network_import(ctx); break;
+    case RB_OP_NATIVE_TRAFIT_NETWORK_IMPORT: handle_native_trafit_network_import(ctx); break;
+    case RB_OP_NATIVE_AEPLAN_MODE: handle_native_aeplan_mode(ctx); break;
+    case RB_OP_NATIVE_AEPLAN_STOCK_IMPORT: handle_native_aeplan_stock_import(ctx); break;
+    case RB_OP_NATIVE_AEPLAN_STOCK_SAVE: handle_native_aeplan_stock_save(ctx); break;
+    case RB_OP_NATIVE_AEPLAN_STOCK_EXPORT: handle_native_aeplan_stock_export(ctx); break;
+    case RB_OP_NATIVE_PARTNER_MODE_STATUS: handle_native_partner_mode_status(ctx); break;
+    case RB_OP_NATIVE_PULS_PANELS: handle_native_puls_panels(ctx); break;
+    case RB_OP_NATIVE_DELETE_WITH_SHIFT: handle_native_delete_with_shift(ctx); break;
+    case RB_OP_NATIVE_LIVE_DOCUMENT_EDIT: handle_native_live_document_edit(ctx); break;
+    case RB_OP_OPEN_GMODEL_DOCUMENT: handle_open_gmodel_document(ctx); break;
+    case RB_OP_NATIVE_ITINERARY_DOCUMENTS: handle_native_itinerary_documents(ctx); break;
+    case RB_OP_NATIVE_CONFLICT_CATEGORIES: handle_native_conflict_categories(ctx); break;
+    case RB_OP_NATIVE_RTSE_OTD_EXPORT: handle_native_rtse_otd_export(ctx); break;
+    case RB_OP_NATIVE_OPN_ATTACHMENT_EXPORT: handle_native_opn_attachment_export(ctx); break;
+    case RB_OP_NATIVE_WORKSHEET_CLIPBOARD: handle_native_worksheet_clipboard(ctx); break;
+    case RB_OP_NATIVE_PREFERENCES_SESSION: handle_native_preferences_session(ctx); break;
     default:
         write_error_json(&ctx->response, ctx->id_val, "OP_NOT_ALLOWED", "operation is not in the fixed runtime allowlist");
         break;
+    }
+}
+
+static int rb_seh_filter(EXCEPTION_POINTERS *ep, DWORD *out_code, void **out_addr,
+                         void **out_frames, unsigned *out_frame_count)
+{
+    unsigned count = 0;
+    if (ep && ep->ExceptionRecord) {
+        *out_code = ep->ExceptionRecord->ExceptionCode;
+        *out_addr = ep->ExceptionRecord->ExceptionAddress;
+    }
+#if defined(_M_IX86)
+    if (ep && ep->ContextRecord && out_frames && out_frame_count) {
+        DWORD ebp = ep->ContextRecord->Ebp;
+        DWORD prev = 0;
+        __try {
+            while (count < 16u && ebp >= 0x10000u && (ebp & 3u) == 0u && ebp > prev &&
+                   (prev == 0u || ebp - prev < 0x100000u)) {
+                DWORD next_ebp = *(const DWORD *)(uintptr_t)ebp;
+                DWORD ret_addr = *(const DWORD *)(uintptr_t)(ebp + 4u);
+                if (!ret_addr) break;
+                out_frames[count++] = (void *)(uintptr_t)ret_addr;
+                prev = ebp;
+                ebp = next_ebp;
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+        *out_frame_count = count;
+    }
+#endif
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
+static void format_addr_mod(void *addr, char *out, size_t cap)
+{
+    HMODULE mod = NULL;
+    WCHAR mod_path[MAX_PATH];
+    char mod_name[96];
+    if (addr &&
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCWSTR)addr, &mod) &&
+        mod && GetModuleFileNameW(mod, mod_path, MAX_PATH) > 0) {
+        const WCHAR *base_name = wcsrchr(mod_path, L'\\');
+        unsigned long rva = (unsigned long)((const BYTE *)addr - (const BYTE *)mod);
+        base_name = base_name ? base_name + 1 : mod_path;
+        if (!WideCharToMultiByte(CP_UTF8, 0, base_name, -1, mod_name, (int)sizeof(mod_name), NULL, NULL)) {
+            _snprintf_s(mod_name, sizeof(mod_name), _TRUNCATE, "module");
+        }
+        _snprintf_s(out, cap, _TRUNCATE, "%s+0x%lX", mod_name, rva);
+        return;
+    }
+    _snprintf_s(out, cap, _TRUNCATE, "0x%p", addr);
+}
+
+static void format_seh_detail(DWORD code, void *addr, void *const *frames, unsigned frame_count,
+                              char *out, size_t cap)
+{
+    char loc[128];
+    size_t used = 0;
+    unsigned i;
+    format_addr_mod(addr, loc, sizeof(loc));
+    used = (size_t)_snprintf_s(out, cap, _TRUNCATE, "native execution raised Win32 SEH 0x%08lX at %s",
+                               (unsigned long)code, loc);
+    for (i = 0; i < frame_count && used + 8u < cap; ++i) {
+        int added;
+        format_addr_mod(frames[i], loc, sizeof(loc));
+        added = _snprintf_s(out + used, cap - used, _TRUNCATE, " <- %s", loc);
+        if (added <= 0) break;
+        used += (size_t)added;
     }
 }
 
@@ -1895,6 +3474,10 @@ static void execute_on_ui_thread(RbExecCtx *ctx)
     RbException ot_err;
     int invoked = -1;
     int seh_caught = 0;
+    DWORD seh_code = 0;
+    void *seh_addr = NULL;
+    void *seh_frames[16];
+    unsigned seh_frame_count = 0;
     char ex_name_utf8[96];
     char ex_reason_utf8[200];
 
@@ -1914,10 +3497,16 @@ static void execute_on_ui_thread(RbExecCtx *ctx)
     g_in_rpc_call = 1;
     __try {
         invoked = rb_exception_invoke(dispatch_op_body, ctx, &ot_err);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    } __except (rb_seh_filter(GetExceptionInformation(), &seh_code, &seh_addr, seh_frames, &seh_frame_count)) {
         seh_caught = 1;
     }
     g_in_rpc_call = 0;
+    if (ctx->infraatlas_file && ctx->infraatlas_file != INVALID_HANDLE_VALUE) CloseHandle(ctx->infraatlas_file);
+    ctx->infraatlas_file = NULL;
+    if (ctx->worksheet_revert_guard && ctx->worksheet_revert_guard != INVALID_HANDLE_VALUE) {
+        CloseHandle(ctx->worksheet_revert_guard);
+    }
+    ctx->worksheet_revert_guard = NULL;
     if (!seh_caught && invoked == 0 && ot_err.exception) {
         __try {
             read_nsstring_utf8(SEND0(ot_err.exception, "name"), ex_name_utf8, sizeof(ex_name_utf8));
@@ -1933,9 +3522,10 @@ static void execute_on_ui_thread(RbExecCtx *ctx)
     }
 
     if (seh_caught) {
+        char seh_msg[768];
+        format_seh_detail(seh_code, seh_addr, seh_frames, seh_frame_count, seh_msg, sizeof(seh_msg));
         rb_jbuf_free(&ctx->response);
-        write_error_json(&ctx->response, ctx->id_val, "NATIVE_SEH_FAULT",
-                         "native execution raised a Win32 structured exception");
+        write_error_json(&ctx->response, ctx->id_val, "NATIVE_SEH_FAULT", seh_msg);
     } else if (invoked == 0) {
         char ex_msg[320];
         if (ex_name_utf8[0] && ex_reason_utf8[0]) {
@@ -2431,6 +4021,11 @@ static int prepare(void)
         RB_BIND(g_get_ivar, "class_getInstanceVariable", Ivar *(__cdecl *)(Class, const char *))
         RB_BIND(g_objc_send, "objc_msgSend", void (__cdecl *)(void))
 #undef RB_BIND
+        g_nsapp_ptr = (Id *)GetProcAddress(appkit, "NSApp");
+        if (!g_nsapp_ptr) {
+            fail_bridge("Missing AppKit NSApp export");
+            return -1;
+        }
         g_bound = 1;
     }
     for (idx = 0; idx < RB_CLASS_COUNT; ++idx) {
@@ -2506,12 +4101,20 @@ static int prepare(void)
     rb_policy_init(&g_policy, token_a, GetCurrentThreadId());
     {
         DWORD len = GetEnvironmentVariableW(L"OTRB_OBSERVE", g_observe_root, RB_MAX_PATH_LEN);
+        WCHAR gui_mode[2];
+        DWORD gui_len = GetEnvironmentVariableW(L"OTRB_GUI_RUNFILE", gui_mode, 2);
         WCHAR *slash;
         DWORD i;
         if (len >= RB_MAX_PATH_LEN) {
             fail_bridge("Observation run path is too long");
             return -1;
         }
+        if (gui_len && (gui_len != 1 || (gui_mode[0] != L'1' && gui_mode[0] != L'2') || !len ||
+                        !WideCharToMultiByte(CP_ACP, 0, g_observe_root, -1, g_gui_runfile, RB_MAX_PATH_LEN, NULL, NULL))) {
+            fail_bridge("Owned GUI run path is invalid");
+            return -1;
+        }
+        g_gui_ott_run = gui_len == 1 && gui_mode[0] == L'2';
         if (len) {
             for (i = 0; i < len; ++i) if (g_observe_root[i] == L'/') g_observe_root[i] = L'\\';
             slash = wcsrchr(g_observe_root, L'\\');
@@ -2527,7 +4130,7 @@ static int prepare(void)
         WCHAR otd_mode[2];
         DWORD len = GetEnvironmentVariableW(L"OTRB_OTD", otd_mode, 2);
         if (len) {
-            if (len != 1 || otd_mode[0] != L'1' || !g_observe_root[0] ||
+            if (len != 1 || otd_mode[0] != L'1' || !g_observe_root[0] || g_gui_runfile[0] ||
                 !install_otd_loopback_guard(base)) {
                 fail_bridge("Owned OTD IPv4 loopback guard could not be installed");
                 return -1;
@@ -2539,17 +4142,80 @@ static int prepare(void)
             g_otd_refusal_until = g_otd_refusal_from + 674u;
         }
     }
-    if (!start_dispatch_and_pipe(token_a)) {
+    {
+        WCHAR puls_mode[2];
+        DWORD length = GetEnvironmentVariableW(L"OTRB_PULS_INSPECT", puls_mode, _countof(puls_mode));
+        if (length && (length != 1 || puls_mode[0] != L'1' || g_observe_root[0])) {
+            fail_bridge("Owned PULS inspection session is invalid");
+            return -1;
+        }
+        g_puls_inspection = length != 0;
+    }
+    {
+        WCHAR domain[_countof(g_expected_defaults_domain)];
+        DWORD length = GetEnvironmentVariableW(L"OTRB_EXPECTED_DEFAULTS_DOMAIN", domain, _countof(domain)), i;
+        if (length >= _countof(domain) || (g_gui_ott_run && !length) ||
+            (length && (length <= 4u || wcsncmp(domain, L"OTAI", 4u)))) {
+            fail_bridge("A unique verified isolated OpenTrack defaults domain is required");
+            return -1;
+        }
+        for (i = 0; i < length; ++i) {
+            WCHAR ch = domain[i];
+            if (!((ch >= L'a' && ch <= L'z') || (ch >= L'A' && ch <= L'Z') ||
+                  (ch >= L'0' && ch <= L'9') || ch == L'-')) {
+                fail_bridge("Isolated OpenTrack defaults domain must be ASCII");
+                return -1;
+            }
+            g_expected_defaults_domain[i] = (char)ch;
+        }
+    }
+    _snprintf_s(g_session_token, sizeof(g_session_token), _TRUNCATE, "%s", token_a);
+    g_status = 2;
+    return 0;
+
+mismatch:
+    fail_bridge("Objective-C class, ivar, method RVA/type/prefix contract mismatch");
+    return -1;
+}
+
+static int complete_startup_if_ready(void)
+{
+    if (!g_otd_startup_refusal_seen) {
+        Class ns_app_cls = g_lookup("NSApplication");
+        Ivar *flags_ivar = ns_app_cls ? g_get_ivar(ns_app_cls, "_appFlags") : NULL;
+        Ivar *delegate_ivar = ns_app_cls ? g_get_ivar(ns_app_cls, "_delegate") : NULL;
+        int ready = 0;
+        if (!g_nsapp_ptr || !flags_ivar || !delegate_ivar) return 0;
+        __try {
+            Id nsapp = *g_nsapp_ptr;
+            if (nsapp) {
+                BYTE flags = *((const BYTE *)nsapp + flags_ivar->offset);
+                if (flags & 0x08u) {
+                    Id controller = *(const Id *)((const BYTE *)nsapp + delegate_ivar->offset);
+                    if (controller &&
+                        SEND0(controller, "preferencesController") &&
+                        SEND0(controller, "simController") &&
+                        SEND0(controller, "simulation")) {
+                        ready = 1;
+                    }
+                }
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            ready = 0;
+        }
+        if (!ready) return 0;
+    }
+    if (g_expected_defaults_domain[0] && !isolated_defaults_match()) {
+        fail_bridge("Original Foundation did not select the expected isolated defaults domain");
+        return -1;
+    }
+    if (!start_dispatch_and_pipe(g_session_token)) {
         fail_bridge("Failed to initialize UI dispatch window or named pipe server");
         return -1;
     }
     g_status = 1;
     signal_status(L"Ready");
     return 1;
-
-mismatch:
-    fail_bridge("Objective-C class, ivar, method RVA/type/prefix contract mismatch");
-    return -1;
 }
 
 __declspec(dllexport) LRESULT CALLBACK BridgeMessageHook(int code, WPARAM wp, LPARAM lp)
@@ -2557,6 +4223,7 @@ __declspec(dllexport) LRESULT CALLBACK BridgeMessageHook(int code, WPARAM wp, LP
     if (code >= 0 && wp == PM_REMOVE) {
         MSG *message = (MSG *)lp;
         if (g_status == 0) (void)prepare();
+        if (g_status == 2) (void)complete_startup_if_ready();
         if (g_status != 1 && message &&
             ((message->message >= WM_KEYFIRST && message->message <= WM_KEYLAST) ||
              (message->message >= WM_MOUSEFIRST && message->message <= WM_MOUSELAST) ||

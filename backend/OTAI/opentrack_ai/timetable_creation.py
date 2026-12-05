@@ -1,5 +1,6 @@
 """Original new-timetable station selection and current Category defaults."""
 import math
+from functools import partial
 
 from .archive import APIError,w
 from .models import TimetableStop
@@ -7,72 +8,19 @@ from .native_records import timetable_record
 from .operations import Definitions
 from .railml_values import f32
 from .rolling_stock import category_record,require_current_category
-from .topology import Topology,MAIN_SIGNAL_TYPES
+from .topology import Topology
 from .drafts import set_text,text
+from .current_archive import timetable_station_selection as selection
 from opentrack_train_schema import train_items
 from opentrack_station_schema import station_items
 
-HALT_SIGNAL_TYPES={6,8,9,10,11,16,17,18,19,20,21,*range(28,39),51,52}
-MAX_SCANNED_ENDS=100000
-
-
-def station_sign(end):
-    model=end.contents[12].value
-    return w.string(model.contents[7].value) if model is not None else ''
-
-
-def is_station_vertex(end):return w.kind(end)=='OTStationEndModel'
-
-
-def halt_or_exit(end):
-    signal=end.contents[11].value
-    if signal is None:return False
-    signal_type,main_type=signal.contents[8].values[:2]
-    return signal_type in HALT_SIGNAL_TYPES or signal_type in MAIN_SIGNAL_TYPES and main_type==4
-
-
-def select_station_ends(sequences,ends):
-    """Native candidates and backwards duplicate cleanup, preserving revisits."""
-    candidates=[];raw_count=0;missing=[]
-    if sequences:
-        first=sequences[0][0] if sequences[0] else None
-        if first is not None and ends[first].contents[12].value is not None:candidates.append(first)
-    for sequence in sequences:
-        raw_count+=len(sequence)
-        if raw_count>MAX_SCANNED_ENDS:raise APIError('GENERATION_SIZE','A timetable station walk supports at most 100000 referenced Ends.')
-        for node in sequence:
-            end=ends[node]
-            if is_station_vertex(end) or station_sign(end) and halt_or_exit(end):candidates.append(node)
-    # Preserve the actual reverse, identity-based removal, including aliases
-    # from a revisited vertex. A group-by-sign approximation is not equivalent.
-    selected=list(candidates);index=len(selected)-1;last=None
-    while index>=0:
-        node=selected[index];end=ends[node];sign=station_sign(end)
-        if not sign:
-            if is_station_vertex(end):missing.append(list(node))
-            selected.pop(index)
-        elif last is not None and sign==station_sign(ends[last]):
-            if is_station_vertex(end):
-                same=[at for at,value in enumerate(selected) if ends[value] is ends[last]]
-                if same:selected.pop(same[-1])
-                last=node
-            else:selected.pop(index)
-        else:last=node
-        index-=1
-    warnings=[]
-    if missing:warnings.append({'code':'STATION_VERTEX_WITHOUT_SIGN','count':len(missing),'nodes_preview':missing[:20]})
-    if not selected:warnings.append({'code':'TIMETABLE_NO_STATIONS','details':'The original station selection produced no rows.'})
-    return selected,{'scanned_ends':raw_count,'candidate_count':len(candidates),'selected_rows':len(selected),'warnings':warnings}
-
-
-def track_id(node,ends,policy):
-    end=ends[node];related=ends[(node[0],end.contents[8].value)]
-    if policy==1:
-        return next((w.string(obj.contents[18].value) for obj in [end,related] if obj.contents[18].value and w.string(obj.contents[18].value)), '')
-    if policy==2:
-        return next((w.string(edge.contents[19].value) for obj in [end,related] for index in [9,10]
-            if (edge:=obj.contents[index].value) is not None and edge.contents[19].value and w.string(edge.contents[19].value)), '')
-    return ''
+HALT_SIGNAL_TYPES = selection.HALT_SIGNAL_TYPES
+MAX_SCANNED_ENDS = selection.MAX_SCANNED_ENDS
+station_sign = partial(selection.station_sign, codec=w)
+is_station_vertex = partial(selection.is_station_vertex, codec=w)
+halt_or_exit = selection.halt_or_exit
+select_station_ends = partial(selection.select_station_ends, codec=w)
+track_id = partial(selection.track_id, codec=w)
 
 
 def itinerary_sequences(project,name,traces,definitions):

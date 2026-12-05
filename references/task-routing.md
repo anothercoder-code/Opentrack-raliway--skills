@@ -22,6 +22,8 @@ registered with explicit blocked handlers in this release.
 | Information-only operations or supplied graph compilation | `opentrack_prepare_operations`, `opentrack_compile_route_bundle`; [bundles](generation-bundles.md), [route compiler](generation-routes.md). Their old native apply specification names a currently disabled writer |
 | Current connections | Discover the current record/batch interfaces and their exact write scope; [connection reference](connection-commands.md) is not proof every historical batch action is enabled |
 | Rolling stock, curves, XML/RailML or timetable export | Select the actually discovered inspection/exchange operation and its dependency/read/write scope; see [archive index](archive-interface-index.md) |
+| Original Treno, trafIT, AePlan or GModel exchange | [Native information exchange](information-exchange.md), including exact hash-bound inputs and the direct operations that explicitly require native launch |
+| Authorized live GUI simulation, worksheet, document, corridor/timetable or partner operations | Discover `railway.live_*` capabilities and call the 25 direct `ai`-profile live tools with `allow_native_launch=true`; see [native GUI ledger](coverage/gui-operation-parity-20261130.md) |
 | Missing services or departures | [Workflows](workflows.md); diagnose actual bindings before adding duplicate definitions |
 | Saved results / native simulation / software Train Diagram | [Acceptance levels](acceptance-levels.md), [native contracts](native-contracts.md), [native running diagram](native-running-diagram.md) |
 | Function/schema investigation | `opentrack_read_function` or schema/evidence tools within their actual availability; [coverage](coverage-and-evidence.md). Metadata or decompiled text is not a callable method |
@@ -29,10 +31,13 @@ registered with explicit blocked handlers in this release.
 When the discovered `ai` profile is available, start with its semantic
 capability, planning, inspection, reality-station and bound-evidence entries,
 then use the task table to resolve the underlying implementation contracts.
-The `ai` profile currently exposes 29 entrypoints covering 19 semantic
-capabilities and 66 reviewed publication writers (65 hidden low-level writers
-reachable through the hash-bound publication gateway and orchestrator, plus
-`opentrack_preview_consist_workflow` directly visible).
+The `ai` profile currently exposes 119 entrypoints covering 27 semantic
+capabilities (including 5 `railway.live_*` native GUI capabilities covering all
+120/120 allowlisted bridge operations plus lamp capture), 148 reviewed
+publication writers and 82 reviewed readers (147 hidden low-level writers and
+77 standalone readers reachable through the hash-bound publication gateway and
+orchestrator). Live counts come from
+[AI toolbox status](coverage/ai-toolbox-status.json).
 
 | Semantic operation | Tool |
 |---|---|

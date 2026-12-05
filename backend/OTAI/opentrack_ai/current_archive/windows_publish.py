@@ -17,7 +17,6 @@ from contextlib import contextmanager
 import hashlib
 import ntpath
 from pathlib import Path, PureWindowsPath
-import sys
 import time
 import uuid
 

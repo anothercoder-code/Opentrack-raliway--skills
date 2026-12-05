@@ -5,7 +5,7 @@ from .multi_document.core import need
 from .saved_cross_document_reroute import _edge_key, _end_key, _walk_crossing
 from .saved_crossing_dependencies import (exclusion_reviews, prepare_exclusions, transfer_occupation_groups,
                                            validate_exclusion_movements, verify_transfers, write_exclusions)
-from .saved_geometry import _movement_manifest, model_id, project_from, set_vertex_details, transform
+from .saved_geometry import _movement_manifest, model_id, project_from, transform
 from .zero_generation.topology import flt
 
 
@@ -83,7 +83,8 @@ def _turnout_state(project, end_key):
     edges = [model_id(end.contents[field].value) for field in (9, 10)]
     branch = end.contents[22].value
     need(branch in (0, 1), 'The turnout default leg is outside the verified native settings')
-    return {'edge_ids': edges, 'default_edge_id': edges[branch], 'switch_time_s': float(end.contents[21].value)}
+    facing = project.model(project.related(end_key))
+    return {'edge_ids': edges, 'default_edge_id': edges[branch], 'switch_time_s': float(facing.contents[21].value)}
 
 
 def _update_turnouts(original, staged, operation, selected_edges):
@@ -100,8 +101,9 @@ def _update_turnouts(original, staged, operation, selected_edges):
         need(before == _turnout_state(staged, key), 'Both reviewed turnout legs must remain available after reroute and retirement')
         target = item['default_edge_id']
         need(target in edges, 'The requested default must be one of the two retained native turnout legs')
-        set_vertex_details(staged, key[0], {'end_id': key[1], 'both_halves': False,
-                           'changes': {'switch_time_s': item['switch_time_s'], 'default_second_leg': target == edges[1]}})
+        facing = staged.model(staged.related(key))
+        facing.contents[21].value = flt(item['switch_time_s'], 'Switch time')
+        staged.model(key).contents[22].value = int(target == edges[1])
         reviewed[key] = {'end': key, 'before': before, 'after': _turnout_state(staged, key)}
     return reviewed
 

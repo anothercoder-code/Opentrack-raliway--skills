@@ -11,6 +11,7 @@ from .bundle_tools import CourseBundles, Source
 from .graphic_alignment import GraphicPlacement
 from .infrastructure_incidents.core import number_value
 from .itinerary_edit_tools import bound_dest_catalog, run_infrastructure_paths
+from .itinerary_lifecycle_tools import ReviewedCourseItineraryReplacement
 from .multi_document_tools import Ref
 from .next_tools import NextFunctions, Ordinal
 from .operation_tools import Name, RouteSelector
@@ -337,6 +338,19 @@ class VacatedBlockSafety(Input):
     downstream_member_end_ids: Annotated[list[Ordinal], Field(min_length=2, max_length=100)]
 
 
+class SignalRouteDisposition(Ref):
+    disposition: Literal['delete', 'retain_buffer_terminal', 'retain_traversal']
+
+
+class DeleteSavedSignal(Input):
+    action: Literal['delete_saved_signal']
+    end_id: Ordinal
+    signal_id: Ordinal
+    review_sha256: Annotated[StrictStr, Field(pattern=r'^[a-f0-9]{64}$')]
+    route_dispositions: Annotated[list[SignalRouteDisposition], Field(max_length=10000)]
+    retire_paths: Annotated[list[Ref], Field(max_length=10000)]
+
+
 class CreateMainSignal(Input):
     action: Literal['create_main_signal']
     end_id: Ordinal
@@ -545,12 +559,75 @@ class ResizeUsedTerminalPlatformSpan(TerminalPlatformResizeExtent, PlatformResiz
     action: Literal['resize_used_terminal_platform_span']
 
 
+class ReviewedMovementSpeedRebinding(Input):
+    name: Name
+    expected_target: Ref
+    replacement_target: Ref
+
+
+class CutOverlapRebinding(Input):
+    route: Ref
+    owner_end_id: Ordinal
+    expected_shunting: Ref
+    replacement: ReviewedTerminalOverlap | None
+
+
+class CutSavedRuleRouteRebinding(Input):
+    retired_route: Ref
+    replacement_route: Ref
+
+
+class CutInternalConnectorTargetRepair(Input):
+    document: Name
+    connector_end_ids: Annotated[list[Ordinal], Field(min_length=2, max_length=2)]
+    stored_target_documents: Annotated[list[Name], Field(min_length=2, max_length=2)]
+
+
+class ReviewedVertexCut(Input):
+    review_sha256: Annotated[StrictStr, Field(pattern=r'^[0-9a-f]{64}$')] | None = None
+    course_rebindings: list[ReviewedCourseItineraryReplacement] = Field(default_factory=list, max_length=4096)
+    span_incident_rebindings: SpanIncidentRebindings = Field(default_factory=list)
+    overlap_rebindings: list[CutOverlapRebinding] = Field(default_factory=list, max_length=100)
+    direct_incident_rebindings: list[ReviewedMovementSpeedRebinding] = Field(default_factory=list, max_length=100)
+    retire_shunting_itineraries: list[Name] = Field(default_factory=list, max_length=10000)
+    retire_connector_routes: list[Ref] = Field(default_factory=list, max_length=4096)
+    saved_rule_route_rebindings: list[CutSavedRuleRouteRebinding] = Field(default_factory=list, max_length=4096)
+    saved_rule_route_id_mode: Literal['route_name', 'compound'] | None = None
+    internal_connector_target_repairs: list[CutInternalConnectorTargetRepair] = Field(default_factory=list, max_length=512)
+
+    @model_validator(mode="after")
+    def unique_courses(self):
+        if len({item.course_id for item in self.course_rebindings}) != len(self.course_rebindings):
+            raise ValueError("Review each Course only once")
+        return self
+
+
 class CutDoubleVertex(Input):
     action: Literal['cut_double_vertex']
     end_id: Ordinal
     second_x: Coordinate
     second_y: Coordinate
     shapes: Source
+    reviewed_cut: ReviewedVertexCut | None = None
+
+
+class NativeCutGrid(Input):
+    x: Annotated[StrictInt, Field(ge=0, le=1073741823)]
+    y: Annotated[StrictInt, Field(ge=0, le=1073741823)]
+
+
+class CutDoubleVertices(Input):
+    action: Literal['cut_double_vertices']
+    selected_end_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=10000)]
+    grid: NativeCutGrid
+    shapes: Source
+    reviewed_cut: ReviewedVertexCut
+
+
+class MergeDoubleVertex(Input):
+    action: Literal['merge_double_vertex']
+    source_empty_end_id: Ordinal
+    target_empty_end_id: Ordinal
 
 
 class TrackEdgeRebinding(Input):
@@ -566,6 +643,16 @@ class TrackIncidentRebinding(Input):
 
 
 TrackIncidentRebindings = Annotated[list[TrackIncidentRebinding], Field(max_length=100)]
+
+
+class ContractDoubleVertex(Input):
+    action: Literal['contract_double_vertex']
+    end_id: Ordinal
+    expected_old_edge_ids: Annotated[list[Ordinal], Field(min_length=2, max_length=4)]
+    rebind_movements: StrictBool = False
+    allow_safety_regroup: StrictBool = False
+    track_incident_rebindings: TrackIncidentRebindings = Field(default_factory=list)
+    span_incident_rebindings: SpanIncidentRebindings = Field(default_factory=list)
 
 
 class CrossingInstrumentRebinding(Input):
@@ -725,6 +812,14 @@ class DrawingStyle(Input):
         return self
 
 
+class CreateDecoration(DrawingStyle):
+    action: Literal['create_decoration']
+    shape: Literal['line', 'rectangle', 'circle']
+    center_xy: Annotated[list[Coordinate], Field(min_length=2, max_length=2)]
+    width_points: Annotated[StrictInt | StrictFloat, Field(ge=0, le=50000, allow_inf_nan=False)]
+    height_points: Annotated[StrictInt | StrictFloat, Field(ge=0, le=50000, allow_inf_nan=False)]
+
+
 class EditDecoration(Input):
     action: Literal['edit_decoration']
     graphic_id: Ordinal
@@ -732,6 +827,36 @@ class EditDecoration(Input):
     delta_y: Coordinate = 0
     text: VertexName | None = None
     drawing_style: DrawingStyle | None = None
+
+
+class RotateDecoration(Input):
+    action: Literal['rotate_decoration']
+    graphic_id: Ordinal
+    delta_degrees: Literal[-90, 90]
+
+
+class DrawingSelection(Input):
+    selected_graphic_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=1000)]
+
+    @model_validator(mode='after')
+    def distinct_graphics(self):
+        if len(set(self.selected_graphic_ids)) != len(self.selected_graphic_ids):
+            raise ValueError('List each selected graphic once in original selection order')
+        return self
+
+
+class AlignSelectedGraphics(DrawingSelection):
+    action: Literal['align_selected_graphics']
+    mode: Literal['snap_to_grid', 'row', 'column']
+
+
+class ReorderGraphicLayers(DrawingSelection):
+    action: Literal['reorder_graphic_layers']
+    placement: Literal['front', 'back']
+
+
+class DeleteSavedDecorations(DrawingSelection):
+    action: Literal['delete_saved_decorations']
 
 
 class ImportDecoration(Input):
@@ -752,6 +877,11 @@ class MergeSafetyElements(Input):
 class ResetSafetyElement(Input):
     action: Literal['reset_safety_element']
     element_id: Ordinal
+
+
+class ResetSelectedSafetyElements(Input):
+    action: Literal['reset_selected_safety_elements']
+    selected_graphic_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=1000)]
 
 
 class CrossingSafetyElement(Input):
@@ -932,8 +1062,403 @@ class RerouteLocalJunctionTrackSpans(Input):
     retained_exclusion_links: Annotated[list[RetainedJunctionExclusion], Field(max_length=100)] = Field(default_factory=list)
     occupation_group_rebindings: Annotated[list[CrossingOccupationRebinding], Field(max_length=100)] = Field(default_factory=list)
     occupation_group_extensions: Annotated[list[JunctionOccupationExtension], Field(max_length=100)] = Field(default_factory=list)
+    instrument_edge_rebindings: InstrumentEdgeRebindings = Field(default_factory=list)
     span_incident_rebindings: SpanIncidentRebindings = Field(default_factory=list)
     map_itinerary_safety_margins: StrictBool = False
+
+
+PatchKey = Annotated[StrictStr, Field(pattern=r'^[A-Za-z][A-Za-z0-9_-]{0,63}$')]
+
+
+class NewJunctionEnd(Input):
+    vertex: PatchKey
+    half: Annotated[StrictInt, Field(ge=0, le=1)]
+
+
+JunctionEnd = Ordinal | NewJunctionEnd
+JunctionEdge = Ordinal | PatchKey
+
+
+class JunctionAttachment(Input):
+    end_id: Ordinal
+    expected_related_end_id: Ordinal
+    expected_edge_ids: Annotated[list[Ordinal], Field(max_length=2)]
+
+
+class JunctionVertex(Input):
+    key: PatchKey
+    x: Coordinate
+    y: Coordinate
+    orientation: Literal['horizontal', 'vertical']
+    names: Annotated[list[VertexName], Field(min_length=2, max_length=2)]
+
+
+class JunctionPatchEdge(Input):
+    key: PatchKey
+    end1: JunctionEnd
+    end2: JunctionEnd
+    length_m: Metres
+    radius_m: Annotated[Coordinate, Field(ge=0)] = 0
+    gradient_per_mille: Coordinate = 0
+    rack_rail: StrictBool = False
+    track_name: VertexName = ''
+    line_name: VertexName = ''
+    remark: VertexName = ''
+    speeds: Annotated[list[EdgeSpeed], Field(min_length=1, max_length=100)]
+
+
+class JunctionPatchTurnout(Input):
+    end: JunctionEnd
+    edge_order: Annotated[list[JunctionEdge], Field(min_length=2, max_length=2)]
+    default_edge: JunctionEdge
+    switch_time_s: Annotated[SwitchSeconds, Field(gt=0)]
+
+
+class JunctionSafetyGroup(Input):
+    ends: Annotated[list[JunctionEnd], Field(min_length=2, max_length=100)]
+
+
+class JunctionNewExclusion(Input):
+    source: JunctionEdge
+    target: JunctionEdge
+
+
+class JunctionMovedExclusion(Input):
+    old_source_edge_id: Ordinal
+    old_target_edge_id: Ordinal
+    new_source_edge_id: JunctionEdge
+    new_target_edge_id: JunctionEdge
+
+
+class JunctionPatchEdgeRebinding(Input):
+    old_edge_id: Ordinal
+    new_edge_ids: Annotated[list[JunctionEdge], Field(min_length=1, max_length=100)]
+
+
+class JunctionMovedOccupationGroup(Input):
+    name: Annotated[StrictStr, Field(min_length=1, max_length=200)]
+    expected_edge_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=10000)]
+    edge_rebindings: Annotated[list[JunctionPatchEdgeRebinding], Field(min_length=1, max_length=100)]
+
+
+class JunctionTrackIncidentRebinding(Input):
+    document: Name
+    name: Annotated[StrictStr, Field(min_length=1, max_length=200)]
+    expected_edge_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=256)]
+    edge_rebindings: Annotated[list[JunctionPatchEdgeRebinding], Field(min_length=1, max_length=100)]
+
+
+class JunctionInstrumentRebinding(Input):
+    instrument_id: Ordinal
+    expected_end_id: Ordinal
+    replacement_end: JunctionEnd | None = None
+    expected_edge_ids: Annotated[list[Ordinal], Field(max_length=10000)]
+    edge_rebindings: Annotated[list[JunctionPatchEdgeRebinding], Field(max_length=100)] = Field(default_factory=list)
+
+
+class JunctionMovedAnchor(Input):
+    old_end_id: Ordinal
+    new_end: JunctionEnd
+
+
+class JunctionPatchRouteAnchors(Input):
+    fragment_owner: ConnectorEnd
+    route: RouteSelector
+    anchors: Annotated[list[JunctionMovedAnchor], Field(min_length=1, max_length=100)]
+
+
+class JunctionPatchAlignment(Input):
+    start_end_id: Ordinal
+    old_edge_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=100)]
+    replacement_edges: Annotated[list[JunctionEdge], Field(min_length=1, max_length=100)]
+    expected_replacement_length_m: Metres
+    routes: Annotated[list[Ref], Field(max_length=100)] = Field(default_factory=list)
+    shuntings: Annotated[list[Ref], Field(max_length=100)] = Field(default_factory=list)
+    route_anchor_rebindings: Annotated[list[JunctionPatchRouteAnchors], Field(max_length=100)] = Field(default_factory=list)
+
+
+class JunctionExistingSafetyElement(Input):
+    element_id: Ordinal
+    expected_end_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=10000)]
+    expected_edge_ids: Annotated[list[Ordinal], Field(max_length=10000)]
+
+
+class JunctionExistingSafetyGroup(Input):
+    retained_element_id: Ordinal
+    elements: Annotated[list[JunctionExistingSafetyElement], Field(min_length=2, max_length=100)]
+
+
+class JunctionExistingSafetyLink(Input):
+    source_edge_id: Ordinal
+    target_edge_id: Ordinal
+
+
+class JunctionExistingSafetyItinerary(Input):
+    document: Name
+    name: Name
+
+
+class JunctionExistingSafetyOccupationGroup(Input):
+    document: Name
+    name: Annotated[StrictStr, Field(min_length=1, max_length=200)]
+    expected_edge_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=10000)]
+
+
+class JunctionExistingSafetyMerge(Input):
+    groups: Annotated[list[JunctionExistingSafetyGroup], Field(min_length=1, max_length=100)]
+    expected_routes: Annotated[list[Ref], Field(max_length=10000)]
+    expected_shuntings: Annotated[list[Ref], Field(max_length=10000)]
+    expected_paths: Annotated[list[Ref], Field(max_length=10000)]
+    expected_itineraries: Annotated[list[JunctionExistingSafetyItinerary], Field(max_length=10000)]
+    expected_exclusion_links: Annotated[list[JunctionExistingSafetyLink], Field(max_length=10000)]
+    expected_occupation_groups: Annotated[list[JunctionExistingSafetyOccupationGroup], Field(max_length=10000)]
+    retire_internal_exclusion_links: Annotated[list[JunctionExistingSafetyLink], Field(max_length=10000)] = Field(default_factory=list)
+
+
+class PatchInUseJunction(Input):
+    action: Literal['patch_in_use_junction']
+    shapes: Source
+    attachments: Annotated[list[JunctionAttachment], Field(min_length=2, max_length=100)]
+    release_occupied_edge_ids: Annotated[list[Ordinal], Field(max_length=200)] = Field(default_factory=list)
+    vertices: Annotated[list[JunctionVertex], Field(min_length=1, max_length=250)]
+    edges: Annotated[list[JunctionPatchEdge], Field(min_length=2, max_length=500)]
+    turnouts: Annotated[list[JunctionPatchTurnout], Field(max_length=250)] = Field(default_factory=list)
+    safety_groups: Annotated[list[JunctionSafetyGroup], Field(max_length=250)] = Field(default_factory=list)
+    existing_safety_merge: JunctionExistingSafetyMerge | None = None
+    new_exclusions: Annotated[list[JunctionNewExclusion], Field(max_length=100)] = Field(default_factory=list)
+    moved_exclusions: Annotated[list[JunctionMovedExclusion], Field(max_length=100)] = Field(default_factory=list)
+    occupation_group_rebindings: Annotated[list[JunctionMovedOccupationGroup], Field(max_length=100)] = Field(default_factory=list)
+    instrument_edge_rebindings: Annotated[list[JunctionInstrumentRebinding], Field(max_length=100)] = Field(default_factory=list)
+    track_incident_rebindings: Annotated[list[JunctionTrackIncidentRebinding], Field(max_length=100)] = Field(default_factory=list)
+    alignments: Annotated[list[JunctionPatchAlignment], Field(min_length=1, max_length=12)]
+    witness_itineraries: Annotated[dict[Name, Metres], Field(min_length=1, max_length=100)]
+    retire_edge_ids: Annotated[list[Ordinal], Field(max_length=500)] = Field(default_factory=list)
+    retire_isolated_end_ids: Annotated[list[Ordinal], Field(max_length=250)] = Field(default_factory=list)
+    span_incident_rebindings: SpanIncidentRebindings = Field(default_factory=list)
+    map_itinerary_safety_margins: StrictBool = False
+
+
+class CrossDocumentJunctionPatchSheet(Input):
+    document: Name
+    attachments: Annotated[list[JunctionAttachment], Field(min_length=1, max_length=100)]
+    release_occupied_edge_ids: Annotated[list[Ordinal], Field(max_length=200)] = Field(default_factory=list)
+    vertices: Annotated[list[JunctionVertex], Field(min_length=1, max_length=250)]
+    edges: Annotated[list[JunctionPatchEdge], Field(min_length=2, max_length=500)]
+    turnouts: Annotated[list[JunctionPatchTurnout], Field(max_length=250)] = Field(default_factory=list)
+    safety_groups: Annotated[list[JunctionSafetyGroup], Field(max_length=250)] = Field(default_factory=list)
+
+
+class CrossDocumentJunctionPatchEdge(Input):
+    document: Name
+    edge_id: JunctionEdge
+
+
+class CrossDocumentPatchFormerConnectorPair(Input):
+    a: ConnectorEnd
+    b: ConnectorEnd
+
+
+class CrossDocumentPatchConnectorEnd(Input):
+    document: Name
+    end: JunctionEnd
+
+
+class CrossDocumentPatchReplacementConnectorPair(Input):
+    a: CrossDocumentPatchConnectorEnd
+    b: CrossDocumentPatchConnectorEnd
+
+
+class CrossDocumentPatchReleaseBoundary(Input):
+    old: ConnectorEnd
+    new: CrossDocumentPatchConnectorEnd
+
+
+class CrossDocumentPatchConnectorReplacement(Input):
+    old: CrossDocumentPatchFormerConnectorPair
+    replacement: CrossDocumentPatchReplacementConnectorPair
+    release_boundary_rebindings: Annotated[list[CrossDocumentPatchReleaseBoundary], Field(max_length=2)] = Field(
+        default_factory=list,
+    )
+
+
+class CrossDocumentJunctionPatchRoute(Input):
+    start_end: ConnectorEnd
+    old_edges: Annotated[list[CrossingEdge], Field(min_length=2, max_length=100)]
+    replacement_edges: Annotated[list[CrossDocumentJunctionPatchEdge], Field(min_length=2, max_length=100)]
+    expected_replacement_length_m: Metres
+    route: Ref
+    additional_routes: Annotated[list[Ref], Field(max_length=100)] = Field(default_factory=list)
+    connector_replacement: CrossDocumentPatchConnectorReplacement | None = None
+    route_anchor_rebindings: Annotated[list[JunctionPatchRouteAnchors], Field(max_length=100)] = Field(default_factory=list)
+
+
+class CrossDocumentPatchExclusion(JunctionMovedExclusion):
+    document: Name
+
+
+class CrossDocumentPatchOccupation(JunctionMovedOccupationGroup):
+    document: Name
+
+
+class CrossDocumentPatchInstrument(JunctionInstrumentRebinding):
+    document: Name
+
+
+class CrossDocumentPatchStationBoundary(Input):
+    document: Name
+    station_id: Ordinal
+    attachment_end_id: Ordinal
+    released_boundary_edge_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=2)]
+    expected_reference_end_ids: Annotated[list[Ordinal], Field(min_length=2, max_length=10000)]
+    expected_area_end_ids: Annotated[list[Ordinal], Field(min_length=2, max_length=10000)]
+    expected_platform_edge_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=10000)]
+    expected_stopping_itineraries: Annotated[list[Name], Field(min_length=1, max_length=1000)]
+
+
+class JunctionPatchOverlapCarrier(Input):
+    route: Ref
+    fragment_owner: ConnectorEnd
+    expected_stored_anchor_id: Annotated[StrictInt, Field(ge=-1, le=2147483647)]
+
+
+class JunctionPatchStoredOverlap(Input):
+    shunting: Ref
+    route_bindings: Annotated[list[JunctionPatchOverlapCarrier], Field(min_length=1, max_length=100)]
+    expected_old_end_ids: Annotated[list[Ordinal], Field(min_length=2, max_length=1000)]
+    expected_old_edge_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=999)]
+    expected_old_safety_element_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=999)]
+
+    @model_validator(mode='after')
+    def require_ordered_original_walk(self):
+        old = len(self.expected_old_edge_ids)
+        if len(self.expected_old_end_ids) != old + 1 or len(self.expected_old_safety_element_ids) != old:
+            raise ValueError('Provide the ordered original End walk and one Safety Element entry per Edge')
+        return self
+
+
+class JunctionReservationItinerary(Input):
+    document: Name
+    name: Name
+
+
+class JunctionReservationChain(Input):
+    itinerary: JunctionReservationItinerary
+    routes: Annotated[list[Ref], Field(min_length=2, max_length=100)]
+    retained_tail_overlap: JunctionPatchStoredOverlap | None = None
+    retained_precheck_overlaps: Annotated[list[JunctionPatchStoredOverlap], Field(max_length=98)] = Field(
+        default_factory=list,
+    )
+
+
+class CrossDocumentJunctionReceivingRoute(Input):
+    route: Ref
+    source_connector: ConnectorEnd
+    fragment_owner: ConnectorEnd
+    expected_receiving_end_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=1000)]
+    retained_named_overlap: JunctionPatchStoredOverlap | None = None
+    retained_receiving_archive_overlap: JunctionPatchStoredOverlap | None = None
+    synchronized_chains: Annotated[list[JunctionReservationChain], Field(max_length=100)] = Field(default_factory=list)
+
+    @model_validator(mode='after')
+    def use_one_original_overlap_slot(self):
+        if self.retained_named_overlap is not None and self.retained_receiving_archive_overlap is not None:
+            raise ValueError('Select the one exact stored Overlap reference on the primary or receiving fragment')
+        if self.synchronized_chains and (self.retained_named_overlap or self.retained_receiving_archive_overlap):
+            raise ValueError('Supply a synchronized Overlap in the exact chain review')
+        return self
+
+
+class CrossDocumentJunctionPatchLocalAlignment(JunctionPatchAlignment):
+    document: Name
+    receiving_routes: Annotated[list[CrossDocumentJunctionReceivingRoute], Field(max_length=100)] = Field(
+        default_factory=list,
+    )
+
+
+class JunctionPatchNamedOverlap(JunctionPatchStoredOverlap):
+    expected_new_ends: Annotated[list[JunctionEnd], Field(min_length=2, max_length=1000)]
+    expected_new_edges: Annotated[list[JunctionEdge], Field(min_length=1, max_length=999)]
+    expected_new_safety_representative_edges: Annotated[list[JunctionEdge], Field(min_length=1, max_length=999)]
+
+    @model_validator(mode='after')
+    def require_ordered_resource_rows(self):
+        new = len(self.expected_new_edges)
+        if len(self.expected_new_ends) != new + 1 or len(self.expected_new_safety_representative_edges) != new:
+            raise ValueError('Provide the replacement End walk and one Safety Element entry per Edge')
+        return self
+
+
+class JunctionReservationHeadBranch(Input):
+    fork: ConnectorEnd
+    rejoin: ConnectorEnd
+
+
+class JunctionReservationCourseReview(Input):
+    course_id: Name
+    ordered_itineraries: Annotated[list[JunctionReservationItinerary], Field(min_length=2, max_length=1024)]
+    branch_at_chain_head: JunctionReservationHeadBranch | None = None
+
+    @model_validator(mode='after')
+    def require_binary_branch(self):
+        if self.branch_at_chain_head is not None and len(self.ordered_itineraries) != 2:
+            raise ValueError('The same-start reservation branch requires exactly two ordered Itinerary choices')
+        return self
+
+
+class PatchInUseCrossDocumentJunction(Input):
+    action: Literal['patch_in_use_cross_document_junction']
+    shapes: Source
+    patches: Annotated[list[CrossDocumentJunctionPatchSheet], Field(min_length=1, max_length=2)]
+    station_boundary_reviews: Annotated[list[CrossDocumentPatchStationBoundary], Field(max_length=2)] = Field(
+        default_factory=list,
+    )
+    crossing: CrossDocumentJunctionPatchRoute
+    local_alignment: CrossDocumentJunctionPatchLocalAlignment | None = None
+    local_alignments: Annotated[list[CrossDocumentJunctionPatchLocalAlignment], Field(max_length=11)] = Field(
+        default_factory=list,
+    )
+    named_overlap_reviews: Annotated[list[JunctionPatchNamedOverlap], Field(max_length=100)] = Field(default_factory=list)
+    reservation_course_alternatives: Annotated[list[JunctionReservationCourseReview], Field(max_length=100)] = Field(
+        default_factory=list,
+    )
+    witness_itineraries: Annotated[dict[Name, Metres], Field(min_length=1, max_length=100)]
+    retained_exclusion_links: Annotated[list[RetainedJunctionExclusion], Field(max_length=100)] = Field(default_factory=list)
+    exclusion_link_rebindings: Annotated[list[CrossDocumentPatchExclusion], Field(max_length=100)] = Field(default_factory=list)
+    occupation_group_rebindings: Annotated[list[CrossDocumentPatchOccupation], Field(max_length=100)] = Field(default_factory=list)
+    instrument_edge_rebindings: Annotated[list[CrossDocumentPatchInstrument], Field(max_length=100)] = Field(default_factory=list)
+    track_incident_rebindings: Annotated[list[JunctionTrackIncidentRebinding], Field(max_length=100)] = Field(default_factory=list)
+    retire_edges: Annotated[list[CrossingEdge], Field(max_length=500)] = Field(default_factory=list)
+    retire_isolated_ends: Annotated[list[ConnectorEnd], Field(max_length=250)] = Field(default_factory=list)
+    map_itinerary_safety_margins: StrictBool = False
+    span_incident_rebindings: SpanIncidentRebindings = Field(default_factory=list)
+
+    @model_validator(mode='after')
+    def require_replacement_retirement(self):
+        if self.local_alignment is not None and self.local_alignments:
+            raise ValueError('Use one local_alignment or the local_alignments list')
+        local = [self.local_alignment] if self.local_alignment is not None else self.local_alignments
+        if local and (not self.retire_edges or not any(sheet.release_occupied_edge_ids for sheet in self.patches)):
+            raise ValueError('Local subspans require approved full-leg release and retirement')
+        if any(not (row.routes or row.shuntings or row.receiving_routes) for row in local):
+            raise ValueError('Each local subspan requires an exact local Route, receiving Route or automatic Shunting Path')
+        if self.reservation_course_alternatives and not any(
+                entry.synchronized_chains for row in local for entry in row.receiving_routes):
+            raise ValueError('Course alternatives require a reviewed synchronized receiving Route')
+        if self.named_overlap_reviews and not any(row.shuntings for row in local):
+            raise ValueError('Named Overlap review requires a selected local automatic Shunting Path')
+        if self.station_boundary_reviews and (not self.retire_edges or not any(
+                sheet.release_occupied_edge_ids for sheet in self.patches)):
+            raise ValueError('Retaining a station boundary in this workflow requires approved full-leg release and retirement')
+        new_ports = set()
+        replacement = self.crossing.connector_replacement
+        if replacement is not None:
+            if not self.retire_edges or not any(sheet.release_occupied_edge_ids for sheet in self.patches):
+                raise ValueError('Replacing a connector in this workflow requires explicit full-leg release and retirement')
+            new_ports = {end.document for end in (replacement.replacement.a, replacement.replacement.b)
+                         if isinstance(end.end, NewJunctionEnd)}
+        if any(len(sheet.attachments) < 2 and sheet.document not in new_ports for sheet in self.patches):
+            raise ValueError('A patch needs two existing attachments unless it ends at a reviewed new connector half')
+        return self
 
 
 class CalculateKilometrePoints(Input):
@@ -948,6 +1473,18 @@ class CalculateKilometrePoints(Input):
     def exact_source(self):
         if (self.itinerary is None) == (self.end_sequence is None):
             raise ValueError('Provide either one bound Itinerary name or one directed End sequence')
+        return self
+
+
+class CalculateSelectedKilometrePoints(Input):
+    action: Literal['calculate_selected_kilometre_points']
+    selected_graphic_ids: Annotated[list[Ordinal], Field(max_length=1000)]
+    span_incident_rebindings: SpanIncidentRebindings = Field(default_factory=list)
+
+    @model_validator(mode='after')
+    def distinct_graphics(self):
+        if len(set(self.selected_graphic_ids)) != len(self.selected_graphic_ids):
+            raise ValueError('List each selected graphic once in original selection order')
         return self
 
 
@@ -1201,19 +1738,23 @@ class EditGeometry(ProjectSave):
     dest_catalog: Source
     target_document: Name
     operation: Annotated[
-        MoveVertex | SetVertexDetails | SetSignalSight | CreateMainSignal | SetEdgeExclusion | CalculateKilometrePoints | CalculateEdgeLengths
+        MoveVertex | SetVertexDetails | SetSignalSight | CreateMainSignal | DeleteSavedSignal
+        | SetEdgeExclusion | CalculateKilometrePoints | CalculateSelectedKilometrePoints | CalculateEdgeLengths
         | ReverseEdge | SplitEdge | SplitPlatformEdge | ReplaceUsedPlatformEdge | ReplaceUsedStationTrackSet
         | ResizeUsedPlatformSpan | ResizeUsedTerminalPlatformSpan | ResizeUsedCrossDocumentPlatformSpan
         | ResizeUsedPlatforms | SplitCrossDocumentPlatformEdge
         | CreateStationHaltSignals | CreateTerminalStationHaltSignals | CreateCrossDocumentStationHaltSignals
         | RelocateStationHaltSignal | RelocateTerminalStationHaltSignal | RelocateCrossDocumentStationHaltSignal | RelocateMainSignal
         | RelocateCrossDocumentMeasuringInstrument
-        | CutDoubleVertex | ReplaceUsedEdge | EditUsedEdgeProfile | RerouteUsedTrackSpan | RerouteCrossDocumentTrackSpan
+        | CutDoubleVertex | CutDoubleVertices | MergeDoubleVertex | ContractDoubleVertex | ReplaceUsedEdge | EditUsedEdgeProfile | RerouteUsedTrackSpan | RerouteCrossDocumentTrackSpan
         | RerouteMultiDocumentTrackSpan | RerouteJunctionTrackSpans | RerouteLocalJunctionTrackSpans
-        | InsertOperationalDocumentSpan | BindCrossDocumentTerminalOverlap
+        | PatchInUseJunction | PatchInUseCrossDocumentJunction | InsertOperationalDocumentSpan | BindCrossDocumentTerminalOverlap
         | InsertVertex | InsertEdge | DeleteEdge | RechainEdge | DeleteVertex | RotateVertex
-        | EditDecoration | ImportDecoration | EditStationArea | ConvertStationReference
-        | MergeSafetyElements | ResetSafetyElement | ReplaceConnectors,
+        | CreateDecoration | EditDecoration | RotateDecoration | ImportDecoration
+        | AlignSelectedGraphics | ReorderGraphicLayers
+        | DeleteSavedDecorations
+        | EditStationArea | ConvertStationReference
+        | MergeSafetyElements | ResetSafetyElement | ResetSelectedSafetyElements | ReplaceConnectors,
         Field(discriminator='action'),
     ]
 
@@ -1221,6 +1762,9 @@ class EditGeometry(ProjectSave):
     def target_in_documents(self):
         if self.target_document not in self.documents:
             raise ValueError('The edited document must be in the bound project inventory')
+        if (not self.preview_only and isinstance(self.operation, (CutDoubleVertex, CutDoubleVertices))
+                and self.operation.reviewed_cut is not None and self.operation.reviewed_cut.review_sha256 is None):
+            raise ValueError('Publishing a reviewed Cut requires the exact preview impact SHA-256')
         return self
 
 
@@ -1230,14 +1774,35 @@ class InspectSpanIncidentBindings(Input):
     dest_catalog: Source
 
 
+class InspectSignalRemoval(InspectSpanIncidentBindings):
+    target_document: Name
+    end_id: Ordinal
+    signal_id: Ordinal
+
+    @model_validator(mode='after')
+    def target_in_documents(self):
+        if self.target_document not in self.documents:
+            raise ValueError('The signal worksheet must be in the bound document inventory')
+        return self
+
+
 def _track_incident_reviews(document, operation):
     requested = getattr(operation, 'track_incident_rebindings', ())
     if not requested:
         return {}, set()
-    if isinstance(operation, (ReplaceUsedEdge, RerouteUsedTrackSpan)):
+    if isinstance(operation, ContractDoubleVertex):
+        old = {(document, edge_id) for edge_id in operation.expected_old_edge_ids}
+        new = {(document, edge_id) for row in requested for part in row.edge_rebindings for edge_id in part.new_edge_ids}
+    elif isinstance(operation, (ReplaceUsedEdge, RerouteUsedTrackSpan)):
         old_ids = [operation.edge_id] if isinstance(operation, ReplaceUsedEdge) else operation.old_edge_ids
         old = {(document, edge_id) for edge_id in old_ids}
         new = {(document, edge_id) for edge_id in operation.replacement_edge_ids}
+    elif isinstance(operation, PatchInUseJunction):
+        old = {(document, edge_id) for section in operation.alignments for edge_id in section.old_edge_ids}
+        new = {(document, edge_ref) for section in operation.alignments for edge_ref in section.replacement_edges}
+    elif isinstance(operation, PatchInUseCrossDocumentJunction):
+        old = {(edge.document, edge.edge_id) for edge in operation.crossing.old_edges}
+        new = {(edge.document, edge.edge_id) for edge in operation.crossing.replacement_edges}
     else:
         sections = (operation,) if isinstance(operation, RerouteCrossDocumentTrackSpan) else operation.crossings
         old = {(edge.document, edge.edge_id) for section in sections for edge in section.old_edges}
@@ -1287,6 +1852,7 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
         targets = {}
         retiring_crossing = False
         calculating_lengths = isinstance(operation, CalculateEdgeLengths)
+        contracting_vertex = isinstance(operation, ContractDoubleVertex)
         replacing_platform = isinstance(operation, (ReplaceUsedPlatformEdge, ReplaceUsedStationTrackSet,
                                                     ResizeUsedPlatformSpan, ResizeUsedTerminalPlatformSpan,
                                                     ResizeUsedCrossDocumentPlatformSpan,
@@ -1303,6 +1869,17 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
                 for section in operation.local_alignments:
                     targets.setdefault(section.document.casefold(), set()).update(
                         (*section.old_edge_ids, *section.replacement_edge_ids))
+        elif isinstance(operation, PatchInUseCrossDocumentJunction):
+            retiring_crossing = bool(operation.retire_edges)
+            crossing = operation.crossing
+            for edge in (*crossing.old_edges, *crossing.replacement_edges):
+                if isinstance(edge.edge_id, int):
+                    targets.setdefault(edge.document.casefold(), set()).add(edge.edge_id)
+        elif isinstance(operation, PatchInUseJunction):
+            retiring_crossing = bool(operation.retire_edge_ids)
+            targets[document.casefold()] = {edge for row in operation.alignments for edge in row.old_edge_ids}
+            targets[document.casefold()].update(
+                ref for row in operation.alignments for ref in row.replacement_edges if isinstance(ref, int))
         elif isinstance(operation, RerouteLocalJunctionTrackSpans):
             targets[document.casefold()] = {edge for row in operation.alignments
                                             for edge in (*row.old_edge_ids, *row.replacement_edge_ids)}
@@ -1342,6 +1919,8 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
                 for row in platform.edges:
                     name = getattr(row, 'document', platform.document)
                     targets.setdefault(name.casefold(), set()).add(row.edge_id)
+        elif contracting_vertex:
+            targets[document.casefold()] = set(operation.expected_old_edge_ids)
         elif calculating_lengths or isinstance(operation, (ReplaceUsedStationTrackSet, ResizeUsedPlatformSpan,
                                                             ResizeUsedTerminalPlatformSpan)):
             targets[document.casefold()] = {item.edge_id for item in operation.edges}
@@ -1361,11 +1940,13 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
                     raise ValueError('A saved position or route-span Incident needs separate review for this geometry edit')
                 if kind not in range(1, 15):
                     raise ValueError('A saved Incident has an unreviewed target type for this geometry edit')
-            if reviews or retiring_crossing or calculating_lengths or replacing_platform:
+            if reviews or retiring_crossing or calculating_lengths or replacing_platform or contracting_vertex:
                 source = PureWindowsPath(source).name.removesuffix('.opentrack')
             edge_ids = targets.get(source)
             if edge_ids is None:
                 continue
+            if contracting_vertex and kind not in range(1, 15):
+                raise ValueError('A saved Incident has an unreviewed target type on the selected worksheet')
             if kind in (6, 7, 8, 13):
                 raise ValueError('An unsupported endpoint-span Incident targets the edited document')
             if kind not in (3, 9):
@@ -1396,6 +1977,27 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
         if self.secure_bytes(path) != blob:
             raise APIError('SOURCE_CHANGED', 'Worksheet changed during saved vertex inspection')
         return {'source_path': path.relative_to(self.root).as_posix(), 'source_sha256': sha(blob), **result}
+
+    def inspect_signal_removal(self, args):
+        from .saved_signal_removal import inspect_removal
+
+        inputs = {name: self.checked(source) for name, source in args.documents.items()}
+        run_path, run_blob, scope_check, _ = self.checked_document_list(args, inputs)
+        catalog_path, catalog_blob, _, _ = self.checked(args.dest_catalog)
+        bound_dest_catalog(self, run_path, run_blob, catalog_path)
+        try:
+            course_path, course_blob = self._bound_catalog(run_path, run_blob, 'CourseFile', '.courses')
+            paths = run_infrastructure_paths(run_blob)
+            report = inspect_removal({name: inputs[name][1] for name in paths}, paths, catalog_blob,
+                                     args.target_document, args.model_dump(), course_blob, run_blob)
+        except (ValueError, TypeError, IndexError, KeyError, OverflowError) as error:
+            raise APIError('CURRENT_SAVED_GEOMETRY', str(error)[:500]) from error
+        scope_check()
+        sources = {run_path: run_blob, catalog_path: catalog_blob, course_path: course_blob,
+                   **{entry[0]: entry[1] for entry in inputs.values()}}
+        if any(self.secure_bytes(path) != expected for path, expected in sources.items()):
+            raise APIError('SOURCE_CHANGED', 'A native dependency changed during the signal removal inspection')
+        return report
 
     def inspect_span_incidents(self, args):
         from .saved_span_incident_rebinding import span_incident_bindings
@@ -1434,7 +2036,8 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
         if isinstance(args.operation, SetVertexDetails):
             operation['changes'] = args.operation.changes.model_dump(exclude_unset=True)
         if isinstance(args.operation, (SplitEdge, SplitPlatformEdge, ReplaceUsedPlatformEdge, ReplaceUsedStationTrackSet,
-                                       CutDoubleVertex, InsertVertex, InsertEdge)):
+                                       CutDoubleVertex, CutDoubleVertices, InsertVertex, InsertEdge, PatchInUseJunction,
+                                       PatchInUseCrossDocumentJunction)):
             shape_path, shapes, _, _ = self.checked(args.operation.shapes)
             dependencies[shape_path] = shapes
         if isinstance(args.operation, ImportDecoration):
@@ -1447,20 +2050,24 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
             if isinstance(args.operation, (SplitEdge, SplitPlatformEdge, ReplaceUsedPlatformEdge, ReplaceUsedStationTrackSet,
                                            ResizeUsedPlatformSpan, ResizeUsedTerminalPlatformSpan,
                                            ResizeUsedCrossDocumentPlatformSpan, ResizeUsedPlatforms,
-                                           CutDoubleVertex, ReplaceUsedEdge,
+                                           CutDoubleVertex, CutDoubleVertices, MergeDoubleVertex, ContractDoubleVertex, ReplaceUsedEdge,
                                            EditUsedEdgeProfile, RerouteUsedTrackSpan, RerouteCrossDocumentTrackSpan,
                                            RerouteMultiDocumentTrackSpan, RerouteJunctionTrackSpans, RerouteLocalJunctionTrackSpans,
-                                           InsertOperationalDocumentSpan,
+                                           InsertOperationalDocumentSpan, PatchInUseJunction, PatchInUseCrossDocumentJunction,
                                            BindCrossDocumentTerminalOverlap,
                                            SetEdgeExclusion, CalculateEdgeLengths,
                                            CreateStationHaltSignals, CreateTerminalStationHaltSignals, CreateCrossDocumentStationHaltSignals,
                                            RelocateStationHaltSignal, RelocateTerminalStationHaltSignal,
                                            RelocateCrossDocumentStationHaltSignal,
                                            DeleteEdge, RechainEdge)):
-                course_path, course_blob = self._check_incident_targets(
-                    run_path, run_blob, args.target_document, args.operation, compare_spans=span_reviews is not None)
+                if isinstance(args.operation, (CutDoubleVertex, CutDoubleVertices)) and args.operation.reviewed_cut is not None:
+                    course_path, course_blob = self._bound_catalog(run_path, run_blob, 'CourseFile', '.courses')
+                else:
+                    course_path, course_blob = self._check_incident_targets(
+                        run_path, run_blob, args.target_document, args.operation, compare_spans=span_reviews is not None)
                 dependencies[course_path] = course_blob
-            if isinstance(args.operation, (RelocateMainSignal, CreateMainSignal)):
+            if isinstance(args.operation, (RelocateMainSignal, CreateMainSignal, DeleteSavedSignal,
+                                           CalculateSelectedKilometrePoints)):
                 course_path, course_blob = self._bound_catalog(run_path, run_blob, 'CourseFile', '.courses')
                 dependencies[course_path] = course_blob
             platform_options = {}
@@ -1485,11 +2092,29 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
             candidate_docs = {name: changed.get(name, data) for name, data in documents.items()}
             if operation.get('track_incident_rebindings'):
                 from .saved_crossing_incidents import rebind_track_incidents
+                incident_reviews = operation['track_incident_rebindings']
+                if isinstance(args.operation, (PatchInUseJunction, PatchInUseCrossDocumentJunction)):
+                    new_edges = (
+                        {args.target_document: report['patch_edges']} if isinstance(args.operation, PatchInUseJunction)
+                        else {name: details['edges'] for name, details in report['patched_worksheets'].items()}
+                    )
+                    incident_reviews = [
+                        {**row, 'edge_rebindings': [
+                            {**binding, 'new_edge_ids': [
+                                new_edges[row['document']][ref] if isinstance(ref, str) else ref
+                                for ref in binding['new_edge_ids']
+                            ]}
+                            for binding in row['edge_rebindings']
+                        ]}
+                        for row in incident_reviews
+                    ]
                 revised_courses, reviewed_incidents = rebind_track_incidents(
-                    course_blob, documents, candidate_docs, operation['track_incident_rebindings'])
+                    course_blob, documents, candidate_docs, incident_reviews)
                 changed['$course_catalog'] = revised_courses
                 report['track_incident_rebindings'] = reviewed_incidents
-            if span_reviews is not None:
+            if span_reviews is not None and (
+                changed or span_reviews or not isinstance(args.operation, CalculateSelectedKilometrePoints)
+            ):
                 from .saved_span_incident_rebinding import has_span_incidents, rebind_span_incidents
                 if span_reviews or has_span_incidents(course_blob):
                     current = project_from({name: documents[name] for name in paths}, paths, catalog_blob)
@@ -1500,6 +2125,11 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
                     if rebound_courses != incoming_courses:
                         changed['$course_catalog'] = rebound_courses
                     report['span_incident_rebindings'] = receipts
+            if report.get('reservation_course_alternatives'):
+                from .saved_junction_reservation_courses import verify_published_course_alternatives
+
+                verify_published_course_alternatives(course_blob, changed.get('$course_catalog', course_blob),
+                                                     report['reservation_course_alternatives'])
             if isinstance(args.operation, CalculateEdgeLengths) and not args.preview_only:
                 if not changed:
                     raise ValueError('None of the selected Edges has a different calculated length')
@@ -1517,6 +2147,12 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
                 station_root, _ = writer.load_next_compatible(station_blob)
                 if report['station_sign'] not in catalogs.station_items(station_root):
                     raise ValueError('The edited worksheet station is absent from the run-bound StationFile')
+                dependencies[station_path] = station_blob
+            if isinstance(args.operation, (CutDoubleVertex, CutDoubleVertices)) and report.get('station_signs'):
+                station_path, station_blob = self._bound_catalog(run_path, run_blob, 'StationFile', '.stations')
+                station_root, _ = writer.load_next_compatible(station_blob)
+                if not set(report['station_signs']) <= catalogs.station_items(station_root).keys():
+                    raise ValueError('A station inherited by the Cut is absent from the run-bound StationFile')
                 dependencies[station_path] = station_blob
         except (ValueError, TypeError, IndexError, KeyError, OverflowError) as error:
             raise APIError('CURRENT_SAVED_GEOMETRY', str(error)[:500]) from error
@@ -1547,12 +2183,15 @@ class SavedGeometryTools(NextFunctions, CourseBundles):
             if target.is_relative_to(project):
                 raise APIError('CURRENT_SAVED_GEOMETRY', 'Publish the replacement bundle outside the bound source project')
         result = {'preview_only': args.preview_only, 'saved': False, 'manifest': manifest,
-                  'change_report': report, 'fresh_archive_reload_verified': True,
+                  'change_report': report, 'fresh_archive_reload_verified': not report.get('impact_only', False),
                   'complete_relocated_project': False}
-        if args.preview_only and isinstance(args.operation, CalculateEdgeLengths) and not members:
+        if not members and (isinstance(args.operation, (CalculateSelectedKilometrePoints, AlignSelectedGraphics,
+                                                         ReorderGraphicLayers))
+                            or args.preview_only and (isinstance(args.operation, CalculateEdgeLengths)
+                                                      or report.get('impact_only', False))):
             for path, original in dependencies.items():
                 if self.secure_bytes(path) != original:
-                    raise APIError('SOURCE_CHANGED', 'A source changed during the length calculation preview')
+                    raise APIError('SOURCE_CHANGED', 'A source changed during the unchanged native worksheet operation')
             scope_check()
             from ..json_safe import checked_json
             return checked_json(result)
@@ -1567,23 +2206,35 @@ def tool_definitions(root):
          'Inspect a current native double vertex or connector pair, including both half names, kilometre points, '
          'incident tracks and their exclusion links, signal and station identities, switch settings, and pair mismatches.',
          InspectVertex, service.inspect),
+        ('opentrack_inspect_saved_signal_removal',
+         'Review a saved attached native signal and all affected Routes, Paths, stopping references and Incidents. '
+         'The receipt binds the exact run, worksheets, destinations and Course catalog to the deletion review.',
+         InspectSignalRemoval, service.inspect_signal_removal),
         ('opentrack_inspect_saved_span_incidents',
          'Resolve saved kilometre and Route-relative Incident selectors to reviewed native physical attachments.',
          InspectSpanIncidentBindings, service.inspect_span_incidents),
         ('opentrack_edit_saved_geometry',
          'Translate a native paired vertex and its signals; reverse a track Edge retaining directional speeds and '
          'gradient semantics; split a verified axial track Edge preserving saved movements; replace unused external '
-         'connector pairs; set vertex fields, calculate kilometres along a saved movement or group/reset Safety '
+         'connector pairs; set vertex fields, propagate native kilometre points across selected Edges, '
+         'calculate kilometres along a saved movement or group/reset Safety '
          'Elements. Insert or remove track and paired vertices, reconnect an unused Edge, or rotate a vertex. '
          'Change the native sighting distance of an exactly selected main or distant signal. '
+         'Create a standalone native Line, Rectangle or Circle in a saved worksheet. '
+         'Rotate a standalone native Label or Picture, arrange saved native layers, '
+         'or remove exact reviewed decorations and clear their reciprocal Label attachments. '
          'Create, clear or replace an exact same-worksheet Edge Exclusion Link. '
          'Edit an existing station area or split an axial platform Edge while preserving native stopping markers. '
          'Replace an active native platform Edge with an equivalent chain and migrate its reviewed monitoring members. '
          'Move an existing general or length-dependent stop signal between reviewed interior points of one platform. '
          'Move an existing main signal to the reviewed adjoining End and rebind affected native movements. '
+         'Delete an attached signal with an exact reviewed disposition for its Routes and dependent Paths. '
          'Insert a block signal in an ordinary local Route or one reviewed worksheet continuation, updating releases and Paths. '
          'Convert an ordinary local pair to a native station reference and optionally bind paired area Ends. '
-         'Cut an ordinary double vertex into two disconnected pairs when no saved movement depends on passage. '
+         'Cut a double vertex into disconnected pairs and optionally confirm exact saved movement retirements '
+         'while inheriting the audited station attributes. '
+         'Merge two ordinary capped vertices, preserving their original connected End and Edge identities. '
+         'Contract a double vertex by stock Shift+Delete track profiles with reviewed movement and Incident transfers. '
          'Retire a used Edge after rebinding its movements to an equivalent reviewed local track chain. '
          'Update a used Edge physical operating profile, checking dependent movement distances and optional margin mapping. '
          'Calculate several track lengths from native endpoint kilometration and verify distances and safety margins. '

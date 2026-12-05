@@ -11,7 +11,9 @@ from ..errors import APIError
 from ..native_execution import native_lock, process_is_open
 from . import writer
 from .bundle_tools import Source
-from .movement_application_tools import MovementApplicationTools, PrepareMovementApplication, unique_json_keys
+from .movement_application_tools import (
+    MovementApplicationTools, PrepareMovementApplication, is_reviewed_vertex_cut_bundle, unique_json_keys,
+)
 from .prepare_contract import auxiliary
 from .saved_geometry import project_from
 from .tools import Input, PathText, sha
@@ -123,7 +125,7 @@ class ReviewedWorksheetTools(MovementApplicationTools):
                 raise APIError('SOURCE_CHANGED', 'An unaffected project dependency changed during the in-place operation',
                                path.relative_to(self.root).as_posix())
 
-    def graph_pair(self, docs, dest, images, target, before, after):
+    def graph_pair(self, docs, dest, images, target, before, after, *, reviewed_cut=False):
         first, _ = writer.load_next_compatible(before)
         second, _ = writer.load_next_compatible(after)
         _need(worksheet_header_fingerprint(first) == worksheet_header_fingerprint(second),
@@ -131,7 +133,11 @@ class ReviewedWorksheetTools(MovementApplicationTools):
         paths = {path.stem: path.as_posix() for path in docs}
         unchanged = {path.stem: images[path] for path in docs if path != target}
         for blob in (before, after):
-            project_from({**unchanged, target.stem: blob}, paths, images[dest])
+            # The bundle was already reviewed at application time. A journal
+            # must accept either recorded name of a reviewed internal seam.
+            project_from({**unchanged, target.stem: blob}, paths, images[dest],
+                         allow_canonical_internal_connectors=True, allow_historical_internal_names=True,
+                         allow_stock_unbound_connectors=reviewed_cut)
 
     def recovery_target(self, args, base, *dependencies):
         location = self.path(args.recovery_directory)
@@ -178,11 +184,14 @@ class ReviewedWorksheetTools(MovementApplicationTools):
             target, after = next(iter(changes.items()))
             before = copies[reviewed['replacements'][0]['before']]
             images = self.peer_images(peers, target)
-            self.graph_pair(docs, catalogs['dest'], images, target, before, after)
+            reviewed_cut = is_reviewed_vertex_cut_bundle(plan)
+            self.graph_pair(docs, catalogs['dest'], images, target, before, after, reviewed_cut=reviewed_cut)
             recheck()
             data = {'project_run': args.project_run.model_dump(), 'source_bundle': args.bundle_manifest.model_dump(),
                     'worksheet': target.relative_to(self.root).as_posix(),
                     'peer_sha256': {path.relative_to(self.root).as_posix(): sha(blob) for path, blob in images.items()}}
+            if reviewed_cut:
+                data['reviewed_cut'] = True
             result = self.store(target, images, before, after, data, location)
         return {**result, 'applied': True, 'worksheet': data['worksheet'], 'original_launched': False}
 
@@ -204,7 +213,8 @@ class ReviewedWorksheetTools(MovementApplicationTools):
         images = self.peer_images(peers, target)
         _need(plan['peer_sha256'] == {p.relative_to(self.root).as_posix(): sha(blob) for p, blob in images.items()},
               'An original project dependency changed after the reviewed in-place application')
-        self.graph_pair(docs, catalogs['dest'], images, target, before, after)
+        self.graph_pair(docs, catalogs['dest'], images, target, before, after,
+                        reviewed_cut=plan.get('reviewed_cut') is True)
         _closed()
         with native_lock():
             self.check_peers(images)

@@ -1,6 +1,10 @@
+from contextlib import contextmanager
+from types import SimpleNamespace
+
 import pytest
 
-from opentrack_ai.current_archive import writer
+from opentrack_ai import native_execution, runtime_throat_tools
+from opentrack_ai.current_archive import saved_page_layout, writer
 from opentrack_ai.current_archive.saved_page_layout import (
     EditPageLayout, PageLayoutTools, describe_page, edit_page, worksheet_page,
 )
@@ -68,3 +72,68 @@ def test_write_function_reopens_fresh_target_and_keeps_input(tmp_path):
     assert receipt['saved'] and receipt['after'] == preview['after']
     assert sha(target.read_bytes()) == preview['output_sha256']
     assert source.read_bytes() == raw
+
+
+@pytest.mark.parametrize(('source_name', 'staged_name'), [
+    ('Example.opentrack', 'Example.opentrack'),
+    ('Example🚆.opentrack', 'Worksheet.opentrack'),
+])
+def test_native_canvas_measurement_stages_original_bytes_under_single_instance_lock(
+    tmp_path, monkeypatch, source_name, staged_name,
+):
+    root = tmp_path / 'data'
+    workspace = root / 'OTAI/workspaces'
+    workspace.mkdir(parents=True)
+    worktree = tmp_path / 'worktree'
+    stock = root / 'OpenTrack.app/OpenTrack.exe'
+    launcher = worktree / 'native-runtime-bridge/out/ot-runtime-bridge.exe'
+    for binary in (stock, launcher, launcher.with_suffix('.dll')):
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        binary.touch()
+    monkeypatch.setattr(saved_page_layout, '__file__',
+                        str(worktree / 'backend/OTAI/opentrack_ai/current_archive/saved_page_layout.py'))
+    monkeypatch.setattr(saved_page_layout, 'sys', SimpleNamespace(platform='win32'))
+    monkeypatch.setattr(saved_page_layout, 'plain_path', lambda _: True)
+    raw = worksheet(4)
+    source = workspace / source_name
+    source.write_bytes(raw)
+    events = []
+
+    @contextmanager
+    def lock():
+        events.append('lock')
+        try:
+            yield
+        finally:
+            events.append('unlock')
+
+    class Client:
+        def open_document(self, path, *, open_without_images):
+            events.append('open')
+            assert not open_without_images
+            assert path.parent.parent == workspace and path.name == staged_name
+            assert path != source and path.read_bytes() == raw
+            return {'doc_handle': 1}
+
+        def call(self, operation, params):
+            events.append('measure')
+            assert operation == 'worksheet_canvas_metrics'
+            assert params == {'doc_handle': 1, 'source_sha256': sha(raw), 'mode': 'automatic'}
+            return {**params, 'native_method': 'documentView.superview.frame', 'size_pt': [799, 564]}
+
+    @contextmanager
+    def session(launcher_path, stock_path, *, data_root):
+        assert (launcher_path, stock_path, data_root) == (launcher, stock, root)
+        events.append('start')
+        try:
+            yield Client()
+        finally:
+            events.append('stop')
+
+    monkeypatch.setattr(native_execution, 'native_lock', lock)
+    monkeypatch.setattr(runtime_throat_tools, '_load_bridge',
+                        lambda _: SimpleNamespace(RuntimeBridgeSession=session, BridgeError=RuntimeError))
+    result = saved_page_layout.measure_canvas(root, source_name, raw, sha(raw), 'automatic')
+    assert result == {'size_pt': [799, 564], 'native_method': 'documentView.superview.frame'}
+    assert events == ['lock', 'start', 'open', 'measure', 'stop', 'unlock']
+    assert list(workspace.iterdir()) == [source] and source.read_bytes() == raw

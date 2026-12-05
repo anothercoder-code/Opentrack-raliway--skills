@@ -63,10 +63,11 @@ def _planned_movement(project, original, nodes, distance_delta):
     return movement
 
 
-def _compose(project, leaf_kind, original, before, expected, spans, choices):
+def _compose(project, leaf_kind, original, before, expected, spans, choices, *, resolve_leaf=None):
     if leaf_kind == 'route' and any(ref.get('kind') == 'shunting' for _, ref in original[1]):
         return None
-    keys = [_identity(leaf_kind, document, ref) for document, ref in original[1]]
+    resolve_leaf = _identity if resolve_leaf is None else resolve_leaf
+    keys = [resolve_leaf(leaf_kind, document, ref) for document, ref in original[1]]
     coverage = set().union(*(choices.get(key, set()) for key in keys))
     if not coverage:
         return None
@@ -83,7 +84,7 @@ def _compose(project, leaf_kind, original, before, expected, spans, choices):
     return _planned_movement(project, original, nodes, delta), positions, coverage
 
 
-def _check_witnesses(witnesses, before, expected, choices, count):
+def _check_witnesses(witnesses, before, expected, choices, count, *, protected_indices=()):
     itinerary_keys = {key[2][0]: key for key in before if key[0] == 'itinerary'}
     covered = set()
     result = {}
@@ -95,7 +96,9 @@ def _check_witnesses(witnesses, before, expected, choices, count):
         covered.update(used)
         result[name] = {'before_length_m': _metres(before[key]), 'after_length_m': target,
                         'crossing_indices': sorted(used)}
-    need(covered == set(range(count)), 'Each reviewed crossing needs a saved witness Itinerary')
+    need(covered | set(protected_indices) == set(range(count)),
+         'Each reviewed crossing needs a saved witness Itinerary or an exact protection-only review'
+         if protected_indices else 'Each reviewed crossing needs a saved witness Itinerary')
     return result
 
 

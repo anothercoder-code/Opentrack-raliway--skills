@@ -15,8 +15,12 @@
 | `reset_course_itineraries` | 按选定图档与 DestInfo 的可用交路修剪过时选择。仍启用的车次至少须有一个可用交路。 |
 | `update_timetable_row` | 改已有行的计划时刻和日偏移、停车或通过、计时点、最小停站、指定股道、延误分布及站间载重。按 `course_id` 和从零开始的 `index` 选择。设 `propagate_interval=true` 时按直接和多级引用同步计划到发。 |
 | `insert_timetable_row`、`delete_timetable_row` | 依明确的既有行模板插入或移除位置并写回全车次索引。新行实际时刻清空，已保存的其他行保留。 |
+| `stitch_timetable` | 把已有供体车次在共同站之后的时刻表接到接收车次末尾。明确选择两车次的原生访问行。 |
+| `edit_timetable_marker` | 按精确站点标记调整到发、前后或整条时刻，清除标记或切换停站，可联动同位置的间隔车次。 |
 | `generate_interval_courses` | 从既有车次复制计划，按 `number_step` 和 `number_position` 编号，按 `interval_s` 平移原版计划日和时刻。新复制的接续目标按同样规则编排，相关车次须同时建立或已存在。新增计划的实际结果字段清空。 |
 | `update_connection` | 修改既有索引对应的最短或最长等待、接续目标、入口或出口等关联位置，以及按到达或发车判定。可用 `propagate_interval=true` 同步到直接间隔车次族的同位置接续。 |
+| `apply_timetable_function` | 按原版 Function 的当前可见表范围批量增删停站、设置平均延误或分布，或在单行办理接续和折返。 |
+| `rebuild_timetable_from_primary_itinerary` | 按当前首选交路重建已选车次的访问表，按原版站序复用旧站记录，审查停车、股道和引用。 |
 
 一次操作可先更新两班相关列车，再发布同一份候选。例如编辑 1 号行的停车、股道和载重：
 
@@ -44,6 +48,120 @@
 移动含接续的行须先处理该行接续。分合、等待、调度和股道能否按计划运行，以原版另行验收。
 报告中的 `structural_readback_verified` 代表存档回读和引用检查，
 `static_simulation_preflight` 是单独的运行准备检查。原版图表缓存与数据解释按已审计版本处理。
+
+
+## 按时刻表 Function 选区批量操作
+
+在 `operations` 选择 `action="apply_timetable_function"`。`selection` 的每行以
+`course_id`、`index`、`station_sign` 定位原有时刻表。`view="one_course"` 须给
+`course_id`，四种字段批处理在零行或一行选中时应用于该车完整时刻表。选两行及以上时
+按记录原索引处理选区。`view="all_courses"` 使用所给原版选区顺序，可声明
+`show_stops_only=true`。该表的可见行包括每车首末行及中途停车行。
+
+| `function` | 参数和保存结果 |
+|---|---|
+| `add_stops` | `seconds` 为计划最小停时的整数秒。负数按原版收为 0。写停时并置停车标志。 |
+| `remove_stops` | 清除停车标志，原停时和计划到发时刻保留。 |
+| `set_mean_delay` | `seconds` 为整数平均延误。负数按原版收为 0，原有分布名称保留。 |
+| `set_distribution_name` | `distribution_name` 使用绑定 CourseFile 中唯一同名分布，空字符串清除关联。 |
+| `insert_connection`、`turnround_to`、`turnround_from` | 给一个选中行和确切 `target_course_id`。折返分别使用选中车的终站和首站，按原版接续规则选择目标访问、默认等待与联挂／分编标志。当前工作流要求目标车在同一站有原生记录。 |
+
+打开 `propagate_interval` 时，字段变化按同站码、原行索引和直接间隔引用传播。
+保留停站视图时，批量清除停车标志或由间隔传播增加停车行可能改变后续的选区行号。
+这类多选须给出 `unfiltered_view_order`，逐条列出原版未筛选表的全部行身份。候选按原版动作
+用同一选区行号逐次解析更新后的可见表。预览 `effective_rows` 记录初始选区效果，
+`applied_rows_in_order` 列实际写入所依据的行，索引移出范围时为 `null`。
+`changed_rows` 给出每项变更及原生间隔传播来源。
+
+静态依据包括 `OTTimetableController.timetableFunctionGoPressed:`（`0x00686c40`）、
+`addStopsPressed:`（`0x006870d0`）、`removeStopsPressed:`（`0x00686cec`）、
+`setMeanDelayPressed:`（`0x00687620`）、`setDistributionNamePressed:`（`0x006879d4`）、
+`timetableEntryFirstLastStopAtIndex:`（`0x0068b004`）和
+`functionInsertConnectionPressed:functionType:`（`0x006913d0`）。
+原版 Go 已对照整车与选区、间隔联动、仅停站视图、分布设置与清除，以及普通接续和两个
+方向的折返。九组结果均经原版重导和独立进程重开。原版允许创建尚未绑定的普通接续草稿，
+这类草稿需先绑定到实际目标车次才能写入本工作流。对照见验收台账第 103 项。
+
+## 按首选交路重建既有车次访问表
+
+在 `operations` 选择 `action="rebuild_timetable_from_primary_itinerary"`。
+`courses` 中每项给出 `course_id`、`expected_primary_itinerary`、
+`expected_existing_station_signs`。旧站序包含每次到访，重复访问出现几次就列几次。
+选择首选交路时使用当前候选 Course 的真实第一项，因此可在同一事务先改交路，再重建访问。
+
+按当前原生图和引用展开首选交路各 Route 或自动调车段，按原版时刻表选站规则取真实方向端。
+按新站序依次寻找同站名最早尚未复用的旧访问。复用保留计划及保存态实际数据、停时、分布、
+载重和连接。在车辆类别规定从顶点附加名或轨段名称取站台时，采用该方向端按原版顺序得到的
+非空名称。新站采用原版默认停站、停时和时间占位，不估算到发时刻。按旧首行保存并核验
+统一的间隔引用和偏移。预览列出每次旧、新索引、方向端和按新交路生成的股道，以及未配对旧访问。
+
+### 审核接续及间隔引用
+
+如果旧访问仍载有接续，或保留车次的接续、间隔关系将随本次站序变更失去绑定，
+预览返回 `dependency_blockers`、旧对象身份和候选站序。确认后把以下迁移放在同一重建动作中。
+
+| 字段 | 审核与结果 |
+| --- | --- |
+| `connection_migrations` | 以 `owner` 的旧 `course_id`、`index`、`station_sign`，以及 `connection_index` 和 `expected_connection_sha256` 精确选中 Connection6。`disposition="retire"` 退役记录。`"rebind"` 需指定候选 `replacement_owner` 和 `replacement_target` 的相同三项身份。所有者仍是原车次，未换站序的所有者仍在原访问。候选目标站在目标车次必须唯一。迁移保留等待、接续位置、行车时间基准和联挂／分编标志。配对迁移须在候选中仍有对应逆向记录，配对退役须逐条审核。 |
+| `interval_migrations` | 按 `course_id`、`expected_reference_course_id` 和 `expected_offset_s` 核对原整车次的间隔绑定。`disposition="retire"` 清除所有保留及新增行的绑定并把偏移归零。`"rebind"` 需显式提供 `replacement_reference_course_id`、`replacement_offset_s`。最终核对同组站序、每站唯一目标、逐行计划时差以及循环。 |
+| `expected_dependency_review_sha256` | 含迁移的成功预览返回 `dependency_review.dependency_review_sha256`。发布时把同一值交回该动作，保留原工程绑定和已审核的逐条输入。回执列出 Connection 迁移前后位置、摘要和字段，以及 Interval 原、新引用与偏移。 |
+
+原版附加站标去重留下的无效索引、来源访问有非标准复制字段、重排造成的时间逆序及与
+备用交路不一致的结果需先处理。未明确审核的依赖不能随重建被退役。
+构造结果只覆盖当前精确绑定工程及既有时刻表。新访问的计划到发需要后续填写。
+原版依据为 `OTCourseController.updateCoursePressed:`（`0x0045f53c`）、
+`OTTimetableController.updateCourseIDsInArray:askUpdateNoOfStations:`（`0x006adc8c`）、
+`fillArrayWithRelevantEndsForTimetable:andDest:`（`0x0068a310`）、
+`zeroTimeTableEntryWithFirstOccurenceOfStation:maxIndex:`（`0x0067ce50`），以及
+`OTTimetable.init` 和 `copyWithZone:`（`0x0067889c`、`0x00678e94`）。
+两套候选已分别由原版新进程加载并重导，核对重复站旧行、股道、成对接续、间隔组和审核摘要。原版 Update Course 弹窗与实时选车批次仍待对照。证据见验收台账 #106。
+
+## 在共同站拼接既有时刻表
+
+使用 `stitch_timetable`，填写 `recipient_course_id`、末行 `recipient_index`、
+`donor_course_id`、`donor_index` 和两行共有的 `station_sign`。索引从零开始。
+跨午夜使用供体保存的到发日偏移和原时刻。供体不变。
+
+- 接收车次末行保留自身的到站、停站、股道、既有接续和存档实绩，计划发车及其日偏移取供体共同站。
+  供体共同站的接续追加给接收车次，其中指向接收车次的接续按原版规则跳过。
+- 复制共同站之后的供体行，保留其存档到发、股道、接续目标、停站、延误分布、载重和可保存的实际时刻。
+  新行归入接收车次并连续编号，继承接收末行的间隔父车次和偏移。
+  若接收车次已有交路不吻合，可在同一 `operations` 请求中显式 `update_course`。
+  会造成悬挂或不唯一的接续或间隔引用，必须先确认正确归属或在同批显式修订。
+- 原版依据为 `OTTimetableController.addAddPressed:` 0x685994、`OTTimetable.copyWithZone:` 0x678e94
+  和 `setCourseID:` 0x6794f8。原版按站码取供体首次经过。选中后续经过属于显式索引扩展，
+  回执报告是否符合原版首次选择。共同站复制的接续在发布副本中改为接收车次所有，
+  以维持时刻表与接续 owner 一致。即使供体仅剩共同站，也可按显式发布保留本次发车及接续调整。
+  原版 Add 和 Cancel 已在普通接尾、重复到站夹具上复验并重开。复制的新行若没有有效实绩，
+  原版将其实际到达设为 `HH:MM:SS`、日偏移归零。跨午夜接尾结果已在原版仿真通过。
+  对照见验收台账第 36 项。
+
+## 编辑运行图站点标记
+
+使用 `edit_timetable_marker`。单点或方向平移明确填写车次 `course_id`、零起算档案行 `index`、
+`station_sign`、`marker="arrival"` 或 `"departure"`，以及 `expected_marker_time_s`。
+它表示从第 0 日零点起算的计划秒数，未定义时显式填 `null`。同站多次经过或两个标记等时，均按原生行和到发类型区分。
+
+- `operation="shift"` 按有正负号的秒数（含小数） `delta_s` 调整。默认 `scope="single"` 只移动选中的到点或发点。
+  `upstream` 和 `downstream` 分别移动该行以前或以后的所有到发点，并移动锚点所选的一侧，保留锚点另一侧。
+  被调整的到发侧未定义时，原版用到点的反向增量或发点的同向增量调最小停站秒数，最低为零。
+  `marker="whole_course"` 平移车次内所有已定义到发点，不填站点锚点，并保留最小停站和未定义时刻。
+- `operation="toggle_stop"` 使用单个站点锚点及 `expected_stop_at_station`，在停车和通过间切换。
+  `operation="clear"` 同样核对停站标志，清除锚点所选到点或发点及其日偏移，若原来停车则切换为通过。
+- `propagate_interval=true` 对应原版的间隔引用联动开关。更新同站、同原生行号的直接后继、同父成员或有效直接父车次。
+  已定义时刻通常叠加同一时差，按原版分别处理未定义的到发点和跨午夜的偏移。非直接成员不二次传播。
+- 每项改动从存档的一秒精度起算。回执逐行给出计划到发秒数、原生停站时长文本和停站标志的改前改后数据。实际时刻、间隔引用和接续字段不参与改写。
+  运行计划发布仍执行时刻顺序及交路站序检查。图上坐标拾取及连续拖拽留待验收。
+
+在受管原版会话中，`native_timetable_marker` 可按 `source_path` 和 `source_sha256` 执行 `inspect`，
+再以回执的 `live_archive_sha256` 和审核过的动作执行 `apply`。当前原版入口实测已定义标记的整秒平移和停站切换。
+它会恢复本次使用的间隔开关，修改须另行从原版导出。Reading 的主车档案间隔引用为 `nil` 时，
+原版从车移动只更新从车。主车档案用显式原版空引用 `0` 时，同一动作双向联动。
+保存态直接组编辑在两种表示下均保留双向联动。
+
+原版依据为 `OTCorridorPlotView.mouseDown:` 0x452170、`OTTimetableController` 的方向移动 0x6b04ec、
+0x6b0584、0x6b0a14、0x6b0aac，整线移动 0x6afafc，停车切换 0x6b01cc，到发清除 0x6afbd0、0x6afda0，
+以及到发和等待联动 0x6ab2e0、0x6ab670、0x6aba94。
 
 ## 导入 OpenTrack TSV 或专有 XML
 
@@ -348,3 +466,19 @@ WB/9 沿原停车轨段反向发车。两组用相同车辆和交路，后继声
 0.7 和 1.4 km/h 的原版记录中均为 242.00 kN，保留原顺序的原版对照分别为 252.85 和 252.86 kN。
 两组均实际折返。该差异验证教学试验中首机相关的牵引行为，锁定改用哪个驾驶室仍需驾驶端数据。
 
+
+## 按原版 Sync 清理孤儿时刻表
+
+使用 `opentrack_sync_saved_timetable`，分别提供 `courses` 与 `timetable`
+的 `path`、`sha256`。以原版 `OTTimetableController.syncPressed:`（0x006ae524）
+在 `OTCourseController.testCourseID:`（0x00468bcc）中的匹配为准，大小写敏感。
+保留仍存在的 Course，包括已禁用的记录。仅对不存在的 Course 读取其 #0 行
+声明的最大索引，按原版 `deleteCourseID:`（0x0068dcb4）删除此范围内的键。
+缺 #0 行或落在范围外的键列入 `unmatched_keys_retained_by_original_index_rule`。
+
+先预览并核对 `removed_keys`。保存时提交相同输入散列、`expected_removed_keys`、
+`preview_only=false` 和新的 `.timetable` 目标。保留原版删除后的现存行与字段。
+残留的间隔车或接续引用和无法分类的保留项在回执中列出，供后续处理。
+原版 Sync 的 No 和 Yes、另存和独立进程重开均已复验。13 行保留或删除两行，
+取决于原版确认结果。保留孤儿再点 Sync 时，原版可置修改标记，行键和值仍保持一致。
+对照见验收台账第 105 项。

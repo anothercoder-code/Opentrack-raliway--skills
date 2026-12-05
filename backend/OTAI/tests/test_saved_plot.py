@@ -1,6 +1,8 @@
 import pytest
 
 from opentrack_ai.current_archive import catalogs, writer
+from opentrack_ai.current_archive.plot_annotations import AxisMarkerGroups
+from opentrack_ai.current_archive.saved_plot_station_markers import EditPlotStationMarkers, edit_station_markers_archive
 from opentrack_ai.current_archive.saved_plot_tools import (
     DOC_ENC, GRAPHIC_FIELDS, PLOT_FIELDS, RESIZE_FIELDS, EditPlot, EditPlotSeries, PlotTools, ReadPlot,
     describe, edit_archive, edit_series_archive, load_worksheet, plot_fields,
@@ -62,6 +64,28 @@ def test_plot_axis_changes_keep_actual_data_points_and_recompute_native_incremen
     assert [point.contents[0].values for point in original_points] == [[0, 0], [5, 75]]
     assert original_points[0] is not fields['minimum'].value
     assert catalogs.text(curve.contents[5].value) == '100' and curve.contents[6].values == [9, 4]
+
+
+def test_update_saved_station_marker_preserves_other_coordinate_and_style():
+    groups = AxisMarkerGroups(x=[[
+        {'name': 'RDG', 'kind': 'station', 'point': [0.545, 12.375], 'angle_deg': 90, 'color_rgb': [20, 90, 150]},
+    ]])
+    seed, _ = edit_archive(worksheet(4), 48, {}, [], axis_marker_groups=groups)
+    fields = plot_fields(load_worksheet(seed)[2][48])
+    group, = catalogs.array(fields['x_markers'].value)
+    station, = catalogs.array(group)
+    x, y = station.contents[1].value.contents[0].values
+    assert isinstance(x, writer.WireFloat) and isinstance(y, writer.WireFloat)
+    args = EditPlotStationMarkers(source={'path': 'Source.opentrack', 'sha256': sha(seed)}, plot_id=48, axis='x',
+                                  operations=[{'action': 'update', 'group_index': 0, 'index': 0,
+                                               'expected_name': 'RDG', 'expected_position': 0.545, 'position': 1.775}])
+    output, report = edit_station_markers_archive(seed, args)
+    before, = report['before'][0]['station_markers']
+    after, = report['after'][0]['station_markers']
+    assert before['point'] == [x, y]
+    assert after['position'] == pytest.approx(1.775) and after['point'][1] == y
+    assert after['color_rgb'] == before['color_rgb'] == [20, 90, 150] and after['angle_deg'] == 90
+    assert output != seed and report['fresh_archive_reload_verified']
 
 
 def test_line_run_update_switches_follow_native_setters():

@@ -1,7 +1,7 @@
 from typing import Literal
 """Read-only project-bound simulation run review, with execution always blocked."""
 from typing import Any
-from pydantic import StrictBool,Field
+from pydantic import Field
 from .multi_document_tools import MultiDocumentTools,ProjectInput
 from .tools import sha
 from ..errors import APIError

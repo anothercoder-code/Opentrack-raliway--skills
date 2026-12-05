@@ -5,10 +5,12 @@ import pytest
 from opentrack_ai.current_archive import path_functions, route_factory, writer
 from opentrack_ai.current_archive.movement_edits import _movement_project
 from opentrack_ai.current_archive.multi_document import generate
+from opentrack_ai.current_archive.native_archive_readback import native_graph_fingerprint
 from opentrack_ai.current_archive.signal_operating_fields import append_route_aspects, edit_category_signals
 from opentrack_ai.current_archive.signal_operating_tools import CoastingOperation, PerformanceOperation
 from opentrack_ai.current_archive.stock_operations import CATEGORY_LAYOUT
 from opentrack_ai.current_archive.zero_generation import native_signal_routes as native
+from opentrack_ai.runtime_balise_tools import CreateNativeBalise, _expected_payload, _float32_bits, _verify_archive
 
 from test_cross_document_route_native_edit import NATIVE_PATHS, REFERENCE, fixture
 from test_itinerary_native_edit import schematic_document
@@ -18,6 +20,46 @@ def codes(holder, owner):
     rows = route_factory.wrapper(holder, 'OTSigIndList')
     assert all(row.contents[1].value is owner for row in rows)
     return [row.contents[0].value for row in rows]
+
+
+def test_native_balise_readback_uses_exact_fractional_coordinate_bits():
+    line = generate.spec()
+    line['vertices'][0]['x'] = 111.07691955566406
+    data, vertex_ids = schematic_document(line, [])
+    root, version = writer.load(data)
+    models, by_id = route_factory.document(root)
+    end = by_id[vertex_ids['left'][1]]
+    request = CreateNativeBalise(
+        seed_archive='seed.opentrack', output_archive='saved.opentrack', seed_sha256='0' * 64,
+        allow_native_launch=True, end_id=end.contents[0].value, related_end_id=end.contents[8].value,
+        signal_name='Release Balise', release_speed_kmh=32, release_at_balise_position=True,
+    )
+    before_graph = native_graph_fingerprint(root.contents[2].value)
+    x, y = [float(end.contents[index].value) for index in (2, 3)]
+    signal_id = max(by_id) + 1
+    signal = native.main_signal_model(
+        end, name=request.signal_name, model_id=signal_id, placement=generate.signal_placement(end, x, y),
+        sight_m=300, delay_s=0, show_symbol=True, show_icon=True,
+    )
+    signal.contents[8].values[0] = 7
+    signal.contents[9].values[2:] = [0x20 | 0x80 | 0x200, 32]
+    end.contents[11].value = signal
+    writer.set_elements(root.contents[2].value, [*models, signal])
+    saved = writer.dump_verified(root, version)
+    location_bits = [_float32_bits(x), _float32_bits(y)]
+    receipt = {
+        **_expected_payload(request), 'signal_id': signal_id, 'graphic_count_before': len(by_id),
+        'highest_graphic_id_before': signal_id - 1, 'signal_aspect_codes': [0],
+        'location': [float(format(x, '.6g')), float(format(y, '.6g')), signal.contents[4].value,
+                     signal.contents[5].value], 'location_f32_bits': location_bits,
+    }
+    assert receipt['location'][0] != x
+    assert _verify_archive(saved, request, receipt, before_graph, set(by_id))[
+        'native_balise_parameters_verified_from_saved_archive'
+    ]
+    receipt['location_f32_bits'] = [location_bits[0] + 1, location_bits[1]]
+    with pytest.raises(ValueError, match='placement'):
+        _verify_archive(saved, request, receipt, before_graph, set(by_id))
 
 
 def test_bulk_appends_native_metric_codes_preserving_existing_order_and_companion():

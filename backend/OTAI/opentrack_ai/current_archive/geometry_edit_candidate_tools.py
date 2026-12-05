@@ -18,6 +18,8 @@ from .prepare_contract import preflight
 from .project_candidate_publication import ProjectSave, project_target, publish_candidate
 from .project_workflow.relocation import relocate_project
 from .saved_crossing_incidents import rebind_track_incidents
+from .saved_full_leg_platform_switch import FullLegPlatformSwitch, apply_full_leg_platform_switch
+from .saved_geometry import project_from
 from .saved_span_incident_rebinding import has_span_incidents, rebind_span_incidents
 from .tools import Input, PathText, sha
 from .zero_generation.empty_project import worksheet_header_fingerprint
@@ -26,7 +28,9 @@ from .zero_generation.empty_project import worksheet_header_fingerprint
 USED_REROUTES = {
     'replace_used_edge', 'replace_used_platform_edge', 'replace_used_station_track_set',
     'reroute_used_track_span', 'reroute_cross_document_track_span', 'reroute_multi_document_track_span',
-    'reroute_junction_track_spans', 'reroute_local_junction_track_spans', 'insert_operational_document_span',
+    'reroute_junction_track_spans', 'reroute_local_junction_track_spans', 'patch_in_use_junction',
+    'patch_in_use_cross_document_junction',
+    'insert_operational_document_span',
 }
 
 
@@ -59,11 +63,14 @@ class PrepareGeometryEditCandidate(ProjectSave):
     target_directory: PathText
     profile: Literal['no_service', 'in_use_reconnection'] = 'no_service'
     witnesses: Annotated[list[ReconnectionWitness], Field(max_length=50)] = Field(default_factory=list)
+    platform_switch: FullLegPlatformSwitch | None = None
 
     @model_validator(mode='after')
     def explicit_operating_witness(self):
         if bool(self.witnesses) != (self.profile == 'in_use_reconnection'):
             raise ValueError('Supply operating Course witnesses only for an in-use reconnection')
+        if self.platform_switch is not None and self.profile != 'in_use_reconnection':
+            raise ValueError('An alternate platform requires an in-use reconnection candidate')
         if len({row.course_id.casefold() for row in self.witnesses}) != len(self.witnesses):
             raise ValueError('Select each exact witness Course once')
         return self
@@ -109,7 +116,7 @@ def check_rebound_course_catalog(original, candidate, source, updated, review):
     need(expected == candidate, 'The Course catalogue differs outside the reviewed native Incident targets')
 
 
-def witness_reconnection(state, original, moved, target, witnesses, review):
+def witness_reconnection(state, original, moved, target, witnesses, review, *, platform_targets=None):
     members = state['document_members']
     new_paths = {document: (target / member).as_posix() for document, member in members.items()}
 
@@ -124,19 +131,29 @@ def witness_reconnection(state, original, moved, target, witnesses, review):
     source = railway(original, state['document_paths'])
     candidate = railway(moved, new_paths)
     role = state['roles']['courses']
-    check_rebound_course_catalog(original[role], moved[role], source, candidate, review)
     courses = enabled_itineraries(original[role])
+    if platform_targets is None:
+        check_rebound_course_catalog(original[role], moved[role], source, candidate, review)
+        candidate_courses = courses
+        platform_targets = {}
+    else:
+        candidate_courses = enabled_itineraries(moved[role])
     receipts, native_legs = [], []
     for ordinal, witness in enumerate(witnesses, 1):
         old = service_legs(source, courses, witness)
-        new = service_legs(candidate, courses, witness)
+        choice = platform_targets.get(witness.course_id)
+        revised = witness.model_copy(update={'itinerary': choice}) if choice is not None else witness
+        new = service_legs(candidate, candidate_courses, revised)
         before = observed_span(old, witness.before_edges)
         after = observed_span(new, witness.after_edges)
         keep = {row['edge'] for row in after}
         need({row['edge'] for row in before if row['edge'] not in keep}.isdisjoint(
              {row['edge'] for row in new}), 'The reconnected Course still traverses an old-only Edge')
-        receipts.append({'course_id': witness.course_id, 'itinerary': witness.itinerary,
-                         'before': before, 'after': after})
+        receipt = {'course_id': witness.course_id, 'itinerary': witness.itinerary,
+                   'before': before, 'after': after}
+        if revised is not witness:
+            receipt['after_itinerary'] = revised.itinerary
+        receipts.append(receipt)
         for number, row in enumerate(after, 1):
             native_legs.append({'label': f'reconnection-{ordinal}-{number}', 'course_id': witness.course_id,
                                 'document': row['edge'][0], 'edge_id': row['edge'][1],
@@ -191,15 +208,33 @@ class GeometryEditCandidateTools(MultiDocumentTools):
                 need(worksheet_header_fingerprint(before) == worksheet_header_fingerprint(after),
                      'Geometry candidate cannot change the protected or other non-collection worksheet header fields')
             proposed = {name: replacements.get(name, original[name]) for name in state['selected']}
+            platform_changes, platform_targets, platform_report = {}, None, {}
+            if args.platform_switch is not None:
+                dest, courses = (state['roles'][role] for role in ('dest', 'courses'))
+                docs = {name: proposed[member] for name, member in state['document_members'].items()}
+                source_graph = project_from(state['documents'], state['document_paths'], original[dest])
+                staged_graph = project_from(docs, state['document_paths'], proposed[dest])
+                check_rebound_course_catalog(original[courses], proposed[courses], source_graph,
+                                             staged_graph, fields['operation'])
+                platform_changes, platform_report = apply_full_leg_platform_switch(
+                    state, run, proposed, source_graph, staged_graph, args.platform_switch, args.witnesses,
+                    fields['operation'],
+                )
+                platform_targets = {row.course_id: args.platform_switch.target_itinerary
+                                    for row in args.platform_switch.courses}
+                proposed.update(platform_changes)
             moved, relocation = relocate_project(
                 proposed, source_root=state['root'], target_root=target.as_posix(), run_file=run,
                 expected_hashes={name: sha(data) for name, data in proposed.items()},
                 project_type=EditableItineraryProject,
             )
             unchanged_catalogs = {path: sha(original[path]) for role, path in state['roles'].items()
-                                  if role != 'dest' and not (role == 'courses' and in_use and path in replacements)}
+                                  if role != 'dest' and path not in platform_changes
+                                  and not (role == 'courses' and in_use and path in replacements)}
             need(all(sha(moved[name]) == value for name, value in unchanged_catalogs.items()),
                  'The fresh geometry candidate changed an operating catalogue')
+            need(all(moved[name] == data for name, data in platform_changes.items()),
+                 'Relocation changed a reviewed platform operating archive')
             final_hashes = {name: sha(data) for name, data in moved.items()}
             operating = {}
             if in_use:
@@ -214,16 +249,20 @@ class GeometryEditCandidateTools(MultiDocumentTools):
 
                 validation = preflight.check(moved[run], bound_reader)
                 need(validation['passed_static_subset'], f'Operating candidate preflight failed: {validation["errors"]}')
-                witnesses, native_legs = witness_reconnection(state, original, moved, target, args.witnesses,
-                                                               fields['operation'])
+                witnesses, native_legs = witness_reconnection(
+                    state, original, moved, target, args.witnesses, fields['operation'],
+                    platform_targets=platform_targets,
+                )
                 operating = {'reconnection_witnesses': witnesses, 'native_directed_passage_legs': native_legs,
                              'candidate_run_request': {'project_directory': target.relative_to(self.root).as_posix(),
                                                        'run_file': run, 'source_sha256': final_hashes},
                              'timetable_actuals_reset_in_preflight_only': reset_count}
+                if platform_report:
+                    operating['platform_switch'] = platform_report
             else:
                 validation = validate_no_service_bundle(moved, run_file=run, expected_hashes=final_hashes, complete_file_set=True)
         except (ValueError, TypeError, IndexError, KeyError, OverflowError) as exc:
-            raise APIError('GEOMETRY_CANDIDATE_INVALID', 'Could not validate the reviewed no-service geometry candidate',
+            raise APIError('GEOMETRY_CANDIDATE_INVALID', 'Could not validate the reviewed geometry candidate',
                            str(exc)[:500]) from exc
 
         def recheck():
@@ -250,7 +289,8 @@ def tool_definitions(root):
         'opentrack_prepare_geometry_edit_candidate',
         'Preview or publish a fresh complete project from a verified current saved-geometry bundle. '
         'The default no-service profile preserves its bounded input. The in_use_reconnection profile verifies '
-        'old and revised directed Course spans and preserves operating archives except reviewed incident rebinding. '
+        'old and revised directed Course spans. Its optional full-leg platform_switch binds selected existing '
+        'Courses to the reviewed saved alternate platform while preserving their planned times and connections. '
         'The result never starts OpenTrack.',
         PrepareGeometryEditCandidate, service.prepare, False, False,
     )]

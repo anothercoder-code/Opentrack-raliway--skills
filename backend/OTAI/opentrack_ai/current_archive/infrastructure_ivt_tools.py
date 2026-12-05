@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StrictInt, StrictStr
+from pydantic import Field, StrictFloat, StrictInt, StrictStr
 
 from ..errors import APIError
 from .bundle_tools import Source
@@ -20,6 +20,7 @@ class IVTPlatform(Input):
 WorksheetName = Annotated[StrictStr, Field(pattern=r'^[A-Za-z][A-Za-z0-9_ -]{0,79}\.opentrack$')]
 Speed = Annotated[StrictInt, Field(ge=0, le=1000)]
 DirectionalSpeeds = Annotated[list[Speed], Field(min_length=2, max_length=2)]
+EtcDirectionalDefaults = Annotated[list[Speed | None], Field(min_length=2, max_length=2)]
 
 
 class TrackTableSources(ProjectSave):
@@ -33,6 +34,15 @@ class ImportIVT(TrackTableSources):
     worksheet_name: WorksheetName = 'IVTWorksheet.opentrack'
     signal_sight_m: Annotated[StrictInt, Field(ge=1, le=100000)] = 500
     platform_areas: Annotated[list[IVTPlatform], Field(max_length=100)] = Field(default_factory=list)
+
+
+class ImportEtcFormat4(TrackTableSources):
+    selected_source_lines: Annotated[
+        list[Annotated[StrictInt, Field(ge=1, le=10000)]], Field(min_length=2, max_length=1000),
+    ]
+    worksheet_name: WorksheetName = 'ETCWorksheet.opentrack'
+    signal_sight_m: Annotated[StrictInt, Field(ge=1, le=100000)] = 500
+    default_directional_limits_kmh: Annotated[list[EtcDirectionalDefaults], Field(min_length=2, max_length=2)] | None = None
 
 
 class ImportSiemens(TrackTableSources):
@@ -49,6 +59,18 @@ class ImportSBBZLR(TrackTableSources):
     worksheet_name: WorksheetName = 'SBBZLRWorksheet.opentrack'
     default_directional_limits_kmh: Annotated[list[DirectionalSpeeds], Field(min_length=4, max_length=4)]
     signal_template: SBBSignalTemplate | None = None
+
+
+class ImportBanverket(TrackTableSources):
+    worksheet_name: WorksheetName = 'BanverketWorksheet.opentrack'
+    default_directional_limits_kmh: Annotated[list[DirectionalSpeeds], Field(min_length=1, max_length=100)]
+    source_encoding: Literal['cp1252', 'utf-8'] = 'cp1252'
+    y_offset_pt: Annotated[StrictFloat | StrictInt, Field(ge=-500000, le=500000, allow_inf_nan=False)] = 0.0
+    selected_source_lines: Annotated[list[Annotated[StrictInt, Field(ge=1)]], Field(min_length=2, max_length=1000)] | None = None
+    signal_template: SBBSignalTemplate | None = None
+    station_label_template: Source | None = Field(
+        default=None, description='Reuse the saved station label vertical offset for each generated label by exact station sign.',
+    )
 
 
 class ConvertBentley(Save):
@@ -89,6 +111,13 @@ class InfrastructureIVTTools(ArchiveTools):
                                   'IVTStationCatalog.stations', import_ivt,
                                   (args.platform_areas, args.signal_sight_m))
 
+    def import_etc_format4(self, args):
+        from .infrastructure_etc_import import import_etc_format4
+
+        return self._publish_line(args, 'ETC_FORMAT4', None, 'ETCStationCatalog.stations',
+                                  import_etc_format4, (args.selected_source_lines, args.signal_sight_m,
+                                                       args.default_directional_limits_kmh))
+
     def import_siemens(self, args):
         from .infrastructure_siemens import import_siemens
 
@@ -105,6 +134,21 @@ class InfrastructureIVTTools(ArchiveTools):
                                   (args.default_directional_limits_kmh, template.signal_id if template else None),
                                   extra_sources={'signal_template': template.worksheet} if template else None)
 
+    def import_banverket(self, args):
+        from .infrastructure_banverket import import_banverket
+
+        template = args.signal_template
+        extra_sources = {'signal_template': template.worksheet} if template else {}
+        if args.station_label_template is not None:
+            extra_sources['station_label_template'] = args.station_label_template
+        return self._publish_line(
+            args, 'BANVERKET', None,
+            'BanverketStationCatalog.stations', import_banverket,
+            (args.default_directional_limits_kmh, args.y_offset_pt, args.source_encoding,
+             args.selected_source_lines, template.signal_id if template else None),
+            extra_sources=extra_sources,
+        )
+
     def _publish_line(self, args, format_name, input_extensions, catalog_name, converter, converter_options,
                       *, extra_sources=None):
         bindings = {role: getattr(args, role) for role in ('source', 'header_document', 'shapes')}
@@ -118,12 +162,14 @@ class InfrastructureIVTTools(ArchiveTools):
             files[role], data[role] = source, self.secure_bytes(source)
             if sha(data[role]) != binding.sha256:
                 raise APIError('SOURCE_CHANGED', f'{format_name} input or native donor differs from its checksum', role)
-        if files['source'].suffix.casefold() not in input_extensions:
+        if input_extensions is not None and files['source'].suffix.casefold() not in input_extensions:
             raise APIError(f'{format_name}_FILE_FORMAT', f'Select an original {format_name} tab-delimited track table')
         if 'stations_catalog' in files and files['stations_catalog'].suffix.casefold() != '.stations':
             raise APIError(f'{format_name}_FILE_FORMAT', 'Select an original native .stations catalog')
         if 'signal_template' in files and files['signal_template'].suffix.casefold() != '.opentrack':
             raise APIError(f'{format_name}_FILE_FORMAT', 'Select a native .opentrack signal template worksheet')
+        if 'station_label_template' in files and files['station_label_template'].suffix.casefold() != '.opentrack':
+            raise APIError(f'{format_name}_FILE_FORMAT', 'Select a native .opentrack station label template worksheet')
         target = project_target(self, args)
 
         def recheck():
@@ -133,7 +179,7 @@ class InfrastructureIVTTools(ArchiveTools):
         try:
             worksheet, report = converter(data['source'], data['header_document'], data['shapes'],
                                           data.get('stations_catalog'), *converter_options,
-                                          *(data[role] for role in (extra_sources or {})))
+                                          **{role: data[role] for role in (extra_sources or {})})
         except (ValueError, KeyError, IndexError, TypeError, OverflowError) as exc:
             raise APIError(f'{format_name}_IMPORT', str(exc)[:500]) from exc
         members = {args.worksheet_name: worksheet}
@@ -156,6 +202,11 @@ def tool_definitions(root):
              'Preserves four positional speed categories in both directions, gradients, radii, kilometre marks, reviewed tunnel '
              'and signal tags, and exact station catalogue markers. Optional explicit whole-Edge stopping areas.',
              ImportIVT, service.import_line, False, False),
+            ('opentrack_import_native_etc_format4_infrastructure',
+             'Import explicitly reviewed ETC Format 4 rows in cumulative distance order into a fresh editable worksheet. '
+             'Writes and cold-reads paired Ends, whole-metre segments, two directional speed classes, supported '
+             'tunnel codes, line and track labels, detector flags, reviewed directional signals, and exact station signs.',
+             ImportEtcFormat4, service.import_etc_format4, False, False),
             ('opentrack_import_native_siemens_infrastructure',
              'Import a Siemens tab-delimited line into an ordinary editable worksheet. Uses reviewed default speed '
              'categories, the original symmetric first speed, gradients, radii, tunnel codes and exact station names.',
@@ -164,6 +215,11 @@ def tool_definitions(root):
              'Import SBB ZLR format-1 continuous track, kilometre marks, speed profiles and point stations into a fresh '
              'native worksheet. H/V and co-located complementary signals require a pinned native signal template.',
              ImportSBBZLR, service.import_sbb_zlr, False, False),
+            ('opentrack_import_native_banverket_infrastructure',
+             'Import the stock BVConsulting/Banverket format 6 tabular line into a fresh editable worksheet. '
+             'Preserves selected source order, native rounded lengths, kilometre posts, drawing coordinates, '
+             'three directional speed categories, gradients, radii, tunnel profiles, signals and catalogue stations.',
+             ImportBanverket, service.import_banverket, False, False),
             ('opentrack_convert_bentley_railtrack_to_ivt',
              'Write the original Bentley Rail Track horizontal or vertical report conversion as an OpenTrack IVT file. '
              'The result can be read directly with the native IVT worksheet import tool.',

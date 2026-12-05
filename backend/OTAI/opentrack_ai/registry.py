@@ -131,6 +131,48 @@ class Registry:
         definitions.extend(reality_station_tools(service.root))
         from .runtime_throat_tools import tool_definitions as runtime_throat_tools
         definitions.extend(runtime_throat_tools(service.root))
+        from .runtime_mvp_tools import tool_definitions as runtime_mvp_tools
+        definitions.extend(runtime_mvp_tools(service.root))
+        from .runtime_transrapid_export_tools import tool_definitions as runtime_transrapid_export_tools
+        definitions.extend(runtime_transrapid_export_tools(service.root))
+        from .runtime_transrapid_import_tools import tool_definitions as runtime_transrapid_import_tools
+        definitions.extend(runtime_transrapid_import_tools(service.root))
+        from .runtime_simon_import_tools import tool_definitions as runtime_simon_import_tools
+        definitions.extend(runtime_simon_import_tools(service.root))
+        from .runtime_braking_tools import tool_definitions as runtime_braking_tools
+        definitions.extend(runtime_braking_tools(service.root))
+        from .runtime_gmodel_tools import tool_definitions as runtime_gmodel_tools
+        definitions.extend(runtime_gmodel_tools(service.root))
+        from .runtime_treno_network_tools import tool_definitions as runtime_treno_network_tools
+        definitions.extend(runtime_treno_network_tools(service.root))
+        from .runtime_treno_bundle_import import tool_definitions as runtime_treno_bundle_import
+        definitions.extend(runtime_treno_bundle_import(service.root))
+        from .runtime_treno_cross_documents import tool_definitions as runtime_treno_cross_documents
+        definitions.extend(runtime_treno_cross_documents(service.root))
+        from .runtime_trafit_cross_documents import tool_definitions as runtime_trafit_cross_documents
+        definitions.extend(runtime_trafit_cross_documents(service.root))
+        from .current_archive.trafit_network_import import tool_definitions as trafit_network_import_tools
+        definitions.extend(trafit_network_import_tools(service.root))
+        from .runtime_aeplan_tools import tool_definitions as runtime_aeplan_tools
+        definitions.extend(runtime_aeplan_tools(service.root, allow_apply=service.allow_apply))
+        from .runtime_course_itinerary_tools import tool_definitions as runtime_course_itinerary_tools
+        definitions.extend(runtime_course_itinerary_tools(service.root))
+        from .runtime_signal_display_tools import tool_definitions as runtime_signal_display_tools
+        definitions.extend(runtime_signal_display_tools(service.root))
+        from .runtime_balise_tools import tool_definitions as runtime_balise_tools
+        definitions.extend(runtime_balise_tools(service.root))
+        from .runtime_rws_tools import tool_definitions as runtime_rws_tools
+        definitions.extend(runtime_rws_tools(service.root))
+        from .runtime_otml_tools import tool_definitions as runtime_otml_tools
+        definitions.extend(runtime_otml_tools(service.root))
+        from .runtime_netvisio_tools import tool_definitions as runtime_netvisio_tools
+        definitions.extend(runtime_netvisio_tools())
+        from .runtime_rtse_otd_tools import tool_definitions as runtime_rtse_otd_tools
+        definitions.extend(runtime_rtse_otd_tools())
+        from .runtime_trafit_network_tools import tool_definitions as runtime_trafit_network_tools
+        definitions.extend(runtime_trafit_network_tools())
+        from .native_external_worksheet import tool_definitions as external_worksheet_tools
+        definitions.extend(external_worksheet_tools(service.root))
         from .current_archive.project_reference_audit import tool_definitions as project_reference_audit
         from .current_archive.native_disturbance_propagation import tool_definitions as disturbance_propagation
         from .current_archive.native_signal_speed import tool_definitions as native_signal_speed
@@ -159,6 +201,16 @@ class Registry:
         definitions.extend(native_track_property(service.root))
         definitions.extend(native_turnround_trials(service.root))
         definitions.extend(railml_roundtrip(service.root))
+        from .runtime_live_simulation_tools import tool_definitions as runtime_live_simulation_tools
+        from .runtime_live_document_tools import tool_definitions as runtime_live_document_tools
+        from .runtime_live_worksheet_tools import tool_definitions as runtime_live_worksheet_tools
+        from .runtime_live_corridor_timetable_tools import tool_definitions as runtime_live_corridor_timetable_tools
+        from .runtime_live_exchange_tools import tool_definitions as runtime_live_exchange_tools
+        definitions.extend(runtime_live_simulation_tools(service.root))
+        definitions.extend(runtime_live_document_tools(service.root))
+        definitions.extend(runtime_live_worksheet_tools(service.root))
+        definitions.extend(runtime_live_corridor_timetable_tools(service.root))
+        definitions.extend(runtime_live_exchange_tools(service.root))
         from .semantic import tool_definitions as semantic_tools
         definitions.extend(semantic_tools(self if profile in ('ai', 'all') else None))
         definitions.extend(tool_definitions(service.root))
@@ -183,6 +235,42 @@ class Registry:
                 'opentrack_validate_reality_station_plan',
                 'opentrack_build_native_throat',
                 'opentrack_search_native_routes',
+                'opentrack_search_native_course_itineraries',
+                'opentrack_configure_native_signal_display',
+                'opentrack_migrate_native_signal_family',
+                'opentrack_create_native_specialty_signal',
+                'opentrack_create_native_balise',
+                'opentrack_edit_native_balise',
+                'opentrack_inspect_external_worksheet_windows',
+                'opentrack_prepare_external_worksheet_handoff',
+                'opentrack_execute_external_worksheet_handoff',
+                'opentrack_verify_external_worksheet_handoff',
+                'opentrack_inspect_infraatlas_exchange',
+                'opentrack_import_infraatlas_routes',
+                'opentrack_merge_native_rws_route',
+                'opentrack_export_native_gmodel_worksheet',
+                'opentrack_import_native_gmodel_worksheet',
+                'opentrack_preview_native_simon_format3',
+                'opentrack_import_native_simon_infrastructure',
+                'opentrack_import_native_mvp_infrastructure',
+                'opentrack_preview_native_transrapid_format7',
+                'opentrack_export_native_transrapid_format7',
+                'opentrack_import_native_transrapid_infrastructure',
+                'opentrack_import_native_treno_network',
+                'opentrack_preflight_native_treno_bundle_import',
+                'opentrack_import_native_treno_bundle',
+                'opentrack_import_native_treno_cross_document',
+                'opentrack_import_native_trafit_cross_document',
+                'opentrack_import_native_trafit_network',
+                'opentrack_prepare_native_otml_source_set',
+                'opentrack_prepare_native_otml_strict_consumer',
+                'opentrack_import_native_aeplan_worksheet',
+                'opentrack_export_native_aeplan_worksheet',
+                'opentrack_prepare_native_aeplan_save',
+                'opentrack_apply_native_aeplan_save',
+                'opentrack_calculate_native_train_braking',
+                'opentrack_export_native_train_curves',
+                'opentrack_edit_saved_worksheet_canvas',
                 'opentrack_prepare_native_experiment',
                 'opentrack_read_native_experiment_progress',
                 'opentrack_compare_native_defined_delay',
@@ -227,6 +315,34 @@ class Registry:
                 'opentrack_verify_native_route_protection',
                 'opentrack_verify_native_turnround_chain',
                 'opentrack_preview_consist_workflow',
+                'opentrack_simulation_control',
+                'opentrack_edit_current_itinerary',
+                'opentrack_export_itinerary_margins',
+                'opentrack_run_native_live_simulation_session',
+                'opentrack_manage_native_occupation_table',
+                'opentrack_apply_native_switch_defaults',
+                'opentrack_manage_native_live_documents',
+                'opentrack_export_native_all_databases',
+                'opentrack_export_native_depot_diagram',
+                'opentrack_manage_native_document_sets',
+                'opentrack_open_native_document_batch',
+                'opentrack_print_native_document',
+                'opentrack_manage_native_preferences',
+                'opentrack_edit_native_worksheet_session',
+                'opentrack_export_native_worksheet_graphics',
+                'opentrack_edit_native_movement_table',
+                'opentrack_operate_native_worksheet_clipboard',
+                'opentrack_edit_native_worksheet_font_style',
+                'opentrack_manage_native_corridor',
+                'opentrack_operate_native_timetable',
+                'opentrack_retire_native_movements',
+                'opentrack_manage_native_plot_and_delays',
+                'opentrack_export_native_specialized_network',
+                'opentrack_import_native_legacy_infrastructure',
+                'opentrack_exchange_native_gmodel_database',
+                'opentrack_run_native_protim_exchange',
+                'opentrack_export_native_opn_attachments',
+                'opentrack_inspect_native_partner_modes',
             }
             self.tools={name:tool for name,tool in self.tools.items() if name in names}
         elif profile=='generation':

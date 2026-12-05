@@ -228,7 +228,7 @@ def interactive_break(raw, override=None):
     return paused
 
 
-def batch_runfile(raw, scenario, *, interactive=False, expectations=None, breakpoint=None):
+def batch_runfile(raw, scenario, *, interactive=False, expectations=None, breakpoint=None, gui_settings=False):
     overrides = dict.fromkeys(REQUIRED_OUTPUTS, '1')
     overrides['Delay Scenario'] = str(scenario)
     if expectations:
@@ -237,15 +237,20 @@ def batch_runfile(raw, scenario, *, interactive=False, expectations=None, breakp
         if expectations.get('expected_signal_reservation_headways'):
             overrides['Output Station- & Signalpositions'] = '1'
     if interactive:
-        interactive_break(raw, breakpoint)
+        if not gui_settings or breakpoint is not None:
+            interactive_break(raw, breakpoint)
+        else:
+            overrides.update({'Break Time': '00:00:00', 'Break Day Offset': '0'})
         if breakpoint is not None:
             overrides.update({'Break Time': breakpoint['clock'], 'Break Day Offset': str(breakpoint.get('day_offset', 0))})
         overrides.update(dict.fromkeys(('Multithreaded', 'Show Current Time', 'Show Train', 'Show Train ID', 'Show Messages'), '1'))
     else:
-        require(breakpoint is None, 'A breakpoint override requires interactive mode')
+        require(breakpoint is None and not gui_settings, 'GUI controls require interactive mode')
         overrides.update({'Break Time': '00:00:00', 'Break Day Offset': '0'})
     emitted = []
     for key, _, record in auxiliary.records(raw):
+        if gui_settings and key in {'Document Set Name', 'Document Set Document'}:
+            continue
         if key not in overrides:
             emitted.append(record)
             continue
@@ -395,9 +400,19 @@ def plan_start(root, args):
     override = getattr(args, 'breakpoint', None)
     breakpoint = override.model_dump(mode='json') if override is not None else None
     require(breakpoint is None or mode == 'interactive', 'A breakpoint override requires interactive mode')
+    signal_stop = getattr(args, 'pause_if_signal_stop_s', None)
+    native_output = getattr(args, 'native_output', None)
+    timetable_adjustment = getattr(args, 'adjust_planned_from_actual', None)
+    gui_settings = any(option is not None for option in (signal_stop, native_output, timetable_adjustment))
+    if gui_settings:
+        require(mode == 'interactive' and rule_source is None,
+                'Native GUI settings require interactive mode without script-only dispatching rules')
+        require(job.is_relative_to(child_path(root, 'OTAI/workspaces')) and '=' not in job.as_posix(),
+                'The original GUI job must be isolated under OTAI/workspaces without an equals sign')
     if mode == 'interactive':
         require(len(scenarios) == 1, 'Interactive mode runs one scenario at a time')
-        interactive_break(inputs[args.run_file], breakpoint)
+        if not gui_settings or breakpoint is not None:
+            interactive_break(inputs[args.run_file], breakpoint)
     request = {
         'project_directory': args.project_directory, 'executable': args.executable,
         'run_file': args.run_file, 'scenarios': scenarios, 'timeout_s': args.timeout_s,
@@ -409,6 +424,12 @@ def plan_start(root, args):
         request['dispatching_rules'] = rule_binding
     if breakpoint is not None:
         request['breakpoint'] = breakpoint
+    if signal_stop is not None:
+        request['pause_if_signal_stop_s'] = signal_stop
+    if native_output is not None:
+        request['native_output'] = native_output.model_dump(mode='json', exclude_none=True)
+    if timetable_adjustment is not None:
+        request['adjust_planned_from_actual'] = timetable_adjustment.model_dump(mode='json', exclude_none=True)
     return NativeJobPlan(executable, project, job, inputs, request, rule_files)
 
 
@@ -417,6 +438,8 @@ def start(root, args):
     require_authorization(root)
     plan = plan_start(root, args)
     job, request = plan.job, plan.request
+    if uses_native_gui_settings(request):
+        gui_job_bridge()
 
     job.mkdir(parents=True, exist_ok=False)
     write_json(job / 'state.json', {'state': 'preparing', 'updated_utc': now(), 'runs': []})
@@ -438,7 +461,7 @@ def start(root, args):
         raise
     return {'state': 'submitted', 'executed': True, 'job_directory': args.job_directory, 'mode': request['mode'],
             'worker_pid': worker.pid, 'scenarios': request['scenarios'], 'source_sha256': request['source_sha256'],
-            **{key: request[key] for key in ('headway_sweep', 'dispatching_rules', 'breakpoint') if key in request},
+            **{key: request[key] for key in ('headway_sweep', 'dispatching_rules', 'breakpoint', 'pause_if_signal_stop_s', 'native_output', 'adjust_planned_from_actual') if key in request},
             'native_simulation_verified': False}
 
 
@@ -460,8 +483,16 @@ def job_control(root, args):
         # The worker retains the child handle. A cancellation never targets a PID
         # obtained from disk, so a replaced or unrelated process cannot be stopped.
         cancel_flag.touch(exist_ok=True)
-    mode = read_json(child_path(job, 'request.json')).get('mode', 'batch')
-    return {**state, 'job_directory': args.job_directory, 'requested_action': args.action, 'mode': mode,
+    request = read_json(child_path(job, 'request.json'))
+    if uses_native_gui_settings(request):
+        for field, filename in (('signal_stop_breakpoint', 'signal-stop-breakpoint.json'),
+                                ('native_output_settings', 'native-output-settings.json'),
+                                ('original_gui_state', 'original-gui-state.json'),
+                                ('timetable_adjustment', 'timetable-adjustment.json')):
+            evidence = child_path(job, f"runs/{request['scenarios'][0]}/evidence/{filename}")
+            if evidence.is_file():
+                state[field] = read_json(evidence)
+    return {**state, 'job_directory': args.job_directory, 'requested_action': args.action, 'mode': request.get('mode', 'batch'),
             'worker_alive': worker_alive, 'cancel_requested': cancel_flag.is_file()}
 
 
@@ -475,7 +506,8 @@ def scenario_members(source, project, inputs, request, scenario, *, headway_s=No
     )
     run_name = request['run_file']
     members[run_name] = batch_runfile(members[run_name], scenario, interactive=request.get('mode') == 'interactive',
-                                     expectations=request.get('expectations'), breakpoint=request.get('breakpoint'))
+                                     expectations=request.get('expectations'), breakpoint=request.get('breakpoint'),
+                                     gui_settings=uses_native_gui_settings(request))
     timetable_name = relocation['catalog_paths']['timetable']
     members[timetable_name], reset = reset_copied_actuals(members[timetable_name])
     if headway_s is not None:
@@ -548,8 +580,103 @@ def scenario_command(exe, project, request, members):
     return command
 
 
-def run_scenario(exe, project, evidence, members, job, request):
-    command = scenario_command(exe, project, request, members)
+def uses_native_gui_settings(request):
+    return any(key in request for key in ('pause_if_signal_stop_s', 'native_output', 'adjust_planned_from_actual'))
+
+
+def gui_job_bridge():
+    from .runtime_throat_tools import _load_bridge
+    from .license_authorization import plain_path
+
+    bridge_root = Path(__file__).resolve().parents[3] / 'native-runtime-bridge'
+    launcher = bridge_root / 'out' / 'ot-runtime-bridge.exe'
+    require(all(path.is_file() and plain_path(path) for path in (launcher, launcher.with_suffix('.dll'))),
+            'Build the local runtime bridge before requesting native GUI settings')
+    return _load_bridge(bridge_root / 'python'), launcher
+
+
+def record_occupation_statistics(project, applied_output, status_file):
+    slot = applied_output['native_readback'].get('occupation', {}).get('slot')
+    if slot is None:
+        return
+    path = child_path(project, 'output/OT_OccStatistics.txt')
+    require(path.is_file(), 'The original did not emit requested occupation slot statistics. Check selected occupation groups')
+    raw = read_bounded(path, 10 * 1024 * 1024)
+    heading = f" / Occ. Time Slot: {slot['native_label']}".encode('ascii')
+    require(any(line.endswith(heading) for line in raw.splitlines()),
+            'The original occupation statistics heading differs from the applied slot')
+    applied_output['occupation_statistics'] = {
+        'name': path.name, 'sha256': digest(raw), 'native_slot_heading': slot['native_label'],
+    }
+    write_json(status_file, applied_output)
+
+
+def run_owned_gui(exe, project, evidence, job, request, root, bridge, launcher):
+    from .native_actual_timetable import adjust_after_gui_run
+    session = bridge.RuntimeBridgeSession(
+        launcher, exe, data_root=root, observe_runfile=child_path(project, request['run_file']), gui_run=True)
+    with session as client:
+        pid = session.session_info['pid']
+        write_json(evidence / 'child.json', {'pid': pid, 'launched_utc': now()})
+        deadline = monotonic() + request['timeout_s']
+        output_settings = request.get('native_output')
+        output_receipt = None
+        output_status = evidence / 'native-output-settings.json'
+        if output_settings is not None:
+            output_receipt = {
+                'requested': output_settings,
+                'native_readback': client.configure_simulation_output(output_settings),
+                'run_sha256': digest(child_path(project, request['run_file']).read_bytes()),
+                'original_process_id': pid,
+                'executable_sha256': STOCK_EXE_SHA,
+            }
+            write_json(output_status, output_receipt)
+        applied = client.configure_signal_stop_breakpoint(request.get('pause_if_signal_stop_s'), start=True)
+        status_name = 'signal-stop-breakpoint.json' if 'pause_if_signal_stop_s' in request else 'original-gui-state.json'
+        status_file = evidence / status_name
+        last_state = None
+        pauses = []
+        while True:
+            if (job / 'cancel.request').is_file():
+                outcome = 'stopped'
+                break
+            if monotonic() >= deadline:
+                outcome = 'timed_out'
+                break
+            status = client.signal_stop_breakpoint_status()
+            state = status['simulation_state']
+            if state != last_state:
+                if state == 'paused':
+                    pauses.append({'simulation_time_s': status['simulation_time_s'], 'observed_utc': now()})
+                write_json(status_file, {'applied': applied, 'latest': status, 'pauses_observed': pauses})
+                last_state = state
+            if state == 'stopped':
+                output = project / 'output'
+                require(any(path.is_file() for path in output.glob('OT_Protocol.*.txt')),
+                        'The original GUI run stopped without writing its simulation protocol')
+                if output_receipt is not None:
+                    record_occupation_statistics(project, output_receipt, output_status)
+                adjustment = request.get('adjust_planned_from_actual')
+                if adjustment is not None:
+                    receipt = adjust_after_gui_run(client, project, evidence, adjustment, pid)
+                    write_json(evidence / 'timetable-adjustment.json', receipt)
+                outcome = 'exited'
+                break
+            sleep(0.4)
+    if outcome == 'exited':
+        require(type(session.child_exit_code) is int, 'Missing tracked OpenTrack child exit code')
+    return outcome, pid, session.child_exit_code
+
+
+def run_scenario(exe, project, evidence, members, job, request, *, root=None):
+    gui_settings = uses_native_gui_settings(request)
+    if gui_settings:
+        require(root is not None, 'An owned GUI job requires an explicit railway data root')
+        bridge, launcher = gui_job_bridge()
+        command = [str(launcher), '--launch', str(exe), '--wait-eof',
+                   '--observe-gui-runfile', child_path(project, request['run_file']).as_posix()]
+    else:
+        command = scenario_command(exe, project, request, members)
     original_hashes = {name: digest(data) for name, data in members.items()}
     require(all(digest(child_path(project, name).read_bytes()) == value for name, value in original_hashes.items()),
             'Relocated bytes changed before original launch')
@@ -562,31 +689,35 @@ def run_scenario(exe, project, evidence, members, job, request):
               **({'dispatching_rules': request['dispatching_rules']} if request.get('dispatching_rules') else {})}
     write_json(evidence / 'before.json', before)
     output = project / 'output'
-    startup = subprocess.STARTUPINFO()
-    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    startup.wShowWindow = 1 if request.get('mode') == 'interactive' else 0
-    outcome = 'exited'
-    with (evidence / 'stdout.txt').open('xb') as stdout, (evidence / 'stderr.txt').open('xb') as stderr:
-        with subprocess.Popen(command, cwd=exe.parent, stdin=subprocess.DEVNULL,
-                              stdout=stdout, stderr=stderr, startupinfo=startup) as process:
-            write_json(evidence / 'child.json', {'pid': process.pid, 'launched_utc': now()})
-            deadline = monotonic() + request['timeout_s']
-            while process.poll() is None:
-                if (job / 'cancel.request').is_file():
-                    outcome = 'stopped'
-                elif monotonic() >= deadline:
-                    outcome = 'timed_out'
-                if outcome != 'exited':
-                    process.terminate()
-                    process.wait(timeout=15)
-                    break
-                try:
-                    process.wait(timeout=0.4)
-                except subprocess.TimeoutExpired:
-                    pass
+    if gui_settings:
+        outcome, pid, exit_code = run_owned_gui(exe, project, evidence, job, request, root, bridge, launcher)
+    else:
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = 1 if request.get('mode') == 'interactive' else 0
+        outcome = 'exited'
+        with (evidence / 'stdout.txt').open('xb') as stdout, (evidence / 'stderr.txt').open('xb') as stderr:
+            with subprocess.Popen(command, cwd=exe.parent, stdin=subprocess.DEVNULL,
+                                  stdout=stdout, stderr=stderr, startupinfo=startup) as process:
+                write_json(evidence / 'child.json', {'pid': process.pid, 'launched_utc': now()})
+                deadline = monotonic() + request['timeout_s']
+                while process.poll() is None:
+                    if (job / 'cancel.request').is_file():
+                        outcome = 'stopped'
+                    elif monotonic() >= deadline:
+                        outcome = 'timed_out'
+                    if outcome != 'exited':
+                        process.terminate()
+                        process.wait(timeout=15)
+                        break
+                    try:
+                        process.wait(timeout=0.4)
+                    except subprocess.TimeoutExpired:
+                        pass
+                pid, exit_code = process.pid, process.returncode
     preference_after = digest(preference.read_bytes()) if preference.is_file() else None
-    hashes = output_hashes(output) if outcome == 'exited' and process.returncode == 0 else {}
-    result = {'outcome': outcome, 'pid': process.pid, 'exit_code': process.returncode,
+    hashes = output_hashes(output) if outcome == 'exited' and exit_code == 0 else {}
+    result = {'outcome': outcome, 'pid': pid, 'exit_code': exit_code,
               'output_directory': str(output), 'output_files': list(hashes) if hashes else
               sorted(path.name for path in output.iterdir() if path.is_file()), 'output_sha256': hashes,
               'prefs_sha256_before': preference_before, 'prefs_sha256_after': preference_after,
@@ -678,7 +809,7 @@ def worker(root, job_name):
                     set_state('stopped')
                     return
                 set_state('running', **active)
-                before, process = run_scenario(exe, project, evidence, members, job, request)
+                before, process = run_scenario(exe, project, evidence, members, job, request, root=root)
                 summary = {'scenario': scenario, **{key: value for key, value in process.items() if key != 'output_sha256'},
                            'evidence_directory': evidence.relative_to(root).as_posix(),
                            'native_simulation_verified': False}

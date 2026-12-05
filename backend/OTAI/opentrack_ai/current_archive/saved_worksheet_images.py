@@ -1,9 +1,9 @@
-"""Embed raster or vector imagery as an editable native worksheet Picture."""
+"""Embed, inspect, or resize an editable native worksheet Picture."""
 
 import math
 import re
 import struct
-from typing import Annotated
+from typing import Annotated, Literal
 import zlib
 
 from pydantic import Field, StrictFloat, StrictInt, model_validator
@@ -70,6 +70,12 @@ class EmbedPicture(PicturePlacement):
 class InspectPicture(Input):
     worksheet: Source
     graphic_id: Ordinal
+
+
+class ResizePicture(Save):
+    worksheet: Source
+    graphic_id: Ordinal
+    mode: Literal['original_size', 'natural_size']
 
 
 def pictures(raw):
@@ -179,15 +185,21 @@ def image_bytes(data, chain):
     return encoded.elements
 
 
+def picture_geometry(picture, original_index, frame_index):
+    frame = list(picture.contents[frame_index].values)
+    need(all(math.isfinite(value) for value in frame) and frame[2] > 0 and frame[3] > 0, 'Invalid native Picture frame')
+    return {'frame_xywh': frame, 'original_size': list(picture.contents[original_index].values),
+            'center_xy': [picture.contents[i].value for i in (2, 3)]}
+
+
 def inspect_picture(picture):
     bitmap_index, original_index, frame_index = picture_slots(picture)
     model = picture.contents[bitmap_index].value
     kind = writer.kind(model)
-    frame = list(picture.contents[frame_index].values)
-    need(all(math.isfinite(value) for value in frame) and frame[2] > 0 and frame[3] > 0, 'Invalid native Picture frame')
-    natural_size = list(picture.contents[original_index].values)
+    geometry = picture_geometry(picture, original_index, frame_index)
+    natural_size = geometry.pop('original_size')
     result = {'graphic_id': picture.contents[0].value, 'picture_version': picture.clazz.version,
-              'natural_size': natural_size, 'frame_xywh': frame, 'center_xy': [picture.contents[i].value for i in (2, 3)]}
+              'natural_size': natural_size, **geometry}
     if kind == 'NSBitmapImageRep':
         need(signature(model.clazz) == BITMAP_SIGNATURE, 'Expected the reviewed native bitmap representation')
         content = image_bytes(model, BITMAP_CHAIN)
@@ -324,6 +336,58 @@ def embed_picture(raw, image, args, suffix):
                     'fresh_archive_reload_verified': True, 'original_object_graph_preserved_outside_edits': True}
 
 
+def resize_picture(raw, graphic_id, mode):
+    root, stream, models, existing = pictures(raw)
+    picture = existing.get(graphic_id)
+    need(picture is not None and sum(model.contents[0].value == graphic_id for model in models) == 1
+         and incoming_counts(root)[id(picture)] == 1, 'Select one standalone existing native Picture')
+    bitmap_index, original_index, frame_index = picture_slots(picture)
+    need(picture.contents[bitmap_index].value is not None, 'The Picture has no archived image')
+    before = picture_geometry(picture, original_index, frame_index)
+    original_width, original_height = before['original_size']
+    angle = picture.contents[1].value
+    need(math.isfinite(angle), 'Invalid native Picture angle')
+    need(all(math.isfinite(size) and size > 0 for size in before['original_size']), 'Invalid archived Picture size')
+
+    _, _, width, height = before['frame_xywh']
+    # OTLogoView.setImage: rebuilds the view's origin from the saved model center.
+    # The original sizing commands retain that live origin.
+    x, y = (flt(center - span / 2.0, 'Picture frame origin')
+            for center, span in zip(before['center_xy'], (width, height), strict=True))
+    rotated = math.fmod(angle, 180.0) != 0.0
+    if mode == 'original_size':
+        width, height = (original_height, original_width) if rotated else (original_width, original_height)
+    else:
+        need(mode == 'natural_size', 'Unsupported native Picture sizing command')
+        # The original keeps the image width along its own axis and scales the other axis.
+        ratio = flt(original_height / original_width, 'Picture aspect ratio')
+        if rotated:
+            width = flt(ratio * height, 'Picture width')
+        else:
+            height = flt(ratio * width, 'Picture height')
+    need(width > 0 and height > 0, 'The resized native Picture frame must have positive dimensions')
+
+    frame = [x, y, width, height]
+    center = midpoint(frame)
+    changes = [(picture.contents[frame_index], frame), (picture.contents[2], [center[0]]),
+               (picture.contents[3], [center[1]])]
+    fingerprint = writer.fingerprint(root)
+    undo = [(group, group.values) for group, _ in changes]
+    try:
+        for group, values in changes:
+            group.values = values
+        output = writer.dump_verified(root, stream)
+        after = picture_geometry(picture, original_index, frame_index)
+    finally:
+        for group, values in undo:
+            group.values = values
+    need(writer.fingerprint(root) == fingerprint, 'An unrelated native field or reference changed')
+    saved = pictures(output)[3][graphic_id]
+    need(picture_geometry(saved, original_index, frame_index) == after, 'Native Picture frame readback differs')
+    return output, {'graphic_id': graphic_id, 'mode': mode, 'angle_deg': angle, 'before': before, 'after': after,
+                    'fresh_archive_reload_verified': True, 'original_object_graph_preserved_outside_edits': True}
+
+
 def embed_png(raw, image, args):
     return embed_picture(raw, image, args, '.png')
 
@@ -344,6 +408,24 @@ class PictureTools(ArchiveTools):
             return {'worksheet_sha256': sha(raw), **inspect_picture(pictures(raw)[3][args.graphic_id])}
         except (ValueError, AttributeError, IndexError, KeyError, TypeError, OverflowError, struct.error) as exc:
             raise APIError('NATIVE_PICTURE_INVALID', str(exc)[:500]) from exc
+
+    def resize(self, args):
+        source, raw = self.source(args.worksheet, '.opentrack')
+        try:
+            output, data = resize_picture(raw, args.graphic_id, args.mode)
+        except (ValueError, AttributeError, IndexError, KeyError, TypeError, OverflowError, struct.error) as exc:
+            raise APIError('NATIVE_PICTURE_INVALID', str(exc)[:500]) from exc
+        result = {'saved': False, 'preview_only': args.preview_only, 'worksheet_sha256': sha(raw),
+                  'output_sha256': sha(output), 'output_bytes': len(output), **data}
+        if args.preview_only:
+            if self.secure_bytes(source) != raw:
+                raise APIError('SOURCE_CHANGED', 'The worksheet changed during preview')
+            return result
+        if self.path(args.target_path).suffix.casefold() != '.opentrack':
+            raise APIError('NATIVE_PICTURE_EXTENSION', 'Use a fresh .opentrack worksheet target')
+        if len(output) > 20 * 1024 * 1024:
+            raise APIError('ARCHIVE_SIZE', 'Generated worksheet exceeds 20 MiB')
+        return self.save_copy(source, raw, output, result, args.target_path, validate_output=pictures)
 
     def embed(self, args):
         legacy_png = isinstance(args, EmbedPNG)
@@ -378,4 +460,7 @@ def tool_definitions(root):
              EmbedPNG, api.embed, False, False),
             ('opentrack_embed_saved_worksheet_picture', 'Embed or replace a PNG, TIFF or EPS native worksheet Picture. '
              'Keep EPS vector bytes and TIFF physical scale. Save to a fresh .opentrack file.',
-             EmbedPicture, api.embed, False, False)]
+             EmbedPicture, api.embed, False, False),
+            ('opentrack_resize_saved_worksheet_picture', 'Restore the original size or aspect ratio of one native '
+             'worksheet Picture. Preserve its frame origin, rotation and image payload in a fresh .opentrack file.',
+             ResizePicture, api.resize, False, False)]

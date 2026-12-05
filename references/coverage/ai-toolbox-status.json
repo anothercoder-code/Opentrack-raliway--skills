@@ -2,22 +2,22 @@
   "schema": "opentrack-ai-toolbox-coverage/1",
   "acceptance_model": "toolbox_coverage_and_ai_orchestration_reachability",
   "generated_from": "live_registry_and_source",
-  "snapshot_date": "2026-11-29",
+  "snapshot_date": "2026-12-05",
   "profiles": {
-    "ai": 55,
-    "generation": 221,
-    "all": 279,
+    "ai": 119,
+    "generation": 256,
+    "all": 383,
     "simulation_evidence": 5
   },
-  "semantic_capabilities": 22,
-  "reviewed_writers": 129,
-  "reviewed_readers": 49,
-  "capability_implementation_tools": 221,
-  "direct_ai_capability_tools": 44,
-  "bridge_reachable_writers": 129,
-  "bridge_reachable_readers": 49,
-  "hidden_low_level_writers": 128,
-  "hidden_standalone_readers": 49,
+  "semantic_capabilities": 27,
+  "reviewed_writers": 148,
+  "reviewed_readers": 82,
+  "capability_implementation_tools": 323,
+  "direct_ai_capability_tools": 99,
+  "bridge_reachable_writers": 148,
+  "bridge_reachable_readers": 82,
+  "hidden_low_level_writers": 147,
+  "hidden_standalone_readers": 77,
   "blocked_legacy_tools": 8,
   "historical_requirement_inventory": 176,
   "requirements_meaning": "historical_source_inventory",
@@ -681,6 +681,121 @@
         "Five reviewed templates: diamond crossing, single slip, double slip, scissors crossover and four-track ladder.",
         "Explicit optional attachments support reviewed unused ordinary End pairs on one worksheet; arbitrary station grafting remains outside this profile.",
         "Visual GUI checks and dynamic train passage require separate observations."
+      ]
+    },
+    {
+      "task_family": "live_simulation_dispatch_and_control",
+      "status": "supported",
+      "capability_ids": [
+        "railway.live_simulation_dispatch"
+      ],
+      "required_tools": [
+        "opentrack_simulation_control",
+        "opentrack_run_native_live_simulation_session",
+        "opentrack_manage_native_occupation_table",
+        "opentrack_apply_native_switch_defaults"
+      ],
+      "prerequisites": [
+        "railway.inspect_project",
+        "railway.station_run_candidate"
+      ],
+      "evidence_level": "native_simulation",
+      "native_acceptance": "not_run",
+      "limitations": [
+        "Explicit direct Windows runtime action requiring allow_native_launch=true and an authorized stock OpenTrack 1.7 installation.",
+        "Stages isolated run copies and preserves bound source files unchanged.",
+        "Lamp capture requires visible unobscured stock OpenTrack windows."
+      ]
+    },
+    {
+      "task_family": "live_document_session_and_preferences",
+      "status": "supported",
+      "capability_ids": [
+        "railway.live_session_and_documents"
+      ],
+      "required_tools": [
+        "opentrack_manage_native_live_documents",
+        "opentrack_export_native_all_databases",
+        "opentrack_export_native_depot_diagram",
+        "opentrack_manage_native_document_sets",
+        "opentrack_open_native_document_batch",
+        "opentrack_print_native_document",
+        "opentrack_manage_native_preferences"
+      ],
+      "prerequisites": [
+        "railway.inspect_project"
+      ],
+      "evidence_level": "fresh_archive_reload",
+      "native_acceptance": "not_run",
+      "limitations": [
+        "Explicit direct Windows runtime action requiring allow_native_launch=true.",
+        "In-place Save All/live document edits operate only inside a caller-chosen fresh staging_directory.",
+        "Preferences operations run inside an isolated preferences session in ordinary licensed mode without modifying daily user preferences."
+      ]
+    },
+    {
+      "task_family": "live_worksheet_interactive_operations",
+      "status": "supported",
+      "capability_ids": [
+        "railway.live_worksheet_operations"
+      ],
+      "required_tools": [
+        "opentrack_edit_native_worksheet_session",
+        "opentrack_export_native_worksheet_graphics",
+        "opentrack_edit_native_movement_table",
+        "opentrack_operate_native_worksheet_clipboard",
+        "opentrack_edit_native_worksheet_font_style"
+      ],
+      "prerequisites": [
+        "railway.inspect_project"
+      ],
+      "evidence_level": "fresh_archive_reload",
+      "native_acceptance": "not_run",
+      "limitations": [
+        "Explicit direct Windows runtime action requiring allow_native_launch=true.",
+        "Writes only to fresh output_archive or target_path outputs and verifies source SHA-256 unchanged."
+      ]
+    },
+    {
+      "task_family": "live_corridor_timetable_and_retirement",
+      "status": "supported",
+      "capability_ids": [
+        "railway.live_corridor_and_timetable"
+      ],
+      "required_tools": [
+        "opentrack_manage_native_corridor",
+        "opentrack_operate_native_timetable",
+        "opentrack_retire_native_movements",
+        "opentrack_manage_native_plot_and_delays"
+      ],
+      "prerequisites": [
+        "railway.inspect_project"
+      ],
+      "evidence_level": "fresh_archive_reload",
+      "native_acceptance": "not_run",
+      "limitations": [
+        "Explicit direct Windows runtime action requiring allow_native_launch=true.",
+        "Uses an isolated defaults domain for OTT delay panels and preserves daily user preferences during catalog rebinding."
+      ]
+    },
+    {
+      "task_family": "live_partner_and_opn_diagnostics",
+      "status": "supported",
+      "capability_ids": [
+        "railway.live_partner_diagnostics"
+      ],
+      "required_tools": [
+        "opentrack_export_native_opn_attachments",
+        "opentrack_inspect_native_partner_modes"
+      ],
+      "prerequisites": [
+        "railway.inspect_project"
+      ],
+      "evidence_level": "static",
+      "native_acceptance": "not_run",
+      "limitations": [
+        "Explicit direct Windows runtime action requiring allow_native_launch=true.",
+        "External vendor/partner acceptance remains out of scope without partner systems."
       ]
     }
   ],

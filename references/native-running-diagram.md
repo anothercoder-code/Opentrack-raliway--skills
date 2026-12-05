@@ -326,3 +326,42 @@ axes/time axis/five labelled traces; its upper-right comment clipped slightly,
 while the main graph was complete. This release's parameterized export job
 compiled offline but was not executed again during packaging. Do not transfer
 that past native success to a newly prepared job without its own runtime proof.
+
+## 原版运行图在线显示和坐标方向
+
+在 `prepare-diagram-batch` 请求的每个 `drawings` 项可增加布尔字段
+`flip_axes` 和 `plot_online`。省略 `flip_axes` 时沿用供体，
+省略 `plot_online` 时保持批处理默认的关闭状态。
+
+设置 `plot_online: true` 后，在原版图形界面载入候选运行配置，
+打开配置中声明的运行图并启动仿真。回执记录原生保存的显示选项。
+画面随仿真刷新由原版验收确认。原版 `OTCorridorDocument.encodeAnInfo2`
+（0x4456c4）保存翻轴和联机绘图标志。
+
+## Export a complete native worksheet
+
+To export the original infrastructure drawing, prepare a job for the actual
+saved `.opentrack` worksheet and its SHA-256.
+
+```powershell
+python scripts/native_diagram.py prepare-worksheet-export --root D:/RailWork --exe OpenTrack.app/OpenTrack.exe --worksheet OTProjects/Station/OTDocuments/Station.opentrack --worksheet-sha256 <sha256> --job-dir OTAI/workspaces/station-worksheet-export
+```
+
+The preparation command checks the original EXE, authorization, exact worksheet
+hash, reviewed OTDocument3/4 layout and nonempty saved graphic list. Use the same
+x86 build, `--check` and explicit `--run-native-export` steps above. The resulting
+job directory contains `Worksheet.eps`, `Worksheet.tiff`, and
+`native-result.json` after a successful run.
+
+The owned original process opens the requested worksheet with images enabled,
+checks the runtime document filename and graphic count, and renders the complete
+`OTDocView` through the original `OTDocument.saveTo:using:` EPS/TIFF path. The
+source is held open for read during rendering. Both renders are checked for their
+file signatures before publication. Each file is moved into place without
+replacement. If a later publish step fails, keep the trace, receipt and any
+already generated files for diagnosis. The active GUI process remains available
+for review.
+
+For native acceptance, check the receipt's native return values, matching worksheet
+and EXE hashes, graphic count, visible station content and TIFF dimensions. A
+prepared job is not native export evidence.

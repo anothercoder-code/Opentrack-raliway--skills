@@ -3,7 +3,9 @@
 import unittest
 
 from opentrack_ai.current_archive import catalogs, course_factories as cf, writer
-from opentrack_ai.current_archive.operating_plan_edit import OperatingPlan, text, timetable_time
+from opentrack_ai.current_archive.operating_plan_edit import OperatingPlan, apply_row_fields, text, timetable_time
+from opentrack_ai.current_archive.timetable_function_batch import apply_timetable_function
+from opentrack_ai.current_archive.timetable_marker_edit import edit_timetable_marker
 from opentrack_ai.current_archive.zero_generation import native_signal_routes as native
 from test_itinerary_lifecycle import course_archive
 
@@ -170,6 +172,89 @@ class OperatingPlanEditTest(unittest.TestCase):
             plan.update_timetable_row({'course_id': 'A02', 'index': 1, 'propagate_interval': True,
                                        'fields': {'arrival': '23:48:00'}})
         self.assertEqual(writer.fingerprint(plan.table), before)
+
+    def test_function_interval_callbacks_distinguish_nil_and_string_parent_references(self):
+        for parent_reference in (None, '', '0', '-1'):
+            with self.subTest(parent_reference=parent_reference):
+                plan = nested_interval_plan()
+                cf.settext(plan.row('A01', 1), 2, parent_reference)
+                report = apply_timetable_function(plan, {
+                    'function': 'set_mean_delay', 'view': 'all_courses',
+                    'selection': [{'course_id': 'A02', 'index': 1, 'station_sign': 'WB'}],
+                    'propagate_interval': True, 'seconds': 17,
+                })
+                touched = {'A02#1', 'A03#1', 'A05#1'}
+                if parent_reference is not None:
+                    touched.add('A01#1')
+                self.assertEqual({row['row'] for row in report['changed_rows']}, touched)
+                plan.validate()
+                fresh = cf.timetable(writer.load(writer.dump_verified(plan.table))[0])
+                self.assertEqual({key for key, row in fresh.items() if text(row, 12) == '17'}, touched)
+                self.assertEqual(text(fresh['A01#1'], 2), parent_reference)
+
+    def test_function_interval_callbacks_propagate_downward_from_nil_reference(self):
+        plan = nested_interval_plan()
+        cf.settext(plan.row('A01', 1), 2, None)
+        report = apply_timetable_function(plan, {
+            'function': 'add_stops', 'view': 'all_courses',
+            'selection': [{'course_id': 'A01', 'index': 1, 'station_sign': 'WB'}],
+            'propagate_interval': True, 'seconds': 30,
+        })
+        self.assertEqual({row['row'] for row in report['changed_rows']}, {'A01#1', 'A02#1', 'A05#1'})
+        self.assertEqual(text(plan.row('A03', 1), 8), '0')
+
+    def test_function_inserts_connection_into_empty_row(self):
+        baseline = sample()
+        roots = {name: writer.load_next_compatible(writer.dump(root))[0]
+                 for name, root in baseline.roots.items()}
+        plan = OperatingPlan(roots, baseline.roles, baseline.itineraries, baseline.train_types)
+        self.assertEqual(catalogs.array(plan.row('A01', 1).contents[9].value), [])
+        neighbor = writer.fingerprint(plan.row('A01', 0))
+        report = apply_timetable_function(plan, {
+            'function': 'insert_connection', 'view': 'all_courses', 'target_course_id': 'A02',
+            'selection': [{'course_id': 'A01', 'index': 1, 'station_sign': 'WB'}],
+        })
+        self.assertEqual(report['connections_created'], 1)
+        self.assertEqual(list(report['connection_rows']), ['A01#1'])
+        self.assertEqual(writer.fingerprint(plan.row('A01', 0)), neighbor)
+        plan.validate()
+        fresh = cf.timetable(writer.load(writer.dump_verified(plan.table))[0])
+        added, = catalogs.array(fresh['A01#1'].contents[9].value)
+        self.assertEqual((writer.kind(added), added.clazz.version), ('OTConnection', 6))
+        self.assertEqual([text(added, slot) for slot in (0, 1, 2, 3, 5, 6)],
+                         ['A01', 'A02', 'WB', '00:07:00', 'HH:MM:SS', 'WB'])
+
+    def test_marker_shift_distinguishes_previous_day_interval_clocks_from_missing(self):
+        cases = (
+            ('arrival', '23:59:50', -1, 20, '00:00:10', 10),
+            ('departure', '23:59:40', -1, 10, '23:59:50', 86390),
+            ('departure', None, 0, 10, '00:02:20', 140),
+        )
+        for marker, clock, day, delta, expected_clock, expected_seconds in cases:
+            with self.subTest(marker=marker, clock=clock, day=day):
+                plan = sample()
+                for course_id in ('A01', 'A02'):
+                    apply_row_fields(plan.row(course_id, 0), {'arrival_day_offset': -1, 'departure_day_offset': -1})
+                other = 'departure' if marker == 'arrival' else 'arrival'
+                other_clock = '00:02:00' if other == 'departure' else '23:59:00'
+                other_day = 0 if other == 'departure' else -1
+                apply_row_fields(plan.row('A01', 1), {marker: '00:00:10', other: other_clock,
+                                                      f'{other}_day_offset': other_day})
+                apply_row_fields(plan.row('A02', 1), {marker: clock, f'{marker}_day_offset': day,
+                                                      other: other_clock, f'{other}_day_offset': other_day})
+                report = edit_timetable_marker(plan, {
+                    'course_id': 'A01', 'index': 1, 'station_sign': 'WB', 'marker': marker,
+                    'operation': 'shift', 'expected_marker_time_s': 10, 'delta_s': delta, 'propagate_interval': True,
+                })
+                self.assertEqual(report['interval_rows_updated'], ['A02#1'])
+                self.assertEqual(report['rows'][1]['after'][f'{marker}_s'], expected_seconds)
+                plan.validate()
+                fresh = cf.timetable(writer.load(writer.dump_verified(plan.table))[0])
+                row = fresh['A02#1']
+                slot = 6 if marker == 'arrival' else 7
+                self.assertEqual((text(row, slot), row.contents[15].values[slot - 6]), (expected_clock, 0))
+                self.assertEqual(timetable_time(row, marker), expected_seconds)
+                self.assertEqual((text(row, 2), row.contents[11].value), ('A01', 120.0))
 
     def test_reject_missing_station_reference_and_wrong_itinerary(self):
         plan = sample()

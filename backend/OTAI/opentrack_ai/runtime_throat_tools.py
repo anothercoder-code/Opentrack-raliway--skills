@@ -78,7 +78,7 @@ def _load_bridge(python_root: Path):
         sys.path.pop(0)
 
 
-def _publish_native_archive(root, args, mutate, readback):
+def _publish_native_archive(root, args, mutate, readback, *, stage_sidecars=None, open_without_images=True):
     if sys.platform != "win32":
         raise APIError("NATIVE_BRIDGE_UNAVAILABLE", "The stock runtime bridge requires Windows.")
     source = _archive_path(args.seed_archive)
@@ -101,8 +101,10 @@ def _publish_native_archive(root, args, mutate, readback):
             shutil.copyfile(source, staged_source)
             if _digest(staged_source) != args.seed_sha256:
                 raise APIError("SOURCE_HASH_MISMATCH", "The seed changed during staging.")
+            if stage_sidecars is not None:
+                stage_sidecars(staged_source.parent)
             with bridge.RuntimeBridgeSession(launcher, stock, data_root=root) as client:
-                handle = client.open_document(staged_source)["doc_handle"]
+                handle = client.open_document(staged_source, open_without_images=open_without_images)["doc_handle"]
                 result = mutate(bridge, client, handle)
                 snapshot = client.snapshot_graph(handle)
                 violations = bridge.verify_snapshot_invariants(snapshot)
@@ -114,7 +116,7 @@ def _publish_native_archive(root, args, mutate, readback):
             if not cold.passed:
                 raise APIError("NATIVE_ARCHIVE_MISMATCH", "Saved IDs differ from the native snapshot.", cold.mismatches)
             with bridge.RuntimeBridgeSession(launcher, stock, data_root=root) as client:
-                handle = client.open_document(staged_output)["doc_handle"]
+                handle = client.open_document(staged_output, open_without_images=open_without_images)["doc_handle"]
                 reopened = client.snapshot_graph(handle)
                 client.close_document(handle)
             for collection in ("ends", "edges", "elements"):

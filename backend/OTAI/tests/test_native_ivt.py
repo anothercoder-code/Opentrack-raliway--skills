@@ -4,11 +4,15 @@ import pytest
 
 from opentrack_ai.current_archive import catalogs, writer
 from opentrack_ai.current_archive.course_factories import dictionary
+from opentrack_ai.current_archive.infrastructure_banverket import (
+    import_banverket, make_banverket_native_import_plan, parse_banverket,
+)
 from opentrack_ai.current_archive.infrastructure_ivt import import_ivt, parse_ivt
-from opentrack_ai.current_archive.infrastructure_ivt_tools import ImportIVT, InfrastructureIVTTools, IVTPlatform
+from opentrack_ai.current_archive.infrastructure_ivt_tools import ImportBanverket, ImportIVT, InfrastructureIVTTools, IVTPlatform
 from opentrack_ai.current_archive.infrastructure_siemens import import_siemens
 from opentrack_ai.current_archive.infrastructure_sbb_zlr import import_sbb_zlr, parse_sbb_zlr
 from opentrack_ai.current_archive.multi_document import generate
+from opentrack_ai.current_archive.saved_rich_labels import describe_appearance, describe_rtf
 from opentrack_ai.current_archive.tools import sha
 from opentrack_ai.current_archive.zero_generation import native_signal_routes as native, topology
 from opentrack_ai.current_archive.zero_operations.station_binding import bind_stations
@@ -29,8 +33,8 @@ def line_rows():
     ]
 
 
-def tsv(rows):
-    return ('\r\n'.join('\t'.join(row) for row in rows) + '\r\n').encode('ascii')
+def tsv(rows, encoding='ascii'):
+    return ('\r\n'.join('\t'.join(row) for row in rows) + '\r\n').encode(encoding)
 
 
 def catalog(header, shapes):
@@ -97,8 +101,8 @@ def test_ivt_descending_area_uses_the_opposite_ends_of_the_same_edge():
 
 
 @pytest.mark.parametrize(('row', 'col', 'value', 'error'), [
-    (1, 0, '0', 'increasing positions'), (1, 0, '350.5', 'whole-metre native length'),
-    (1, 9, '', 'require all four speeds'), (0, 5, '85.5', 'speed requires an integer'),
+    (1, 0, '0', 'positive whole-metre native length'), (1, 0, '350.5', 'whole-metre native length'),
+    (1, 9, '', 'require all positional speeds in each outgoing direction'), (0, 5, '85.5', 'speed requires an integer'),
     (1, 15, 'Tunnel thin', 'tunnel factor or named native profile'), (1, 15, '7.5', 'exact native tenth'),
     (1, 17, 'Main Virtual Signal', 'Unsupported IVT signal label'),
     (1, 18, 'Unknown', 'unknown or ambiguous in the catalog'),
@@ -279,3 +283,282 @@ def test_siemens_materializes_original_symmetric_speed_and_preference_defaults()
         speeds = dictionary(records[row['edge_id']].contents[16].value)
         assert [tuple(speeds[str(idx)].contents[i].value for i in (1, 2)) for idx in range(4)] == [
             first, (95, 91), (100, 97), (110, 105)]
+
+
+def test_banverket_native_plan_binds_cp1252_preview_and_selections_in_file_order():
+    raw = ('  // supplied format 6\n'
+           '100,25\tVästra\t1,5\t40\t200\n\n'
+           '410,75\tMellan\t\t80\t200\t95\t\t\t65\t\t\t-2.25\t750\t2.57\tPower On Signal\t\tÖstra\n'
+           '200,25\tSlut\t\t120\t200\n').encode('utf-8')
+    plan = make_banverket_native_import_plan(raw, [5, 2], source_encoding='utf-8')
+    assert plan['preview_source_lines'] == [2, 4, 5]
+    assert plan['selected_rows'] == [0, 2] and plan['selected_source_lines'] == [2, 5]
+    assert plan['lengths_m'] == [100]
+    assert plan['expected_preview'][1] == dict(position='410,75', forward='Mellan',
+                                               signal_forward='Power On Signal', signal_reverse='', station='Östra')
+    table = plan['canonical_table']
+    assert b'V\xe4stra' in table and b'\xd6stra' in table
+    records = table.removesuffix(b'\r\n').split(b'\r\n')
+    assert len(records) == 3 and all(record.count(b'\t') == 16 for record in records)
+    assert plan['canonical_table_sha256'] == sha(table)
+    assert parse_banverket(table)[1].track_type == 10025
+    assert parse_banverket(table.replace(b'2.57', b'3,8'))[1].track_type == 10030
+    assert parse_banverket(table.replace(b'2.57', b'Tunnel single, smooth'))[1].track_type == 2
+    with pytest.raises(ValueError, match='nonzero track'):
+        make_banverket_native_import_plan(table.replace(b'200,25', b'100,25'), [1, 3])
+    with pytest.raises(ValueError, match='integer source lines'):
+        make_banverket_native_import_plan(table, [True, 3])
+    with pytest.raises(ValueError, match='reviewed native limit'):
+        make_banverket_native_import_plan(table.replace(b'100,25', b'10000001'))
+
+
+def test_banverket_carries_reverse_speeds_before_dropping_zero_spans_and_resets_the_terminal():
+    header, shapes = donors()
+    source = tsv([
+        ['0', 'Start', '12', '40', '100', '90', '100', '110', '64', '77', '90'],
+        ['100', 'Zero span', '', '90', '100', '', '', '', '', '81', '94'],
+        ['100', 'Middle', '', '90', '100', '', '', '', '70', '', ''],
+        ['150', 'Unselected', '', '120', '100', '', '', '', '199', '198', '197'],
+        ['200', 'Next', '', '140', '100', '', '', '', '', '84', ''],
+        ['300', 'Terminal', '', '190', '100', '', '', '', '', '91', ''],
+    ])
+    limits = [[120, 201], [130, 202], [140, 203]]
+    saved, report = import_banverket(source, header, shapes, None, limits, 0, 'cp1252', [1, 2, 3, 5, 6])
+    _, _, _, models = native.document(saved)
+    assert report['skipped_zero_length_source_lines'] == [2]
+    assert [vertex['source_line'] for vertex in report['vertices']] == [1, 3, 5, 6]
+    assert [edge['length_m'] for edge in report['edges']] == [100, 100, 100]
+    for edge, expected in zip(report['edges'], [(64, 81, 94), (70, 84, 94), (201, 91, 203)], strict=True):
+        speeds = dictionary(models[edge['edge_id']].contents[16].value)
+        assert [(speeds[str(i)].contents[1].value, speeds[str(i)].contents[2].value) for i in range(3)] == list(
+            zip((90, 100, 110), expected, strict=True))
+
+
+def test_banverket_writes_specialty_and_virtual_signal_descriptors_to_the_correct_ends():
+    header, shapes = donors()
+    template, ident = sbb_signal_template(header, shapes)
+    rows = [
+        ['0', 'A', '1', '40', '100', *([''] * 9),
+         'Speed Restriction Startsig.', 'Main Signal 2 Aspect  - Exit Signal (VIRTUAL)'],
+        ['200', 'B', '1.2', '90', '100', *([''] * 9), 'Balise / Beacon', 'power on signal'],
+        ['400', 'C', '1.4', '140', '100', *([''] * 9), '', ''],
+    ]
+    saved, report = import_banverket(tsv(rows), header, shapes, None, [[80, 80]], 0, 'cp1252', None, ident, template)
+    _, _, _, models = native.document(saved)
+    expected = [
+        (0, 'forward', 13, 2, False), (0, 'reverse', 24, 4, True),
+        (1, 'forward', 7, 2, False), (1, 'reverse', 40, 2, False),
+    ]
+    for (row, direction, signal_type, role, virtual), entry in zip(expected, report['signals'], strict=True):
+        end = models[report['vertices'][row][f'{direction}_end_id']]
+        signal = models[entry['signal_id']]
+        assert entry['direction'] == direction and entry['type_raw'] == signal_type
+        assert entry['main_role'] == role and entry['virtual'] is virtual
+        assert end.contents[11].value is signal and signal.contents[7].value is end
+        assert signal.contents[8].values == [signal_type, role, 1]
+        assert signal.contents[9].values == [2, 475, 642 if virtual else 640, 0]
+        assert [signal.contents[index].value for index in (11, 12, 16)] == [-1, 7, 1.25]
+
+    rows[1][15] = 'Unknown specialty descriptor'
+    with pytest.raises(ValueError, match='Unsupported Banverket signal label'):
+        import_banverket(tsv(rows), header, shapes, None, [[80, 80]], 0, 'cp1252', None, ident, template)
+
+
+def test_banverket_attaches_one_native_label_per_station_sign():
+    header, shapes = donors()
+    station_catalog, stream = writer.load_next_compatible(catalog(header, shapes))
+    west_name = 'Västra {Port} \\ A'
+    entries = dictionary(station_catalog)
+    entries['West'].contents[2].value = native.string(west_name)
+    entries['P'].contents[2].value = native.string('Diamond AE')
+    source = tsv([
+        ['0', 'A', '1,0', '40', '100', *([''] * 11), 'West'],
+        ['350', 'B', '1,35', '90', '100', *([''] * 11), 'West'],
+        ['650', 'C', '1,65', '120', '100', *([''] * 11), 'P'],
+    ])
+    saved, report = import_banverket(source, header, shapes, writer.dump_verified(station_catalog, stream),
+                                     [[80, 80]], 0, 'cp1252', None)
+    root, _, models, by_id = native.document(saved)
+    native.validate_topology(root)
+    assert [row['sign'] for row in report['stations']] == ['West', 'P']
+    assert len([model for model in models if writer.kind(model) == 'OTLabelModel']) == 2
+    expected = [
+        (west_name, [40, 115], [61, 100, 129.366, 30], 2),
+        ('Diamond AE', [120, 115], [141, 100, 105.230, 30], 1),
+    ]
+    for row, (name, station_xy, frame, pair_count) in zip(report['stations'], expected, strict=True):
+        refs = row['reference_end_ids']
+        assert len(refs) == pair_count
+        station = by_id[refs[0]].contents[12].value
+        assert [station.contents[i].value for i in (2, 3)] == station_xy
+        assert [station.contents[i].values for i in (8, 9)] == [[7, 4], [1, 0]]
+        for ref in refs:
+            end = by_id[ref]
+            pair = by_id[end.contents[8].value]
+            assert end.contents[12].value is pair.contents[12].value is station
+            assert end.contents[20].value == pair.contents[20].value == 2
+        label = by_id[row['label_id']]
+        assert station.contents[6].value is label and label.contents[9].value is station
+        assert row['label_frame_xywh'] == label.contents[8].values == pytest.approx(frame)
+        assert [label.contents[i].value for i in (2, 3)] == pytest.approx([frame[0] + frame[2] / 2, station_xy[1]])
+        rtf = label.contents[7].value.contents[1].value.elements
+        assert describe_rtf(rtf)['runs'] == [
+            {'index': 0, 'text': name, 'font_index': 0, 'bold': True, 'size_half_points': 28},
+        ]
+        assert describe_appearance(label, 7, rtf) == {
+            'resize_anchor': 'left', 'paragraph_alignment': 'left', 'font': {'face': 'Helvetica', 'family': 'swiss'},
+            'text_color': {'rgb': [0, 0, 0], 'alpha': 1.0}, 'background_color': {'rgb': [255, 255, 255], 'alpha': 1.0},
+            'draws_background': True,
+        }
+
+
+def test_banverket_publication_matches_station_names_without_case_but_requires_exact_signs(tmp_path):
+    header, shapes = donors()
+    station_catalog, stream = writer.load_next_compatible(catalog(header, shapes))
+    entries = dictionary(station_catalog)
+    entries['West'].contents[2].value = native.string('Västra Port')
+    catalog_bytes = writer.dump_verified(station_catalog, stream)
+    work = tmp_path / 'OTAI/workspaces/Banverket'
+    work.mkdir(parents=True)
+
+    def put(name, raw):
+        path = work / name
+        path.write_bytes(raw)
+        return {'path': path.relative_to(tmp_path).as_posix(), 'sha256': sha(raw)}
+
+    source = tsv([
+        ['0', 'A', '1,0', '40', '100', *([''] * 11), 'vÄsTrA pOrT'],
+        ['350', 'B', '1,35', '90', '100', *([''] * 11), 'P'],
+    ], 'cp1252')
+    args = dict(source=put('Table.txt', source), header_document=put('Header', header), shapes=put('Shapes', shapes),
+                stations_catalog=put('StationData.stations', catalog_bytes), default_directional_limits_kmh=[[80, 80]],
+                preview_only=False, target_directory='OTAI/workspaces/Banverket/Published')
+    tool = InfrastructureIVTTools(tmp_path)
+    preview = tool.import_banverket(ImportBanverket(**{**args, 'preview_only': True, 'target_directory': None}))
+    assert [(row['sign'], row['name']) for row in preview['stations']] == [('West', 'Västra Port'), ('P', 'Main Platform')]
+    if not tmp_path.as_posix().isascii():
+        pytest.skip('Windows candidate publishing requires an ASCII --basetemp')
+    receipt = tool.import_banverket(ImportBanverket(**args))
+    target = tmp_path / args['target_directory']
+    assert receipt['saved'] and receipt['publication']['post_commit_verified']
+    assert receipt['members'] == preview['members'] and receipt['stations'] == preview['stations']
+    assert (target / 'BanverketStationCatalog.stations').read_bytes() == catalog_bytes
+    _, _, _, by_id = native.document((target / 'BanverketWorksheet.opentrack').read_bytes())
+    for row in receipt['stations']:
+        reference, = row['reference_end_ids']
+        end = by_id[reference]
+        mate = by_id[end.contents[8].value]
+        station = end.contents[12].value
+        assert mate.contents[12].value is station and writer.string(station.contents[7].value) == row['sign']
+        assert end.contents[20].value == mate.contents[20].value == 2
+        label = by_id[row['label_id']]
+        assert station.contents[6].value is label
+        assert describe_rtf(label.contents[7].value.contents[1].value.elements)['runs'][0]['text'] == row['name']
+
+    bad_source = put('BadSign.txt', source.replace(b'\tP\r\n', b'\tp\r\n'))
+    rejected = {**args, 'source': bad_source, 'target_directory': 'OTAI/workspaces/Banverket/BadSign'}
+    with pytest.raises(APIError, match="station 'p' has no matching name or exact sign") as missing:
+        tool.import_banverket(ImportBanverket(**rejected))
+    assert missing.value.code == 'BANVERKET_IMPORT' and not (tmp_path / rejected['target_directory']).exists()
+
+    entries['P'].contents[2].value = native.string('VÄSTRA PORT')
+    ambiguous = put('Ambiguous.stations', writer.dump_verified(station_catalog, stream))
+    rejected = {**args, 'stations_catalog': ambiguous, 'target_directory': 'OTAI/workspaces/Banverket/Ambiguous'}
+    with pytest.raises(APIError, match='matches multiple catalog entries') as multiple:
+        tool.import_banverket(ImportBanverket(**rejected))
+    assert multiple.value.code == 'BANVERKET_IMPORT' and not (tmp_path / rejected['target_directory']).exists()
+
+    ivt_rows = line_rows()
+    ivt_rows[0][-1] = 'WEST'
+    with pytest.raises(ValueError, match="station 'WEST' is unknown or ambiguous"):
+        import_ivt(tsv(ivt_rows), header, shapes, catalog_bytes, (), 500)
+
+
+def test_banverket_uses_the_bound_template_vertical_offsets_and_target_text(tmp_path):
+    header, shapes = donors()
+    original_catalog = catalog(header, shapes)
+    source = tsv([
+        ['0', 'A', '1,0', '40', '', *([''] * 11), 'West'],
+        ['350', 'B', '1,35', '90', '', *([''] * 11), 'P'],
+    ])
+    donor, donor_report = import_banverket(source, header, shapes, original_catalog, [[80, 80]], 0, 'cp1252', None)
+    root, stream, _, by_id = native.document(donor)
+    donor_station_y = {row['sign']: by_id[row['reference_end_ids'][0]].contents[12].value.contents[3].value
+                       for row in donor_report['stations']}
+    label_id = donor_report['stations'][0]['label_id']
+    label = by_id[label_id]
+    label.contents[8].values[1] += 1.5
+    label.contents[3].values[0] += 1.5
+    donor = writer.dump_verified(root, stream)
+    station_catalog, stream = writer.load_next_compatible(original_catalog)
+    dictionary(station_catalog)['West'].contents[2].value = native.string('New West')
+    target_catalog = writer.dump_verified(station_catalog, stream)
+    work = tmp_path / 'OTAI/workspaces/Banverket'
+    work.mkdir(parents=True)
+
+    def put(name, raw):
+        path = work / name
+        path.write_bytes(raw)
+        return {'path': path.relative_to(tmp_path).as_posix(), 'sha256': sha(raw)}
+
+    args = dict(source=put('Table.txt', source), header_document=put('Header', header), shapes=put('Shapes', shapes),
+                stations_catalog=put('StationData.stations', target_catalog), default_directional_limits_kmh=[[80, 80]],
+                y_offset_pt=27)
+    binding = put('Donor.opentrack', donor)
+    tool = InfrastructureIVTTools(tmp_path)
+    preview = tool.import_banverket(ImportBanverket(**args, station_label_template=binding))
+    assert preview['input_sha256']['station_label_template'] == binding['sha256']
+    saved, _ = import_banverket(source, header, shapes, target_catalog, [[80, 80]], 27, 'cp1252', None,
+                                station_label_template=donor)
+    assert sha(saved) == preview['members']['BanverketWorksheet.opentrack']['sha256']
+    root, _, _, by_id = native.document(saved)
+    native.validate_topology(root)
+    for row, name, offset in zip(preview['stations'], ('New West', 'Main Platform'), (-13.5, -15), strict=True):
+        label = by_id[row['label_id']]
+        station = by_id[row['reference_end_ids'][0]].contents[12].value
+        assert station.contents[6].value is label and label.contents[9].value is station
+        assert label.contents[8].values[1] - station.contents[3].value == offset
+        assert station.contents[3].value == donor_station_y[row['sign']] + 27
+        assert row['label_placement_template']['bottom_offset_pt'] == offset
+        assert label.contents[3].value == label.contents[8].values[1] + 15
+        payload = label.contents[7].value.contents[1].value.elements
+        assert describe_rtf(payload)['runs'][0]['text'] == name
+    assert preview['stations'][0]['label_placement_template']['source_label_id'] == label_id
+    assert (work / 'Donor.opentrack').read_bytes() == donor
+    with pytest.raises(APIError) as changed:
+        tool.import_banverket(ImportBanverket(**args, station_label_template={**binding, 'sha256': '0' * 64}))
+    assert changed.value.code == 'SOURCE_CHANGED' and changed.value.details == 'station_label_template'
+
+    root, stream, _, by_id = native.document(donor)
+    label = by_id[label_id]
+    label.contents[9].value = None
+    broken = put('Broken.opentrack', writer.dump_verified(root, stream))
+    with pytest.raises(APIError, match='uniquely owned worksheet label'):
+        tool.import_banverket(ImportBanverket(**args, station_label_template=broken))
+    missing = put('Missing.opentrack', header)
+    with pytest.raises(APIError, match='no eligible label for station'):
+        tool.import_banverket(ImportBanverket(**args, station_label_template=missing))
+
+
+def test_banverket_preserves_station_binding_when_display_name_cannot_be_labelled():
+    header, shapes = donors()
+    station_catalog, stream = writer.load_next_compatible(catalog(header, shapes))
+    entries = dictionary(station_catalog)
+    entries['West'].contents[2].value = native.string('')
+    entries['P'].contents[2].value = native.string('東京')
+    rows = [
+        ['0', 'A', '1,0', '40', '100', *([''] * 11), 'West'],
+        ['350', 'B', '1,35', '90', '100', *([''] * 11), '東京'],
+    ]
+    source = ('\r\n'.join('\t'.join(row) for row in rows) + '\r\n').encode('utf-8')
+    saved, report = import_banverket(source, header, shapes, writer.dump_verified(station_catalog, stream),
+                                     [[80, 80]], 0, 'utf-8', None)
+    _, _, models, by_id = native.document(saved)
+    assert not any(writer.kind(model) == 'OTLabelModel' for model in models)
+    assert report['stations'][1]['label_omission'] == 'station_name_outside_windows_1252'
+    for row in report['stations']:
+        end = by_id[row['reference_end_ids'][0]]
+        station = end.contents[12].value
+        assert writer.string(station.contents[7].value) == row['sign']
+        assert by_id[end.contents[8].value].contents[12].value is station
+        assert station.contents[6].value is None

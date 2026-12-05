@@ -1,9 +1,9 @@
 ---
-name: opentrack-network-rail
+name: opentrack-assistant
 description: Prepare, inspect and edit OpenTrack railway projects using semantic capability planning, current archive tools, and authorized native workflows; requires an authorized full OpenTrack 1.7 installation.
 ---
 
-# OpenTrack Network Rail
+# OpenTrack Assistant
 
 OpenTrack is the railway simulation solver. This Skill is the AI-facing
 toolbox and orchestration contract that lets the agent inspect data, choose
@@ -51,16 +51,15 @@ save or export limits.
    distinct evidence levels.
 
 Use discovered `opentrack_*` tools or [scripts/ot.py](scripts/ot.py). When
-available, the `ai` profile exposes 55 entrypoints covering 22 semantic
-capabilities, reality-station
-validation, project/catalog/archive/route/schema inspection, route and operation preparation, AI
-workflow template validation, bound native-run verification, outcome
-aggregation, multi-step preview/execution orchestration and the hash-bound
-single-writer publication gateway. Across those capabilities, 129 reviewed
-publication writers are wired into the gateway. While
-`opentrack_preview_consist_workflow` stays directly visible, 128 low-level
-writers stay hidden behind `opentrack_publish_railway_plan` and
-`opentrack_execute_railway_plan`. Call `opentrack_get_railway_capabilities`
+available, the `ai` profile exposes semantic capabilities for reality-station
+validation, project and archive inspection, route and operation preparation,
+workflow template validation and bound native-run verification. It includes
+multi-step preview and execution, outcome aggregation and the hash-bound
+publication gateway. Direct entrypoints and reviewed publication writers are
+defined by the current profile and gateway registries. The [toolbox snapshot](references/coverage/ai-toolbox-status.json)
+records the current profiles, and the [native GUI ledger](references/coverage/gui-operation-parity-20261130.md)
+records operation-specific evidence and open conditions. Call
+`opentrack_get_railway_capabilities`
 with `include_tool_schemas=true` (and optional `tool_names`) to inspect live
 Pydantic input schemas for any allowed hidden writer, pass per-action tool
 selection and arguments through `step_inputs` during
@@ -90,6 +89,15 @@ one OTD toggle pair, or a sequence of native signal observation checkpoints.
 It returns launch requests and the evidence checks to perform after the run.
 Use the [native simulation workflow](references/native-simulation-jobs.md)
 for separately authorized execution.
+
+For direct stock OpenTrack 1.7 GUI-parity workflows (live simulation dispatch,
+occupation tables, switch defaults, live document/preferences sessions,
+interactive worksheet editing/clipboard/export, corridor/timetable/OTT panels,
+legacy/GModel/ProTim/OPN exchanges, and partner-mode diagnostics), discover the
+five `railway.live_*` capabilities and call their 25 `ai`-profile tools with
+`allow_native_launch=true`. They stage isolated copies, preserve bound source
+files unchanged, and cover all 120 allowlisted runtime-bridge operations plus
+paused signal-lamp capture.
 
 The [live SOAP/OTD workflow](references/native-otd-live-control.md) has a
 separate client and requires original OTD module authorization. For the

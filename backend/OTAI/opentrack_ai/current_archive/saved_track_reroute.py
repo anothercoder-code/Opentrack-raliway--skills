@@ -40,7 +40,8 @@ def _walk_span(project, document, start, edge_ids, *, reviewed_exclusions=(), re
         arrivals.append(arrived_key)
         switch = None
         if cursor.contents[10].value is not None:
-            switch_time = float(cursor.contents[21].value)
+            facing = project.model(project.related(project.key(cursor)))
+            switch_time = float(facing.contents[21].value)
             default_second = cursor.contents[22].value
             need(math.isfinite(switch_time) and switch_time >= 0 and default_second in (0, 1),
                  'The selected chain encounters unverified switch settings')

@@ -47,6 +47,12 @@ def physical_buffer(end, paired):
             and all(paired.contents[slot].value is None for slot in (9, 10)))
 
 
+def overlap_is_clear(route):
+    """An empty native Overlap name makes any valid saved End anchor dormant."""
+    anchor = route.contents[9].value
+    return f.string(route.contents[7].value) == '' and type(anchor) is int and anchor >= -1
+
+
 def validate_chain(root, route, requested_ids, *, allow_terminal_overlap=False, allow_speed_occupied_entry=False,
                    allow_slow_zone=False, allow_wait_occupied_entry=False):
     models,by_id=document(root)
@@ -93,7 +99,7 @@ def validate_chain(root, route, requested_ids, *, allow_terminal_overlap=False, 
     zone = route.contents[12].values[1:]
     reviewed_zone = allow_slow_zone and all(point in nodes for point in zone) and nodes.index(zone[0]) < nodes.index(zone[1])
     require((zone == [None, None] or reviewed_zone)
-            and (allow_terminal_overlap or (f.string(route.contents[7].value)=='' and route.contents[9].value==-1)),
+            and (allow_terminal_overlap or overlap_is_clear(route)),
             'Protection/overlap references unsupported')
     groups=f.mutable_array(route.contents[12].values[0])
     require(all(e in nodes for e in groups) and len(set(map(id,groups)))==len(groups),'Unknown groupStartElems reference')

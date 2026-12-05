@@ -1,4 +1,4 @@
-"""Eleven audited Train16 raw scalar pairs, immutable bytes in/out; no simulator."""
+"""Audited Train16 scalar edits on immutable archive bytes."""
 import math
 import struct
 from opentrack_ai.current_archive import writer as w, catalogs as c
@@ -11,6 +11,10 @@ FIELDS = {
  'avgDeceleration': (1,2,'f','006c13f4','006c1404'),
  'maxDrawbarForce_kN': (14,0,'f','006c1478','006c142c'),
  'accelerationDelay_s': (9,0,'f','006c14b0','006c14a4'),
+ 'correctedDeceleration': (10,0,'f','006c1628','006c161c'),
+ 'correctedDecelerationMin': (10,1,'f','006c1644','006c1638'),
+ 'correctedDecelerationMax': (10,2,'f','006c1660','006c1654'),
+ 'useCorrectedDeceleration': (11,0,'i','006c1594','006c1588'),
  'decelerationUsedFormula': (12,0,'i','006c167c','006c1670'),
  'brakedWeightPercentage': (12,1,'f','006c1744','006c1738'),
  'decelerationFunctionParameterC1': (13,0,'f','006c1760','006c1754'),
@@ -19,25 +23,62 @@ FIELDS = {
  'startingRollingResistanceOffsetSpeed_kmh': (21,1,'f','006c15cc','006c15c0'),
  'startingRollingResistanceFactor_Nt': (21,2,'f','006c160c','006c1600'),
 }
-class TrainFieldError(ValueError): pass
+CORRECTION_FIELDS = (
+    'correctedDeceleration',
+    'correctedDecelerationMin',
+    'correctedDecelerationMax',
+)
+CORRECTION_ENABLED = 'useCorrectedDeceleration'
+
+
+class TrainFieldError(ValueError):
+    pass
+
+
+def binary32(value):
+    if type(value) not in (int, float):
+        raise TrainFieldError('Exact int/float required; bool/subclasses/coercion forbidden')
+    try:
+        converted = float(value)
+        if not math.isfinite(converted):
+            raise TrainFieldError('Only finite binary32 API domain')
+        result = struct.unpack('<f', struct.pack('<f', converted))[0]
+    except (OverflowError, struct.error) as exc:
+        raise TrainFieldError('Binary32 overflow') from exc
+    if not math.isfinite(result):
+        raise TrainFieldError('Binary32 overflow')
+    return result
 
 def normalize(field, value):
     if type(field) is not str or field not in FIELDS:
         raise TrainFieldError('Field outside explicit Train16 allowlist')
+    if field == CORRECTION_ENABLED:
+        if type(value) is not bool:
+            raise TrainFieldError('useCorrectedDeceleration requires an explicit boolean')
+        return int(value)
     if FIELDS[field][2] == 'i':
         if type(value) is not int or not -(2**31) <= value < 2**31:
             raise TrainFieldError('Exact signed int32 required; not enum validation')
         return value
-    if type(value) not in (int,float):
-        raise TrainFieldError('Exact int/float required; bool/subclasses/coercion forbidden')
-    try:
-        f=float(value)
-        if not math.isfinite(f):raise TrainFieldError('Only finite binary32 API domain')
-        f=struct.unpack('<f',struct.pack('<f',f))[0]
-    except (OverflowError,struct.error) as e:
-        raise TrainFieldError('Binary32 overflow') from e
-    if not math.isfinite(f):raise TrainFieldError('Binary32 overflow')
-    return 0.0 if field=='accelerationDelay_s' and f<0.0 else f
+    value = binary32(value)
+    return 0.0 if field == 'accelerationDelay_s' and value < 0.0 else value
+
+
+def normalize_correction(target, values):
+    if values.get(CORRECTION_ENABLED) != 1 and values.keys().isdisjoint(CORRECTION_FIELDS):
+        return
+
+    # TrainController.handleEditTrain clamps all three fields as a group.
+    # The original stores deceleration limits as negative m/s^2, so its
+    # maximum (strongest braking) must be numerically at or below its minimum.
+    correction, minimum, maximum = (
+        binary32(values.get(field, target.contents[10].values[index]))
+        for index, field in enumerate(CORRECTION_FIELDS)
+    )
+    correction = min(1.0, max(binary32(0.001), correction))
+    minimum = min(binary32(-0.05), max(-3.0, minimum))
+    maximum = min(minimum, max(-3.0, maximum))
+    values.update(zip(CORRECTION_FIELDS, (correction, minimum, maximum)))
 
 def inspect(root, name):
     if type(name) is not str or not name:raise TrainFieldError('Exact nonempty Train name required')
@@ -82,6 +123,7 @@ def patch_fields(blob, name, changes):
         if field in values:raise TrainFieldError('Repeated field')
         values[field]=normalized
     root,version=w.load_next_compatible(blob);target=inspect(root,name)
+    normalize_correction(target, values)
     before_fingerprint=w.fingerprint(root);old={};report=[]
     for field,value in values.items():
         g,s,e,setter,getter=FIELDS[field];old[field]=target.contents[g].values[s]

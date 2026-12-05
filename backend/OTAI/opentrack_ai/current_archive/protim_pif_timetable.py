@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 import re
 from typing import Annotated, Literal
 
@@ -16,6 +17,7 @@ from .operating_plan_edit_tools import Id
 
 
 TIME = re.compile(r'([0-9]{2}):([0-5][0-9])(?::([0-5][0-9]))?')
+PIF_DATE = re.compile(r'([0-9]{2})-([0-9]{2})-([0-9]{4})(?: (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])?')
 EXTRA_RECORDS = {'TRF', 'TDT', 'REF', 'TLD', 'LOC', 'PLT', 'NWK', 'TLK', 'NTE'}
 THD_WEEK_SLOTS = 7
 
@@ -48,6 +50,7 @@ class Movement:
 class HeaderVariant:
     line: int
     pattern: str | None
+    bid_offer_status: str | None = None
     movements: list[Movement] = field(default_factory=list)
 
 
@@ -70,7 +73,8 @@ def elapsed(value, line):
     need(match is not None, f'PIF movement clocks require HH:MM or HH:MM:SS at line {line}')
     hours, minutes, seconds = (int(item or 0) for item in match.groups())
     total = hours * 3600 + minutes * 60 + seconds
-    need(total != 86400, f'PIF clock 24:00 is ambiguous in the original importer at line {line}; use an explicit native date edit')
+    need(total != 86400, f'PIF clock 24:00 loses its next-day offset in the original importer at line {line}. '
+         'Use an explicit native date edit.')
     return total
 
 
@@ -95,8 +99,8 @@ def normalize_week_pattern(value):
 
 
 def header_week_pattern(columns, course, codec, number):
-    # The filtering menu uses strtok, while the version-1 movement importer
-    # keeps empty columns. Check both source positions before combining them.
+    # The stock filtering menu uses strtok. This parser preserves empty
+    # columns, so check both source positions before combining them.
     tokens = ['THD', *(value for value in columns if value)]
     need(len(tokens) >= 8 and tokens[3] == course,
          f'PIF THD at line {number} requires the same fourth-column and fourth-token Course ID and an eighth token')
@@ -116,7 +120,7 @@ def select_variants(variants, week_pattern, selected_sources):
     for course, group in variants.items():
         matches = group if query is None else [item for item in group if compatible_week_pattern(item.pattern, query)]
         matched += len(matches)
-        if selected_sources is not None and course not in selected_sources:
+        if query is not None and selected_sources is not None and course not in selected_sources:
             continue
         if not matches and selected_sources is not None:
             raise ValueError(f'PIF Course {course!r} has no THD variant matching week pattern {query}')
@@ -126,6 +130,9 @@ def select_variants(variants, week_pattern, selected_sources):
              f'PIF Course {course!r} has multiple THD variants matching week pattern {query} at lines '
              f'{[item.line for item in matches[:12]]}')
         chosen = matches[0]
+        if selected_sources is not None and course in selected_sources:
+            need(chosen.bid_offer_status != 'CA',
+                 f'PIF Course {course!r} (THD line {chosen.line}) is cancelled (CA) and cannot be imported as an active timetable')
         schedules[course] = assemble(chosen.movements)
         if query is not None:
             headers[course] = {'source_thd_line': chosen.line, 'source_thd_week_pattern': chosen.pattern}
@@ -137,25 +144,72 @@ def select_variants(variants, week_pattern, selected_sources):
     return schedules, report
 
 
-def parse_pif(raw, source_encoding='windows-1252', thd_week_pattern=None, *, selected_sources=None):
+@dataclass(frozen=True)
+class PIFRecord:
+    number: int
+    kind: str
+    columns: tuple[str, ...]
+    raw: bytes
+
+    def tokens(self):
+        # Original filter uses strtok with TAB alone, then removes line endings.
+        return (self.kind, *(column for column in self.columns if column))
+
+
+def source_pif_records(raw, source_encoding):
     need(isinstance(raw, bytes) and 0 < len(raw) <= SOURCE_LIMIT, 'Expected nonempty Protim PIF input up to 2 MB')
     codec = 'utf-8' if source_encoding == 'utf-8' else 'cp1252'
-    content = raw.decode('utf-8-sig' if source_encoding == 'utf-8' else codec)
-    content = content.replace('\r\n', '\n')
+    content = raw.decode('utf-8-sig' if source_encoding == 'utf-8' else codec).replace('\r\n', '\n')
     need(re.search(r'[\x00-\x08\x0b-\x1f\x7f]', content) is None,
          'Protim PIF requires tab-delimited text with LF or CRLF lines')
-    header, *rows = content.split('\n')
+    header, *lines = content.split('\n')
     need(header.startswith('PIF\t'), 'Expected the original tab-delimited Protim PIF header')
     need(len(header.encode(codec)) <= 4093, 'Protim PIF header exceeds the original input buffer')
+    raw_lines = raw.split(b'\n')
+    records = []
+    for offset, (line, original) in enumerate(zip(lines, raw_lines[1:], strict=True), 1):
+        number = offset + 1
+        need(len(line.encode(codec)) <= 4093, f'Protim PIF line {number} exceeds the original input buffer')
+        if line:
+            record, *columns = line.split('\t')
+            preserved = original + (b'\n' if offset < len(raw_lines) - 1 else b'')
+            records.append(PIFRecord(number, record, tuple(columns), preserved))
+    return raw_lines[0] + b'\n', tuple(records), codec
+
+
+def pif_date(value):
+    match = PIF_DATE.fullmatch(value)
+    if match is None:
+        return None
+    day, month, year = map(int, match.groups())
+    return date(year, month, day)
+
+
+def calendar_period(header, codec):
+    encoding = 'utf-8-sig' if codec == 'utf-8' else codec
+    columns = header.decode(encoding).rstrip('\r\n').split('\t')
+    if len(columns) != 10 or columns[1] not in ('1', '001'):
+        return None
+    start, end = pif_date(columns[4]), pif_date(columns[5])
+    if start is None or end is None:
+        return None
+    need(0 <= (end - start).days < 420, 'PIF calendar period must contain 1 to 420 days')
+    return start, end
+
+
+def has_fixed_calendar(columns, period):
+    return period is not None and len(columns) == 14 and columns[4] in ('0', '1')
+
+
+def parse_pif(raw, source_encoding='windows-1252', thd_week_pattern=None, *, selected_sources=None):
+    header, rows, codec = source_pif_records(raw, source_encoding)
+    period = calendar_period(header, codec) if thd_week_pattern is not None or selected_sources is not None else None
     variants, counts = defaultdict(list), Counter()
     active = None
     latest_stop = None
     closed = False
-    for number, line in enumerate(rows, 2):
-        need(len(line.encode(codec)) <= 4093, f'Protim PIF line {number} exceeds the original input buffer')
-        if not line:
-            continue
-        record, *columns = line.split('\t')
+    for row in rows:
+        number, record, columns = row.number, row.kind, row.columns
         need(not closed, f'Unexpected Protim PIF record after PIT trailer at line {number}')
         if record == 'THD':
             need(len(columns) >= 3 and columns[2], f'PIF THD requires a fourth-column Course ID at line {number}')
@@ -164,10 +218,13 @@ def parse_pif(raw, source_encoding='windows-1252', thd_week_pattern=None, *, sel
                 need(course not in variants, f'Duplicate PIF Course {course!r} at line {number}')
                 pattern = None
             else:
+                need(not has_fixed_calendar(columns, period),
+                     f'PIF THD at line {number} has a dated calendar. Filter by operating_date before import')
                 pattern = header_week_pattern(columns, course, codec, number)
-                latest_stop = None
-            active = HeaderVariant(number, pattern)
+            status = columns[13] if has_fixed_calendar(columns, period) else None
+            active = HeaderVariant(number, pattern, bid_offer_status=status)
             variants[course].append(active)
+            latest_stop = None
         elif record == 'TMV':
             need(active is not None and len(columns) >= 8, f'PIF TMV requires at least nine columns in a Course at line {number}')
             origin, destination = columns[2], columns[3]
@@ -176,6 +233,7 @@ def parse_pif(raw, source_encoding='windows-1252', thd_week_pattern=None, *, sel
             need(arrive >= depart, f'PIF TMV arrives before it departs at line {number}')
             stop_line = latest_stop[1] if latest_stop is not None and latest_stop[0] == origin and columns[7] == '0' else None
             active.movements.append(Movement(number, origin, destination, depart, arrive, stop_line))
+            latest_stop = None
         elif record == 'TSP':
             need(active is not None and len(columns) >= 3 and columns[2], f'PIF TSP requires a fourth-column Station code at line {number}')
             latest_stop = columns[2], number
@@ -234,14 +292,22 @@ class ProtimPIFTools(BoundTimetableExchangeTools):
     def import_timetable(self, args):
         return self.publish_exchange(
             args, lambda raw: parse_pif(raw, args.source_encoding, args.thd_week_pattern,
-                                        selected_sources=args.course_by_pif_id if args.thd_week_pattern is not None else None),
+                                        selected_sources=args.course_by_pif_id),
             import_pif, 'NATIVE_PROTIM_PIF_INVALID', 'Protim PIF')
 
 
 def tool_definitions(root):
+    from .protim_pif_filter import FilterProtimPIF, ProtimPIFFilterTools
+
     service = ProtimPIFTools(root)
+    filters = ProtimPIFFilterTools(root)
     return [('opentrack_import_native_protim_pif_timetable',
              'Import original Protim/PIF version-1 movement and stop records into explicitly mapped existing native Courses. '
              'Optionally select THD variants using an original seven-position week pattern. '
              'Publishes a validated native timetable increment with existing project references.',
-             ImportProtimPIF, service.import_timetable, False, False)]
+             ImportProtimPIF, service.import_timetable, False, False),
+            ('opentrack_filter_native_protim_pif',
+             'Select Protim PIF train variants by Course, station, operating date or legacy week pattern, '
+             'dated bid/offer status, Train Layer, and THD clocks. '
+             'Preserve selected and global records, rebuild the original PIT counts and publish a fresh PIF.',
+             FilterProtimPIF, filters.filter_pif, False, False)]

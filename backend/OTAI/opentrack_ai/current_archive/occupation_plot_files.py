@@ -39,27 +39,33 @@ def plot_from_file(raw, spec):
     need(0 < len(points) <= 100000, 'One occupation plot needs 1–100,000 timed events')
     need(all(course.isascii() and course.isprintable() for _, _, course in points),
          'Expected printable ASCII native Course IDs')
+    series = make_occupation_series(resource.replace('_', ' '), points,
+                                    41 if spec.show_reservations else 43, 3 if spec.show_reservations else 2)
+    result = {'resource': resource, 'point_count': len(points), 'show_reservations': spec.show_reservations,
+              'time_bounds_s': list(series.contents[2].values), 'untimed_events_omitted': len(events) - len(points)}
+    return series, tuple(points), result
+
+
+def make_occupation_series(name, points, native_type, flags):
     left = min(item[0] for item in points)
     right = max(item[0] for item in points)
-    series = obj([('OTOccupationPlot', 2), ('NSObject', 0)], [
+    return obj([('OTOccupationPlot', 2), ('NSObject', 0)], [
         ('@', [arr(obj([('OTOccupationPoint', 0), ('NSObject', 0)], [
             ('fii', [time, code, 0]), ('@', [string(course)]),
         ]) for time, code, course in points)]),
-        ('@', [string(resource.replace('_', ' '))]), ('ff', [left, right]),
-        ('fi', [1.0, 0]), ('@', [gray(0.0)]), ('i', [3 if spec.show_reservations else 2]),
-        ('i', [41 if spec.show_reservations else 43]),
+        ('@', [string(name)]), ('ff', [left, right]), ('fi', [1.0, 0]),
+        ('@', [gray(0.0)]), ('i', [flags]), ('i', [native_type]),
     ])
-    result = {'resource': resource, 'point_count': len(points), 'show_reservations': spec.show_reservations,
-              'time_bounds_s': [left, right], 'untimed_events_omitted': len(events) - len(points)}
-    return series, tuple(points), result
 
 
 def saved_points(record):
     layout(record, [('OTOccupationPlot', 2), ('NSObject', 0)], ['@', '@', 'ff', 'fi', '@', 'i', 'i'])
+    native_type = record.contents[6].value
+    event_codes = (5, 6, 8) if native_type == 42 else EVENT.values()
     result = []
     for point in catalogs.array(record.contents[0].value):
         layout(point, [('OTOccupationPoint', 0), ('NSObject', 0)], ['fii', '@'])
         time, code, reserved = point.contents[0].values
-        need(reserved == 0 and code in EVENT.values(), 'Unrecognized saved occupation point')
+        need(reserved == 0 and code in event_codes, 'Unrecognized saved occupation point')
         result.append((time, code, writer.string(point.contents[1].value)))
     return tuple(result)

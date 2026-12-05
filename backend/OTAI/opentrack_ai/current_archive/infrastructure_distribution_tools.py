@@ -1,7 +1,7 @@
 """Current named distribution/edge data operations; never execute simulations."""
 from pathlib import Path
 from typing import Annotated, Literal, Union
-from pydantic import Field, StrictInt, StrictFloat
+from pydantic import Field, StrictBool, StrictInt, StrictFloat, model_validator
 from .tools import Input, PathText, sha
 from .bundle_tools import Source
 from .next_tools import NextFunctions, Save, Ordinal
@@ -9,15 +9,58 @@ from .operation_tools import Name, SignedI32
 from ..errors import APIError
 from ..json_safe import checked_json
 from . import named_distributions as nd, edge_operations as edges, distribution_references as refs
+from . import edge_speed_rows
 Number=StrictInt|StrictFloat
 Policy=Literal['native_setter','piecewise_linear_guard']
 class InspectEdge(Input):
     source_path:PathText
     model_id:SignedI32
+class EdgeChanges(Input):
+    length_m: Number | None = None
+    radius_m: Number | None = None
+    gradient_per_mille: Number | None = None
+    tunnel_type: Literal['none', 'single_smooth', 'double_smooth', 'single_rough', 'double_rough'] | None = None
+    tunnel_factor: Number | None = None
+    pilot_line: StrictBool | None = None
+    rack_rail: StrictBool | None = None
+    overlap_slip: StrictBool | None = None
+
+    @model_validator(mode='after')
+    def selected_changes(self):
+        fields = self.model_fields_set
+        if not fields or any(getattr(self, field) is None for field in fields):
+            raise ValueError('Provide at least one explicit non-null Edge field')
+        if {'tunnel_type', 'tunnel_factor'} <= fields:
+            raise ValueError('Specify one tunnel preset or one factor')
+        return self
+
+
 class EditEdge(Save):
-    source:Source
-    model_id:SignedI32
-    changes:Annotated[dict[Literal['length_m','radius_m','gradient_per_mille'],Number],Field(min_length=1,max_length=3)]
+    source: Source
+    model_id: SignedI32
+    changes: EdgeChanges
+class EdgeSpeedSelection(Input):
+    edge_ids: Annotated[list[Ordinal], Field(min_length=1, max_length=10000)] | None = None
+    whole_worksheet: StrictBool = False
+
+    @model_validator(mode='after')
+    def exactly_one_scope(self):
+        if self.whole_worksheet == (self.edge_ids is not None):
+            raise ValueError('Select edge_ids or whole_worksheet')
+        return self
+
+
+class InspectEdgeSpeedRows(EdgeSpeedSelection):
+    source_path: PathText
+
+
+class EditEdgeSpeedRows(Save, EdgeSpeedSelection):
+    source: Source
+    operation: Literal['copy', 'move']
+    source_index: Ordinal
+    destination_index: Ordinal
+
+
 class InspectDistributions(Input):
     source_path:PathText
 class Interval(Input):
@@ -84,16 +127,37 @@ class InfrastructureDistributionFunctions(NextFunctions):
         except (ValueError,TypeError,IndexError,OverflowError) as exc:raise APIError('CURRENT_INFRASTRUCTURE_DISTRIBUTION',str(exc)[:500]) from exc
     def inspect_edge(self,args):
         _,blob,_,_=self.read(args.source_path)
-        _,version,edge=self.invoke(edges.state,blob,args.model_id)
-        values=edge.contents[9].values
-        return checked_json({'source_path':args.source_path,'source_sha256':sha(blob),'model_id':args.model_id,'length_m':values[1],'radius_m':edges.float_report(values[2]),'gradient_per_mille':edges.float_report(values[3]),'native_application_started':False,'physical_validity_checked':False})
+        _, _, edge = self.invoke(edges.state, blob, args.model_id)
+        values = edge.contents[9].values
+        return checked_json({
+            'source_path': args.source_path, 'source_sha256': sha(blob), 'model_id': args.model_id,
+            'length_m': values[1], 'radius_m': edges.float_report(values[2]),
+            'gradient_per_mille': edges.float_report(values[3]),
+            **edges.track_attributes(edge),
+            'native_application_started': False, 'physical_validity_checked': False,
+        })
     def edit_edge(self,args):
         path,blob,_,_=self.checked(args.source)
-        keys={'length_m':'length_m','radius_m':'radius_raw','gradient_per_mille':'gradient_raw'}
-        output,report=self.invoke(edges.patch_edge_archive,blob,args.model_id,{keys[k]:v for k,v in args.changes.items()})
+        aliases = {'radius_m': 'radius_raw', 'gradient_per_mille': 'gradient_raw'}
+        changes = {aliases.get(field, field): value
+                   for field, value in args.changes.model_dump(exclude_unset=True).items()}
+        output, report = self.invoke(edges.patch_edge_archive, blob, args.model_id, changes)
         report['typed_api_units']={'length_m':'metres','radius_m':'metres','gradient_per_mille':'per_mille'}
         report['unit_evidence']='current C getter/call chain and manual; nonzero gradient readonly corroboration'
         return self.finish(args,path,blob,output,report)
+    def inspect_edge_speed_rows(self, args):
+        _, blob, root, _ = self.read(args.source_path)
+        return checked_json({
+            'source_path': args.source_path, 'source_sha256': sha(blob),
+            'edges': self.invoke(edge_speed_rows.inspect, root, args.edge_ids),
+        })
+
+    def edit_edge_speed_rows(self, args):
+        path, blob, root, version = self.checked(args.source)
+        output, report = self.invoke(edge_speed_rows.edit, blob, version, root, args.edge_ids,
+                                     args.operation, args.source_index, args.destination_index)
+        return self.finish(args, path, blob, output, report)
+
     def inspect_distributions(self,args):
         _,blob,root,_=self.read(args.source_path)
         return checked_json({'source_path':args.source_path,'source_sha256':sha(blob),'distributions':self.invoke(nd.details,root),'scope':'OTCourseList3 group3 OTDistribution1 only; unrelated records opaque, not whole-file current certification','named_business_function':'piecewise linear code1 only; names are not enum values','native_application_started':False})
@@ -205,8 +269,10 @@ class InfrastructureDistributionFunctions(NextFunctions):
 def tool_definitions(root):
     s=InfrastructureDistributionFunctions(root)
     return [
-      ('opentrack_inspect_current_edge','Read selected current Edge3 signed length metres, float32 radius metres and gradient per mille; no geometry validity or simulation.',InspectEdge,s.inspect_edge),
-      ('opentrack_edit_current_edge','Edit existing Edge3 scalar fields by global modelID, retaining End/Route references. Finite float32 and int32 API domains; preview/fresh copy only, no simulation.',EditEdge,s.edit_edge,False,False),
+      ('opentrack_inspect_current_edge','Read selected current Edge3 length, radius, gradient, tunnel profile, pilot line, rack rail and Overlap/Slip.',InspectEdge,s.inspect_edge),
+      ('opentrack_edit_current_edge','Edit existing Edge3 geometry values, tunnel profile, pilot line, rack rail or Overlap/Slip by modelID. Retains End/Route references and publishes a fresh archive copy.',EditEdge,s.edit_edge,False,False),
+      ('opentrack_inspect_current_edge_speed_rows', 'Read ordered Inspector speed rows and raw type aliases on specific Edges or the entire worksheet.', InspectEdgeSpeedRows, s.inspect_edge_speed_rows),
+      ('opentrack_edit_current_edge_speed_rows', 'Perform original Inspector row Copy or Move on the requested Edges. Preview or save an exact SHA-bound worksheet to a fresh archive.', EditEdgeSpeedRows, s.edit_edge_speed_rows, False, False),
       ('opentrack_inspect_named_distributions','Read current named OTDistribution1 records in CourseList3 group3. Piecewise linear code1 business domain; names are not enum values; other records opaque.',InspectDistributions,s.inspect_distributions),
       ('opentrack_edit_named_distributions','Edit/replace/insert/delete interval rows, create a native-default Distribution without a template, or copy an explicit template. Explicit validation policy and code1 only. Preview/fresh copy.',EditDistributions,s.edit_distributions,False,False),
       ('opentrack_audit_distribution_references','Read-only run/SHA-bound named Distribution reference audit for validated Timetable9 and Incident12 consumers. Missing catalogs/unknown versions remain explicit boundaries.',AuditReferences,s.audit_references),

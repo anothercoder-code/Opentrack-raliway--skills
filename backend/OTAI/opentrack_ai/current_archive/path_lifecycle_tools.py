@@ -18,7 +18,7 @@ from .multi_document.core import ident, layout, ref
 from .multi_document.generate import inf
 from .multi_document.operations import exact_reference, exclusive
 from .multi_document_tools import Ref
-from .operation_tools import Name
+from .operation_tools import I32, Name
 from .tools import Input, PathText, sha
 from .zero_generation.native_signal_routes import arr, obj, string
 
@@ -65,11 +65,34 @@ class MovePath(RemovePath):
     routes: Sequence
 
 
+class RepairItineraryAfterBulkDelete(Input):
+    name: Name
+    paths: Sequence
+
+
+class DeletePathsAtStarts(Input):
+    action: Literal['delete_at_starts']
+    target_document: Name
+    selected_end_ids: Annotated[list[I32], Field(max_length=10000)]
+    confirm_all_in_document: StrictBool = False
+    courses: Source
+    repairs: Annotated[list[RepairItineraryAfterBulkDelete], Field(max_length=1000)] = Field(default_factory=list)
+    review_sha256: Annotated[StrictStr, Field(pattern=r'^[0-9a-f]{64}$')] | None = None
+
+    @model_validator(mode='after')
+    def require_explicit_scope(self):
+        if bool(self.selected_end_ids) == self.confirm_all_in_document:
+            raise ValueError('Specify selected End IDs or explicitly confirm the entire worksheet with an empty selection')
+        if len(set(self.selected_end_ids)) != len(self.selected_end_ids):
+            raise ValueError('Supply distinct selected directional End IDs')
+        return self
+
+
 class EditPathLifecycle(Input):
     project_run: Source
     documents: Annotated[dict[Name, Source], Field(min_length=1, max_length=100)]
     dest_catalog: Source
-    edit: Annotated[CreatePath | RenamePath | DeletePath | MovePath, Field(discriminator='action')]
+    edit: Annotated[CreatePath | RenamePath | DeletePath | MovePath | DeletePathsAtStarts, Field(discriminator='action')]
     preview_only: StrictBool = True
     target_directory: PathText | None = None
 
@@ -77,6 +100,11 @@ class EditPathLifecycle(Input):
     def require_target(self):
         if not self.preview_only and self.target_directory is None:
             raise ValueError('Saving requires a fresh target_directory')
+        if isinstance(self.edit, DeletePathsAtStarts):
+            if self.edit.target_document not in self.documents:
+                raise ValueError('Supply the bulk Path deletion source worksheet')
+            if not self.preview_only and self.edit.review_sha256 is None:
+                raise ValueError('Saving bulk deletion requires the preview impact review SHA')
         return self
 
 
@@ -384,17 +412,26 @@ class PathLifecycleTools(ItineraryEditTools):
         spec = args.edit.model_dump()
         try:
             courses = None
-            if isinstance(args.edit, RemovePath):
+            if isinstance(args.edit, (RemovePath, DeletePathsAtStarts)):
                 course_path, courses = _bound_course(self, args.edit.courses, run, run_blob)
                 dependencies[course_path] = courses
-            changed, dest_output, report = edit_path_lifecycle(documents, run_infrastructure_paths(run_blob),
-                                                                catalog, spec, courses)
+            document_paths = run_infrastructure_paths(run_blob)
+            if isinstance(args.edit, DeletePathsAtStarts):
+                from .bulk_path_retirement import retire_paths_at_starts
+
+                changed, dest_output, report = retire_paths_at_starts(
+                    documents, document_paths, catalog, courses, run_blob, spec, preview=args.preview_only,
+                )
+            else:
+                changed, dest_output, report = edit_path_lifecycle(documents, document_paths, catalog, spec, courses)
         except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
             raise APIError('CURRENT_PATH_LIFECYCLE', str(error)[:500]) from error
         settings = {paths[name]: blob for name, blob in changed.items() if blob != documents[name]}
         if dest_output != catalog:
             settings[catalog_path] = dest_output
         members = {file.name: blob for file, blob in settings.items()}
+        if len(members) != len(settings):
+            raise APIError('BUNDLE_MEMBERS', 'Replacement archives have duplicate output basenames')
         manifest = {'format': 'opentrack-current-path-lifecycle-v1', 'document_scope': scope,
                     'files': {name: {'sha256': sha(blob), 'bytes': len(blob)} for name, blob in members.items()},
                     'replacement_for': {file.name: file.relative_to(self.root).as_posix() for file in settings},
@@ -402,7 +439,14 @@ class PathLifecycleTools(ItineraryEditTools):
                                 for file, blob in dependencies.items()}, 'complete_relocated_project': False}
         result = {'preview_only': args.preview_only, 'saved': False, 'manifest': manifest,
                   'bundle_type': 'Path lifecycle with dependent worksheets and DestInfo', 'change_report': report,
-                  'fresh_archive_reload_verified': True, 'native_application_started': False}
+                  'fresh_archive_reload_verified': report.get('fresh_archive_reload_verified', True),
+                  'native_application_started': False}
+        if isinstance(args.edit, DeletePathsAtStarts) and not members:
+            for file, raw in dependencies.items():
+                if self.secure_bytes(file) != raw:
+                    raise APIError('SOURCE_CHANGED', 'A dependency changed during the Path deletion review')
+            check_scope()
+            return {**result, 'no_changes': True}
         return self.publish_bundle(inputs=dependencies, members=members, manifest=manifest, result=result,
                                    target_directory=args.target_directory, scope_check=check_scope, windows_publication=True)
 
@@ -410,5 +454,6 @@ class PathLifecycleTools(ItineraryEditTools):
 def tool_definitions(root):
     return [('opentrack_edit_current_path_lifecycle', 'Create an ordinary cross-document Path, rename it with its saved '
              'Itinerary references, or delete or move it with explicit repairs for every affected Itinerary. '
+             'Bulk removal at selected or explicitly confirmed worksheet starts requires a reviewed impact SHA. '
              'Removals check the run-bound Course catalog for Path-speed Incidents. Preview or save the changed '
              'worksheets and DestInfo together.', EditPathLifecycle, PathLifecycleTools(root).edit, False, False)]

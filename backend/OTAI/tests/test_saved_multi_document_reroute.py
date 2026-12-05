@@ -146,8 +146,14 @@ def test_batch_rebinds_one_original_monitor_for_both_crossings_and_updates_revie
     assert report['batch_dependency_transfers']['occupation_group_rebindings'][0]['before']['edge_ids'] == [20, 21, 23]
     turnout, = report['turnout_updates']
     assert turnout['after'] == {'edge_ids': [23, a_new], 'default_edge_id': a_new, 'switch_time_s': 2.5}
-    end = after.model(('A', 13))
-    assert end.contents[21].value == 2.5 and end.contents[22].value == 1
+    heel_key = ('A', 13)
+    facing_key = after.related(heel_key)
+    assert facing_key == ('A', 12)
+    heel = after.model(heel_key)
+    facing = after.model(facing_key)
+    assert heel.contents[22].value == 1
+    assert heel.contents[21].value == 0.0
+    assert facing.contents[21].value == 2.5
 
     bad = deepcopy(request)
     bad['turnout_updates'][0]['expected_edge_ids'].reverse()

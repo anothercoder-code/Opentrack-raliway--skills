@@ -28,6 +28,27 @@ An `ARCHIVE_COMMITTED_POSTCHECK_FAILED` error with `commit_completed=true` means
 the file was published before a later check failed; inspect its path/hash, do not
 claim rollback or blindly retry. Published files are not deleted by error cleanup.
 
+### Existing track attributes
+
+Use `opentrack_inspect_current_edge` with `source_path` and the existing
+`model_id` to read the track. Pass its `source_path` and `source_sha256` as
+`source.path` and `source.sha256` to `opentrack_edit_current_edge`, along with
+the same `model_id` and the requested fields in `changes`. For example,
+`{"tunnel_factor": 2.7, "pilot_line": true, "rack_rail": false, "overlap_slip": true}`
+sets a custom tunnel factor, enables the pilot line and Overlap/Slip, and clears
+Rack Rail. To use a preset, provide `tunnel_type` with one of `none`,
+`single_smooth`, `double_smooth`, `single_rough`, or `double_rough`.
+Tunnel factors accept tenths from 0.5 through 6.0 and whole numbers from 7
+through 50. A request selects either a preset or a factor.
+
+The writer sets the original Inspector's Loop and Overlap/Slip codes and
+preserves the equal-speed flag when updating Rack Rail. Overlap/Slip is a
+track attribute separate from an exclusion link or a Route's assigned
+Overlap. The same Edge and End IDs, existing Route references, and speed
+tables remain in the output. The editor verifies the saved graph and reports
+the resulting track attributes from a fresh decode. Original Inspector and
+running behavior require original-application acceptance.
+
 ## Course + timetable catalog bundle
 
 `opentrack_generate_current_course` needs five source catalog path/hash pairs:

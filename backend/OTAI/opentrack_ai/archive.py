@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import re
 import sys
-import threading
 
 CODE_ROOT=Path(__file__).resolve().parents[2]
 VENDOR=CODE_ROOT/'OTAI/vendor'

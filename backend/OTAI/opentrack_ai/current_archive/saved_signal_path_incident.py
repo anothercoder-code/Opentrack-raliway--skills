@@ -1,6 +1,6 @@
 """Preserve a whole-Route speed Incident on the exact replacement native Path."""
 
-from . import catalogs, writer
+from . import catalogs, path_functions, writer
 from .disturbance_tools import absolute
 from .incident_operations import SCHEMA
 from .incident_source import validate_set_graph
@@ -34,6 +34,69 @@ def _target_key(row):
 
 def _reference(binding):
     return binding['document'], {key: binding[key] for key in ('name', 'array_id', 'start_id')}
+
+
+def review_whole_movement_speed_rebindings(requests, impacts):
+    rows = {row['name']: row for row in impacts if row['kind'] in (4, 5)}
+    reviewed = {}
+    for request in requests:
+        name = request['name']
+        impact = rows.get(name)
+        need(name not in reviewed and impact is not None
+             and request['expected_target'] == impact[impact['target']]
+             and request['replacement_target'] != request['expected_target'],
+             'Review each affected whole-movement speed Incident against its exact archived target once')
+        reviewed[name] = impact
+    return reviewed
+
+
+def rebind_whole_movement_speed_incidents(courses, original, candidate, requests, impacts):
+    if not requests:
+        return courses, []
+    root, version = writer.load_next_compatible(courses)
+    incidents, _ = validate_set_graph(root)
+    need(root.contents[0].value == 17, 'Current CourseList required for whole-movement speed rebindings')
+    positions = {}
+    for index, incident in enumerate(incidents):
+        catalogs.shape(incident, 'OTIncident', 12, SCHEMA)
+        name = catalogs.text(incident.contents[0].value)
+        need(name not in positions, 'Duplicate Incident name in the exact CourseFile')
+        positions[name] = index
+
+    receipts = []
+    for request in requests:
+        name = request['name']
+        impact = impacts[name]
+        old, revised = request['expected_target'], request['replacement_target']
+        kind = 'OTRoute' if impact['kind'] == 4 else 'OTPath'
+        original_movement = _native_target(original, kind, old)
+        new_movement = _native_target(candidate, kind, revised)
+        need(writer.kind(candidate.model((revised['document'], revised['start_id']))) == 'OTEndModel',
+             'The replacement must target an original ordinary Route or Path owner')
+        view = candidate.route_view(new_movement) if kind == 'OTRoute' else candidate.path_view(new_movement)[0]
+        before_nodes = original.route_view(original_movement) if kind == 'OTRoute' else original.path_view(original_movement)[0]
+        index = positions[name]
+        incident = incidents[index]
+        group = incident.contents[5]
+        need(group.values == [old['array_id'], old['start_id'], impact['kind']],
+             'The archived speed event no longer names the reviewed native identity')
+        before = item_from_object(incident)
+        if old['document'] != revised['document']:
+            field = incident.contents[2]
+            field.value = path_functions.fresh_string(field.value, revised['document'])
+        group.values[:2] = [revised['array_id'], revised['start_id']]
+        expected = {**before, 'document': revised['document'] if old['document'] != revised['document'] else before['document'],
+                    'start_end_id': revised['start_id'], 'array_id': revised['array_id']}
+        receipts.append({'name': name, 'index': index, 'before': before, 'after': expected,
+                         'before_nodes': before_nodes, 'after_nodes': view})
+
+    output = writer.dump_verified(root, version)
+    reopened, _ = writer.load_next_compatible(output)
+    cold_incidents, _ = validate_set_graph(reopened)
+    need(len(cold_incidents) == len(incidents)
+         and all(item_from_object(cold_incidents[row['index']]) == row['after'] for row in receipts),
+         'Cold read differs from the reviewed native whole-movement speed events')
+    return output, receipts
 
 
 def preserve_route_speed_incident(courses, original, saved, review, *, upstream, downstream, incident_keys):

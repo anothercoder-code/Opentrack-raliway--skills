@@ -9,6 +9,54 @@
 > must be selected through their actual schema; there is no generic replacement
 > alias. Do not bypass the guard by invoking legacy internals.
 
+## Retire all unused itineraries in a saved project
+
+Use `opentrack_edit_current_itinerary_lifecycle` with `operation.action: "delete_unused"`.
+Bind the exact `.run`, its full worksheet inventory, DestInfo and CourseFile by path
+and SHA-256. The worksheet keys match their file basenames. Start with the default
+`preview_only: true`.
+
+The preview lists `change_report.approved_itineraries` in the original DestInfo
+order, with an exact `document` and `name` for every candidate. A reference from
+any saved Course keeps an itinerary in use, including a disabled Course and every
+occurrence in its ordered itinerary array. The review hash binds the original
+source bytes, native worksheet names and the whole candidate list.
+
+For publication, send the same input bindings with `preview_only: false`, a fresh
+`target_directory` outside the source project, and this operation object populated
+with the reviewed result.
+
+```json
+{
+  "action": "delete_unused",
+  "review_sha256": "<preview change_report.review_sha256>",
+  "approved_itineraries": [
+    {"document": "West", "name": "I:Spare route"}
+  ]
+}
+```
+
+The operation removes the worksheet definitions and corresponding DestInfo rows
+in one replacement bundle. CourseFile and unaffected worksheets remain as checked
+source dependencies. Cold read verifies surviving identities, orders, Path
+references and safety margins, then resolves the original Course references
+against the new catalog. An empty selection returns `no_changes: true` without
+publishing a bundle. Unresolved catalog, worksheet or Course bindings stop the
+operation before publication.
+
+Original evidence is `OTDestInspector.selectDestUnusedPressed:` (0x0048b184),
+`OTCourseController.existsCourseUsingItineraryWithName:` (0x0045c504) and
+`OTDestInspector.deleteDestPressed:` (0x0048ad94).
+
+In an owned original session, `native_itinerary_retirement` runs Select Unused
+on the full bound Inspector inventory. Each proposed row includes `name`,
+`doc_handle`, `start_end_id`, and `unused`. Call first with `confirm: false`,
+then use its `selected_archive_sha256` as `expected_selection_archive_sha256`
+with `confirm: true` and a fresh `.dest` path. The original Delete action only
+receives the verified selection. The resulting worksheet edits remain in the
+owned session for separate save. Cross-document deletion and a fresh original
+reopen were verified with a disabled Course retaining its referenced itineraries.
+
 The historical batch contract used `opentrack_generate_operations` with ordered `network_operations`; that writer is now quarantined.
 Inspect exact names with `opentrack_list_catalog(kind: itineraries)` and optional
 `include_itinerary_details: true`. `itinerary_usage: used|unused` includes disabled

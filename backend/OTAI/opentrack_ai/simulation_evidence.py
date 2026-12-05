@@ -4,6 +4,7 @@ import hashlib
 import math
 from pathlib import Path
 import re
+import struct
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -45,6 +46,81 @@ class InteractiveBreakpoint(Empty):
     day_offset: int = Field(default=0, ge=0, le=24854)
 
 
+class OccupationClock(Empty):
+    clock: str = Field(pattern=r'^(?:[01][0-9]|2[0-3]):[0-5][0-9]$')
+    day_offset: int = Field(default=0, ge=0, le=24854)
+
+    def native_seconds(self) -> float:
+        hours, minutes = map(int, self.clock.split(':'))
+        seconds = self.day_offset * 86400 + hours * 3600 + minutes * 60
+        return struct.unpack('<f', struct.pack('<f', seconds))[0]
+
+
+class OccupationSlot(Empty):
+    start: OccupationClock
+    end: OccupationClock
+
+    @model_validator(mode='after')
+    def increasing(self):
+        if self.start.native_seconds() >= self.end.native_seconds():
+            raise ValueError('Occupation slot end must be later than start at original clock precision')
+        return self
+
+
+class OccupationThresholds(Empty):
+    low: float = Field(ge=0, le=3.4028234663852886e38, allow_inf_nan=False)
+    medium: float = Field(ge=0, le=3.4028234663852886e38, allow_inf_nan=False)
+    high: float = Field(ge=0, le=3.4028234663852886e38, allow_inf_nan=False)
+
+    @model_validator(mode='after')
+    def ordered(self):
+        if not self.low <= self.medium <= self.high:
+            raise ValueError('Occupation thresholds must satisfy low <= medium <= high')
+        return self
+
+
+class NativeOccupationSettings(Empty):
+    slot: OccupationSlot | None = None
+    thresholds: OccupationThresholds | None = None
+    display: Literal[
+        'none', 'average_train_count', 'maximum_train_count', 'average_occupation_percent',
+        'maximum_occupation_percent', 'train_count_in_slot', 'occupation_percent_in_slot',
+    ] | None = None
+
+    @model_validator(mode='after')
+    def has_settings(self):
+        if all(value is None for value in (self.slot, self.thresholds, self.display)):
+            raise ValueError('Select at least one original occupation setting')
+        if self.display in ('train_count_in_slot', 'occupation_percent_in_slot') and self.slot is None:
+            raise ValueError('A slot-based display requires explicit start and end clocks')
+        return self
+
+
+class NativeOutputSettings(Empty):
+    sampling: Literal['continuous', 'changes_only'] | None = None
+    units: Literal['metric', 'uk_imperial', 'us'] | None = None
+    occupation: NativeOccupationSettings | None = None
+
+    @model_validator(mode='after')
+    def has_settings(self):
+        if all(value is None for value in (self.sampling, self.units, self.occupation)):
+            raise ValueError('Select at least one original output setting')
+        return self
+
+
+class NativeTimetableAdjustment(Empty):
+    course_id: str | None = Field(default=None, min_length=1, max_length=127, pattern=r'^[ -~]+$')
+    all_courses: bool = False
+
+    @model_validator(mode='after')
+    def one_selection(self):
+        if (self.course_id is not None) == self.all_courses:
+            raise ValueError('Specify exactly one Course ID or explicitly select all_courses')
+        if self.course_id is not None and self.course_id.strip() != self.course_id:
+            raise ValueError('Use the exact native Course ID without leading or trailing whitespace')
+        return self
+
+
 class Control(Empty):
     action: Literal['start', 'status', 'stop']
     mode: Literal['batch', 'interactive'] = 'batch'
@@ -57,6 +133,9 @@ class Control(Empty):
     scenarios: list[int] | None = Field(default=None, min_length=1, max_length=1000)
     headway_sweep: HeadwaySweep | None = None
     breakpoint: InteractiveBreakpoint | None = None
+    pause_if_signal_stop_s: float | None = Field(default=None, ge=0, le=16777216, allow_inf_nan=False)
+    native_output: NativeOutputSettings | None = None
+    adjust_planned_from_actual: NativeTimetableAdjustment | None = None
     timeout_s: int = Field(default=180, ge=1, le=86400)
     expectations: dict | None = None
 
@@ -72,6 +151,11 @@ class Control(Empty):
                 raise ValueError('Interactive mode requires exactly one scenario')
             if self.breakpoint is not None and self.mode != 'interactive':
                 raise ValueError('A breakpoint override requires interactive mode')
+            if any(value is not None for value in (
+                self.pause_if_signal_stop_s, self.native_output, self.adjust_planned_from_actual,
+            )):
+                if self.mode != 'interactive' or self.dispatching_rules is not None:
+                    raise ValueError('Native GUI settings require interactive mode without script-only dispatching rules')
             if self.headway_sweep is not None and (self.mode != 'batch' or self.scenarios not in (None, [0])):
                 raise ValueError('Headway sweeps require batch mode and Delay Scenario 0')
         elif self.model_fields_set - {'action', 'job_directory'}:
@@ -130,7 +214,8 @@ class SimulationEvidence:
             'native_stop': 'request_cancellation_via_owned_child_handle',
             'available': ['inspect_existing_protocol_evidence', 'run_isolated_project',
                           'run_explicit_delay_scenarios', 'run_integer_headway_sweep', 'launch_owned_interactive_window',
-                          'attach_reviewed_dispatching_rules'],
+                          'attach_reviewed_dispatching_rules', 'pause_at_native_signal_stop_threshold',
+                          'configure_original_output_sampling_units_and_occupation_slot'],
             'engine': 'Stock English OpenTrack 1.7 on Windows',
             'source_contract': 'Explicit .run and its selected, relocatable native archive closure',
             'interactive_controls': 'stock_simulation_window_after_owned_interactive_launch',
@@ -239,7 +324,7 @@ def tool_definitions(root):
 
     return [
         ('opentrack_simulation_capabilities', 'Report supported original script-job controls and evidence contracts.', Empty, service.capabilities),
-        ('opentrack_simulation_control', 'Start a fresh isolated OpenTrack 1.7 job, query state, or request cancellation. Batch mode runs explicit delay scenarios. Interactive mode accepts a whole-second in-window breakpoint, applied only to the job copy. An optional source-bound OTD manifest attaches dispatching rules to each run copy.', Control, service.control, False, False),
+        ('opentrack_simulation_control', 'Start a fresh isolated OpenTrack 1.7 job, query state, or request cancellation. Batch mode runs explicit delay scenarios. Interactive mode accepts a clock breakpoint, stock signal-stop threshold, or original Output settings. A source-bound OTD manifest attaches dispatching rules to compatible scripted runs.', Control, service.control, False, False),
         ('opentrack_prepare_native_experiment', 'Prepare SHA-bound launch requests and evidence checks for a Defined-delay pair, OTD toggle or graphical signal observation. Does not publish files or launch OpenTrack.', NativeExperiment, NativeExperimentTools(root).prepare),
         *experiment_progress(root),
         ('opentrack_inspect_simulation_evidence', 'Read selected existing native protocol/messages, compare exact required Course IDs, and report unknown train arrival/24h/incident evidence. Cannot certify successful simulation.', InspectEvidence, service.inspect),

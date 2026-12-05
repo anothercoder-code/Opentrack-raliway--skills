@@ -66,7 +66,16 @@
 SHA-256、已另存的增量 `bundle_manifest` 及新 `target_directory`。可在
 `dispatching_rules` 传既有 OTD 启动清单和逐条进路复审记录。工具将增量合并到所选
 运行文件和目录，改写本次副本的绝对路径、清理副本中保存过的时刻表实绩，
-并重新绑定所选运行文件和工作表的 OTD 清单。
+并重新绑定所选运行文件和工作表的 OTD 清单。这个入口也可接收[审核切开](saved-vertex-cut.md)
+输出，使用相同的双向连接器和目标图名合同核对原图及副本。若切开审核明确绑定
+`saved_rule_route_id_mode`，外部 OTD 清单须使用相同模式。
+
+没有存续指派的整组外部规则可在 `dispatching_rules.retire_rule_sets` 审核退役。
+用 `opentrack_inspect_dispatching_rule_bindings` 取得原 `rule_sets`。填
+`ruleset_id` 和按原文件顺序的完整 `expected_route_ids`。每条原指派必须已从候选
+移除，改名后仍占同一始端和数组 ID 的进路视为存续。仅删除所选规则定义及其指派，
+保留同文件其他规则。全部规则集均已退役时，候选不加载外部规则包，回执保留源清单
+和逐组退役证据。
 
 `simulation` 可以指定独立的新任务目录、延误场景、超时和应完程、停站、封锁事件等验收条件。
 需要保存测量仪数据时，填写 `simulation.record_instruments=true`，同时启用原版测量更新和文件输出。先预览全部文件散列。

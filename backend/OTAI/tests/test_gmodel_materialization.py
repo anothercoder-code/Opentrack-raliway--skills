@@ -7,6 +7,8 @@ from opentrack_ai.current_archive.gmodel_materialization import materialize
 from opentrack_ai.current_archive.infrastructure_railml_tools import InfrastructureRailMLTools, MaterializeGModel
 from opentrack_ai.current_archive.multi_document import generate
 from opentrack_ai.current_archive.tools import sha
+from opentrack_ai.current_archive.zero_generation import native_signal_routes as native
+from opentrack_ai.runtime_gmodel_tools import _matches_gmodel_reopen
 
 from test_itinerary_native_edit import schematic_document
 from test_saved_geometry import shapes_for
@@ -54,6 +56,40 @@ def donors():
     return writer.dump_verified(root, version), shapes_for(template)
 
 
+@pytest.mark.parametrize(('divergence', 'expected'), [
+    ('known_defaults_and_empty_string_sharing', True),
+    ('changed_edge_length', False),
+    ('changed_tunnel_default', False),
+    ('explicit_source_tunnel', False),
+    ('explicit_source_paper', False),
+])
+def test_native_gmodel_reopen_defaults_only_omitted_legacy_fields(divergence, expected):
+    archive, _ = schematic_document(generate.spec(), [])
+    saved_root, reopened_root = [writer.load_next_compatible(archive)[0] for _ in range(2)]
+    saved_edge, reopened_edge = [
+        next(model for model in route_factory.document(root)[0] if writer.kind(model) == 'OTEdgeModel')
+        for root in (saved_root, reopened_root)
+    ]
+    document = {}
+    source_edge = {'isa': 'OTEdgeModel', 'identification': str(saved_edge.contents[0].value)}
+    saved_root.contents[16].values[:] = [0.0, 0.0]
+    reopened_root.contents[16].values[:] = [595.0, 842.0]
+    saved_edge.contents[10].values[:] = [100.0, 0.0]
+    reopened_edge.contents[10].values[:] = [100.0, 40.0]
+    saved_edge.contents[12].value = native.string('')
+    saved_edge.contents[19].value = native.string('')
+    reopened_edge.contents[12].value = reopened_edge.contents[19].value = native.string('')
+    if divergence == 'changed_edge_length':
+        reopened_edge.contents[9].values[1] += 1
+    elif divergence == 'changed_tunnel_default':
+        reopened_edge.contents[10].values[1] = 50.0
+    elif divergence == 'explicit_source_tunnel':
+        source_edge['crossSectionTunnel_m2'] = '0'
+    elif divergence == 'explicit_source_paper':
+        document['aPaperSizeWidth'] = '0'
+    assert _matches_gmodel_reopen(saved_root, reopened_root, document, {'Edge': source_edge}) is expected
+
+
 def test_materializes_both_turnout_slots_independent_of_source_edge_order():
     output, receipt = materialize(TURNOUT, *donors(), FALLBACK)
     assert receipt['topology']['edges'] == 3 and receipt['total_track_length_m'] == 750
@@ -78,6 +114,16 @@ def test_materializes_original_bridge_speed_dictionary_keys_archived_as_nsstring
     assert actual == expected
     with pytest.raises(ValueError, match='Unsupported GModel OTSpeed record'):
         materialize(original.replace(b'string = 0;', b'string = 1;'), *donors(), FALLBACK)
+
+
+def test_materializes_stock_gmarchive_speed_dictionary_with_empty_key_array():
+    original = TURNOUT.replace(b'speedDict = Speeds;', b'speedKeys = EmptyKeyArray; speedDict = Speeds;')
+    original = original.replace(b'"0" = Limited;', b'"Object   23" = Limited;')
+    original = original.replace(b'Limited = {', b'EmptyKeyArray = { isa = NSMutableArray; elements = (); }; '
+                               b'"Object   23" = { isa = NSString; string = 0; }; Limited = {')
+    expected, _ = materialize(TURNOUT, *donors(), FALLBACK)
+    actual, _ = materialize(original, *donors(), FALLBACK)
+    assert actual == expected
 
 
 @pytest.mark.parametrize(('data', 'fallback', 'message'), [

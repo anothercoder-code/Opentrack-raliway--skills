@@ -1,4 +1,5 @@
 """Lifecycle edits for native Itinerary definitions and their bound catalogs."""
+import json
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -24,6 +25,19 @@ from .zero_generation import native_signal_routes as native
 NewName = Annotated[StrictStr, Field(pattern=r'^[!-~](?:[ -~]{0,198}[!-~])?$')]
 
 
+class ReviewedCourseItineraryReplacement(Input):
+    course_id: Name
+    expected_itineraries: list[Name] = Field(min_length=1, max_length=1024)
+    itineraries: list[Name] = Field(min_length=1, max_length=1024)
+
+    @model_validator(mode="after")
+    def replacement_shape(self):
+        if (len(self.itineraries) != len(self.expected_itineraries)
+                or self.itineraries == self.expected_itineraries):
+            raise ValueError("Replace one or more exact positions while preserving the number of itinerary choices")
+        return self
+
+
 class Rename(Input):
     action: Literal['rename']
     name: Name
@@ -40,6 +54,25 @@ class Delete(Input):
     action: Literal['delete']
     name: Name
     replacement_itinerary: Name | None = None
+
+
+class ApprovedUnusedItinerary(Input):
+    document: Name
+    name: Annotated[StrictStr, Field(min_length=1)]
+
+
+class DeleteUnused(Input):
+    action: Literal['delete_unused']
+    review_sha256: Annotated[StrictStr, Field(pattern=r'^[0-9a-f]{64}$')] | None = None
+    approved_itineraries: Annotated[list[ApprovedUnusedItinerary], Field(max_length=10000)] | None = None
+
+    @model_validator(mode='after')
+    def unique_approvals(self):
+        if self.approved_itineraries is not None:
+            keys = {(item.document, item.name) for item in self.approved_itineraries}
+            if len(keys) != len(self.approved_itineraries):
+                raise ValueError('Approve each unused Itinerary identity once')
+        return self
 
 
 class RebuildCatalog(Input):
@@ -59,14 +92,20 @@ class ItineraryLifecycle(Input):
     documents: Annotated[dict[Name, Source], Field(min_length=1, max_length=100)]
     catalog: Source
     courses: Source
-    operation: Annotated[Rename | Duplicate | Delete | RebuildCatalog | Reconfigure, Field(discriminator='action')]
+    operation: Annotated[Rename | Duplicate | Delete | DeleteUnused | RebuildCatalog | Reconfigure,
+                         Field(discriminator='action')]
     preview_only: StrictBool = True
     target_directory: PathText | None = None
 
     @model_validator(mode='after')
     def require_output(self):
-        if not self.preview_only and self.target_directory is None:
-            raise ValueError('Saving requires a fresh target_directory')
+        if not self.preview_only:
+            if self.target_directory is None:
+                raise ValueError('Saving requires a fresh target_directory')
+            if isinstance(self.operation, DeleteUnused) and (
+                self.operation.review_sha256 is None or self.operation.approved_itineraries is None
+            ):
+                raise ValueError('Saving requires the matching review hash and exact unused Itinerary approvals')
         return self
 
 
@@ -97,36 +136,98 @@ def _check_course_references(course_rows, names):
         _need(not absent, f'Course {course_id} references missing Itinerary names: {sorted(absent)}')
 
 
-def _rewrite_courses(root, version, rows, old, new):
-    changes = []
-    undo = []
-    before = {course_id: [catalogs.text(value) for value in values] for course_id, (_, _, values) in rows.items()}
-    expected = dict(before)
+def rebind_retiring_itinerary_choices(project, source, retired, rebindings):
+    if not rebindings:
+        return None, []
+    definitions = _definitions(project)
+    root, version = writer.load_next_compatible(source)
+    rows = _course_bindings(root)
+    _check_course_references(rows, set(definitions))
+    edits, review = {}, []
+    for request in rebindings:
+        _need(request["course_id"] not in edits, "A reviewed Course was repeated")
+        binding = rows.get(request['course_id'])
+        if binding is None:
+            raise ValueError(f"Unknown affected Course {request['course_id']!r}")
+        before = [catalogs.text(value) for value in binding[2]]
+        if before != request['expected_itineraries']:
+            raise ValueError(f"Course {request['course_id']!r} no longer has the reviewed itinerary order")
+        replacements = {}
+        for index, (old, new) in enumerate(zip(before, request['itineraries'], strict=True)):
+            if old == new:
+                continue
+            if old not in retired or new in retired or new not in definitions:
+                raise ValueError("Only a retiring choice can be replaced, using one retained exact Itinerary")
+            if request['itineraries'].count(new) != 1:
+                raise ValueError(f"Course {request['course_id']!r} would have duplicate copies of {new!r}")
+            old_definition, new_definition = definitions[old], definitions[new]
+            old_walk, _ = project.dest_view(old_definition)
+            new_walk, _ = project.dest_view(new_definition)
+            if (old_walk[0] != new_walk[0] or old_walk[-1] != new_walk[-1]
+                    or _station_references(project, old_walk) != _station_references(project, new_walk)):
+                raise ValueError(f"The replacement {new!r} changes a directional endpoint or ordered station reference")
+            old_margins = _margin_values(_margin_members(old_definition)[2])
+            new_margins = _margin_values(_margin_members(new_definition)[2])
+            if old_margins != new_margins or (old_margins and old_walk != new_walk):
+                raise ValueError(f"The replacement {new!r} changes the reviewed distance-based safety margins")
+            replacements[index] = new
+            review.append({
+                "course_id": request['course_id'], "index": index,
+                "retired_itinerary": old, "replacement_itinerary": new,
+                "running_time_revalidation_required": old_walk != new_walk,
+            })
+        edits[request['course_id']] = replacements
+    output, changes = _rewrite_course_sequences(root, version, rows, edits)
+    if {row["course_id"]: row["indexes"] for row in changes} != {
+            course_id: sorted(replacements) for course_id, replacements in edits.items()
+    }:
+        raise ValueError("The CourseFile rebind differs from the exact selected positions")
+    return output, review
+
+
+def _rewrite_course_sequences(root, version, rows, edits):
+    expected = {course_id: [catalogs.text(value) for value in values]
+                for course_id, (_, _, values) in rows.items()}
+    _need(set(edits) <= rows.keys(), 'A reviewed Course is absent from the source CourseFile')
+    if not edits:
+        return None, []
     counts = incoming_counts(root)
     baseline = writer.fingerprint(root)
-    for course_id, (course, array, values) in rows.items():
-        indexes = [index for index, value in enumerate(before[course_id]) if value == old]
-        if not indexes:
-            continue
-        _need(counts[id(course)] == 1, f'Course {course_id} definition is aliased')
-        rewritten = [paths.fresh_string(value, new) if index in indexes else value for index, value in enumerate(values)]
-        replacement = paths.clone(array)
-        writer.set_elements(replacement, rewritten)
-        undo.append((course, array))
-        course.contents[2].value = replacement
-        changes.append({'course_id': course_id, 'indexes': indexes})
-        expected[course_id] = [new if value == old else value for value in before[course_id]]
-    if not changes:
-        return None, changes
-    output = writer.dump_verified(root, version)
-    for course, array in undo:
-        course.contents[2].value = array
+    changes, undo = [], []
+    try:
+        for course_id, replacements in edits.items():
+            course, array, values = rows[course_id]
+            indexes = sorted(replacements)
+            _need(indexes and indexes[0] >= 0 and indexes[-1] < len(values) and counts[id(course)] == 1,
+                  f'Course {course_id} itinerary indexes or native ownership are invalid')
+            rewritten = list(values)
+            for index in indexes:
+                rewritten[index] = paths.fresh_string(values[index], replacements[index])
+                expected[course_id][index] = replacements[index]
+            replacement = paths.clone(array)
+            writer.set_elements(replacement, rewritten)
+            undo.append((course, array))
+            course.contents[2].value = replacement
+            changes.append({'course_id': course_id, 'indexes': indexes})
+        output = writer.dump_verified(root, version)
+    finally:
+        for course, array in undo:
+            course.contents[2].value = array
     _need(writer.fingerprint(root) == baseline, 'Unexpected mutation outside the selected Course Itinerary arrays')
     fresh, _ = writer.load_next_compatible(output)
     _need({course_id: [catalogs.text(value) for value in values]
            for course_id, (_, _, values) in _course_bindings(fresh).items()} == expected,
           'Saved Course bindings differ from the requested ordered replacements')
     return output, changes
+
+
+def _rewrite_courses(root, version, rows, old, new):
+    edits = {}
+    for course_id, (_, _, values) in rows.items():
+        replacements = {index: new for index, value in enumerate(values) if catalogs.text(value) == old}
+        if replacements:
+            edits[course_id] = replacements
+    return _rewrite_course_sequences(root, version, rows, edits)
 
 
 def _owner_array(root, dest=None):
@@ -181,8 +282,107 @@ def _snapshot(project, dest):
     }
 
 
-def edit_lifecycle(documents, native_paths, catalog, course_blob, operation):
+def _retire_unused(documents, native_paths, catalog, course_blob, operation, *, run_blob, preview_only):
+    from .path_lifecycle_tools import Changes
+
+    _need(isinstance(run_blob, bytes) and run_blob, 'Bind the original RunFile for unused Itinerary retirement')
+    project = _project(documents, native_paths, catalog)
+    definitions = _definitions(project)
+    courses = _course_bindings(writer.load_next_compatible(course_blob)[0])
+    _check_course_references(courses, set(definitions))
+    used = {catalogs.text(value) for _, _, values in courses.values() for value in values}
+    cat_root, cat_version = writer.load_next_compatible(catalog)
+    cat_array, cat_rows, counts = _catalog_array(cat_root)
+    removals = {}
+    selected_rows = set()
+    approvals = []
+    before_order = []
+    for row in cat_rows:
+        name = paths.string(row.contents[1].value)
+        before_order.append(name)
+        if name in used:
+            continue
+        dest = definitions[name]
+        document, _ = project.owners[id(dest)]
+        _need(counts[id(row)] == 1, 'Selected DestInfo row has an unexpected owner')
+        removals.setdefault(document, set()).add(id(dest))
+        selected_rows.add(id(row))
+        approvals.append({'document': document, 'name': name})
+    _need(len(approvals) <= 10000, 'Unused Itinerary review exceeds 10000 exact identities')
+
+    source_sha = {
+        'run': sha(run_blob), 'catalog': sha(catalog), 'courses': sha(course_blob),
+        'documents': {name: sha(blob) for name, blob in documents.items()},
+    }
+    receipt = {
+        'operation': operation['action'], 'approved_itineraries': approvals, 'source_sha256': source_sha,
+        'course_count_checked': len(courses), 'course_filter': 'all_saved_courses_including_disabled',
+        'referenced_itinerary_count': len(used), 'retired_itinerary_count': len(approvals),
+        'course_reference_replacements': [], 'catalog_bindings_verified': True,
+        'native_runtime_verified': False,
+    }
+    binding = {'version': 1, 'native_document_paths': native_paths, 'retirement': receipt}
+    digest = sha(json.dumps(binding, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+    if not preview_only:
+        _need(operation.get('review_sha256') == digest, 'Unused Itinerary review is missing or stale')
+        approved = operation.get('approved_itineraries')
+        _need(approved is not None and
+              len(approved) == len(approvals) and
+              {(row['document'], row['name']) for row in approved} == {(row['document'], row['name']) for row in approvals},
+              'Approve exactly the reviewed unused Itineraries')
+    receipt['review_sha256'] = digest
+    if not approvals:
+        return documents, catalog, None, {**receipt, 'no_changes': True}
+
+    expected = {name: _snapshot(project, dest) for name, dest in definitions.items() if name in used}
+    updates = {}
+    expected_order = {}
+    for document, selected in removals.items():
+        root = project.roots[document]
+        array, rows = _owner_array(root)
+        incoming = incoming_counts(root)
+        kept = [row for row in rows if id(row) not in selected]
+        _need(len(rows) - len(kept) == len(selected) and all(incoming[identity] == 1 for identity in selected),
+              f'A selected Itinerary in {document} is aliased or has an unexpected owner')
+        updates[document] = (array, kept)
+        expected_order[document] = [paths.string(row.contents[1].value) for row in kept]
+    retained_rows = [row for row in cat_rows if id(row) not in selected_rows]
+    retained_order = [name for name in before_order if name in used]
+    roots = [project.roots[name] for name in updates] + [cat_root]
+    graph_before = [writer.fingerprint(root) for root in roots]
+    output_docs = dict(documents)
+    changes = Changes()
+    try:
+        for name, (array, kept) in updates.items():
+            root = project.roots[name]
+            changes.contents(root, array, kept)
+            output_docs[name] = writer.dump_verified(root, project.versions[name])
+        changes.contents(cat_root, cat_array, retained_rows)
+        output_catalog = writer.dump_verified(cat_root, cat_version)
+        checked = _project(output_docs, native_paths, output_catalog)
+        saved = _definitions(checked)
+        _need({name: _snapshot(checked, dest) for name, dest in saved.items()} == expected,
+              'A surviving Itinerary or its exact references changed on cold read')
+        for name, order in expected_order.items():
+            _, rows = _owner_array(checked.roots[name])
+            _need([paths.string(row.contents[1].value) for row in rows] == order,
+                  f'Cold read changed the original Itinerary order in {name}')
+        _, checked_rows, _ = _catalog_array(writer.load_next_compatible(output_catalog)[0])
+        _need([paths.string(row.contents[1].value) for row in checked_rows] == retained_order,
+              'Cold read changed the order of the retained DestInfo rows')
+        _check_course_references(_course_bindings(writer.load_next_compatible(course_blob)[0]), set(saved))
+    finally:
+        changes.restore()
+    _need([writer.fingerprint(root) for root in roots] == graph_before,
+          'Retirement changed an original worksheet or catalog outside the approved lists')
+    return output_docs, output_catalog, None, receipt
+
+
+def edit_lifecycle(documents, native_paths, catalog, course_blob, operation, *, run_blob=None, preview_only=False):
     action = operation['action']
+    if action == 'delete_unused':
+        return _retire_unused(documents, native_paths, catalog, course_blob, operation,
+                              run_blob=run_blob, preview_only=preview_only)
     if action == 'rebuild_dest_catalog':
         project = EditableItineraryProject(documents, document_paths=native_paths,
             expected_hashes={name: sha(blob) for name, blob in documents.items()}, complete_document_set=True)
@@ -339,11 +539,12 @@ class ItineraryLifecycleTools(NextFunctions, CourseBundles):
         documents = {name: item[1] for name, item in inputs.items()}
         try:
             docs, dest, courses, report = edit_lifecycle(documents, run_infrastructure_paths(run_blob), catalog,
-                course_blob, args.operation.model_dump(exclude_none=True))
+                course_blob, args.operation.model_dump(exclude_none=True), run_blob=run_blob, preview_only=args.preview_only)
         except (ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             raise APIError('CURRENT_ITINERARY_LIFECYCLE', str(exc)[:500]) from exc
         outputs = {inputs[name][0]: blob for name, blob in docs.items() if blob != documents[name]}
-        outputs[catalog_path] = dest
+        if not report.get('no_changes'):
+            outputs[catalog_path] = dest
         if courses is not None:
             outputs[course_path] = courses
         if len({file.name.casefold() for file in outputs}) != len(outputs):
@@ -358,6 +559,12 @@ class ItineraryLifecycleTools(NextFunctions, CourseBundles):
         result = {'preview_only': args.preview_only, 'saved': False, 'manifest': manifest,
                   'bundle_type': 'Itinerary lifecycle archive bundle', 'change_report': report,
                   'fresh_archive_reload_verified': True, 'native_application_started': False}
+        if not outputs:
+            for file, source in dependencies.items():
+                if self.secure_bytes(file) != source:
+                    raise APIError('SOURCE_CHANGED', 'An input changed during the unused Itinerary review')
+            check_scope()
+            return {**result, 'no_changes': True}
         return self.publish_bundle(inputs=dependencies, members={file.name: blob for file, blob in outputs.items()},
             manifest=manifest, result=result, target_directory=args.target_directory, scope_check=check_scope,
             windows_publication=True)
@@ -367,6 +574,7 @@ def tool_definitions(root):
     return [('opentrack_edit_current_itinerary_lifecycle',
              'Rename, duplicate, delete, reconfigure or rebuild the DestInfo catalog for the exact selected native '
              'project. Rename updates ordered Course references. Delete refuses existing bindings unless supplied '
-             'an equivalent replacement. Endpoint/station changes require an unused Itinerary and explicit review '
+             'an equivalent replacement. Batch retire all stock-selected unused Itineraries after an exact reviewed '
+             'impact list. Endpoint/station changes require an unused Itinerary and explicit review '
              'of distance margins. Preview or publish the changed archives in a fresh verified bundle.',
              ItineraryLifecycle, ItineraryLifecycleTools(root).edit, False, False)]

@@ -13,6 +13,11 @@ from .multi_document_tools import Inventory, MultiDocumentTools
 from .operating_plan_edit import OperatingPlan, need
 from .prepare_contract import auxiliary, preflight
 from .project_candidate_publication import ProjectSave
+from .timetable_function_batch import apply_timetable_function
+from .timetable_marker_edit import edit_timetable_marker
+from .timetable_rebuild_dependencies import TimetableRebuildDependencyReview
+from .timetable_rebuild_from_itinerary import rebuild_timetable_from_primary_itinerary
+from .timetable_stitch import stitch_timetable, validate_stitched_references
 from .tools import Input, sha
 
 
@@ -126,6 +131,45 @@ class DeleteTimetableRow(Input):
     index: Index
 
 
+class StitchTimetable(Input):
+    action: Literal['stitch_timetable']
+    recipient_course_id: Id
+    recipient_index: Index
+    donor_course_id: Id
+    donor_index: Index
+    station_sign: Id
+
+
+class EditTimetableMarker(Input):
+    action: Literal['edit_timetable_marker']
+    course_id: Id
+    marker: Literal['arrival', 'departure', 'whole_course']
+    operation: Literal['shift', 'toggle_stop', 'clear']
+    index: Index | None = None
+    station_sign: Id | None = None
+    expected_marker_time_s: Annotated[StrictInt, Field(ge=0, lt=367 * 86400)] | None = None
+    expected_stop_at_station: StrictBool | None = None
+    scope: Literal['single', 'upstream', 'downstream'] = 'single'
+    delta_s: Annotated[Num, Field(ge=-604800, le=604800)] | None = None
+    propagate_interval: StrictBool = False
+
+    @model_validator(mode='after')
+    def marker_parameters(self):
+        anchor_fields = {'index', 'station_sign', 'expected_marker_time_s'}
+        if self.marker == 'whole_course':
+            if anchor_fields & self.model_fields_set or self.scope != 'single':
+                raise ValueError('Whole-Course shift does not select a station marker or directional scope')
+        elif self.index is None or self.station_sign is None or 'expected_marker_time_s' not in self.model_fields_set:
+            raise ValueError('Select the exact timetable index, Station sign and observed planned time')
+        if self.operation == 'shift':
+            if not self.delta_s or 'expected_stop_at_station' in self.model_fields_set:
+                raise ValueError('A marker shift needs a nonzero delta and does not change the stop flag')
+        elif (self.marker == 'whole_course' or self.scope != 'single' or 'delta_s' in self.model_fields_set
+              or self.expected_stop_at_station is None):
+            raise ValueError('Toggle stop or clear one Station marker with its observed stop flag')
+        return self
+
+
 class GenerateIntervals(Input):
     action: Literal['generate_interval_courses']
     course_id: Id
@@ -163,9 +207,102 @@ class UpdateConnection(Input):
     fields: ConnectionFields
 
 
+class TimetableFunctionRow(Input):
+    course_id: Id
+    index: Index
+    station_sign: Id
+
+
+class ApplyTimetableFunction(Input):
+    action: Literal['apply_timetable_function']
+    function: Literal['add_stops', 'remove_stops', 'set_mean_delay', 'set_distribution_name',
+                      'insert_connection', 'turnround_to', 'turnround_from']
+    view: Literal['one_course', 'all_courses']
+    course_id: Id | None = None
+    selection: Annotated[list[TimetableFunctionRow], Field(max_length=1000)]
+    unfiltered_view_order: Annotated[list[TimetableFunctionRow], Field(min_length=1, max_length=10000)] | None = None
+    show_stops_only: StrictBool = False
+    propagate_interval: StrictBool = False
+    seconds: Annotated[StrictInt, Field(ge=-86400, le=86400)] | None = None
+    distribution_name: Annotated[StrictStr, Field(max_length=200, pattern=r'^[ -~]*$')] | None = None
+    target_course_id: Id | None = None
+
+    @model_validator(mode='after')
+    def function_inputs(self):
+        if self.view == 'one_course':
+            if self.course_id is None or self.show_stops_only:
+                raise ValueError('One-Course view needs its Course ID and uses the complete rows')
+        elif self.course_id is not None or not self.selection:
+            raise ValueError('Show All needs its explicit ordered row selection')
+        numeric = self.function in ('add_stops', 'set_mean_delay')
+        distribution = self.function == 'set_distribution_name'
+        connection = self.function in ('insert_connection', 'turnround_to', 'turnround_from')
+        if (numeric != (self.seconds is not None) or distribution != (self.distribution_name is not None)
+                or connection != (self.target_course_id is not None)):
+            raise ValueError('Provide only the selected Function argument')
+        if connection and (len(self.selection) != 1 or self.propagate_interval):
+            raise ValueError('Connection or turnround needs one selected row and no interval propagation')
+        needs_order = (self.show_stops_only and len(self.selection) > 1 and
+                       (self.function == 'remove_stops' or self.function == 'add_stops' and self.propagate_interval))
+        if needs_order != (self.unfiltered_view_order is not None):
+            raise ValueError('Supply unfiltered_view_order exactly when a multi-selection can change stops-only row positions')
+        return self
+
+
+class RebuildCourseTimetable(Input):
+    course_id: Id
+    expected_primary_itinerary: Id
+    expected_existing_station_signs: Annotated[list[Id], Field(min_length=1, max_length=10000)]
+
+
+RebuildSHA256 = Annotated[StrictStr, Field(pattern=r'^[0-9a-f]{64}$')]
+RebuildOffset = Annotated[StrictInt, Field(ge=-16777216, le=16777216)]
+
+
+class RebuildConnectionMigration(Input):
+    owner: TimetableFunctionRow
+    connection_index: Index
+    expected_connection_sha256: RebuildSHA256
+    disposition: Literal['retire', 'rebind']
+    replacement_owner: TimetableFunctionRow | None = None
+    replacement_target: TimetableFunctionRow | None = None
+
+    @model_validator(mode='after')
+    def require_replacement_visits(self):
+        bindings = (self.replacement_owner is not None, self.replacement_target is not None)
+        if bindings != (self.disposition == 'rebind',) * 2:
+            raise ValueError('Rebind requires both exact candidate visits and retirement accepts neither')
+        return self
+
+
+class RebuildIntervalMigration(Input):
+    course_id: Id
+    expected_reference_course_id: Id
+    expected_offset_s: RebuildOffset
+    disposition: Literal['retire', 'rebind']
+    replacement_reference_course_id: Id | None = None
+    replacement_offset_s: RebuildOffset | None = None
+
+    @model_validator(mode='after')
+    def require_replacement_interval(self):
+        bindings = (self.replacement_reference_course_id is not None, self.replacement_offset_s is not None)
+        if bindings != (self.disposition == 'rebind',) * 2:
+            raise ValueError('Rebind requires a candidate reference Course and offset and retirement accepts neither')
+        return self
+
+
+class RebuildTimetableFromPrimaryItinerary(Input):
+    action: Literal['rebuild_timetable_from_primary_itinerary']
+    courses: Annotated[list[RebuildCourseTimetable], Field(min_length=1, max_length=100)]
+    connection_migrations: Annotated[list[RebuildConnectionMigration], Field(max_length=1000)] = Field(default_factory=list)
+    interval_migrations: Annotated[list[RebuildIntervalMigration], Field(max_length=100)] = Field(default_factory=list)
+    expected_dependency_review_sha256: RebuildSHA256 | None = None
+
+
 Operation = Annotated[
     UpdateCourse | RenameCourses | DeleteCourses | ResetItineraries |
-    UpdateTimetableRow | InsertTimetableRow | DeleteTimetableRow | UpdateConnection | GenerateIntervals,
+    UpdateTimetableRow | InsertTimetableRow | DeleteTimetableRow | StitchTimetable | EditTimetableMarker |
+    UpdateConnection | GenerateIntervals | ApplyTimetableFunction | RebuildTimetableFromPrimaryItinerary,
     Field(discriminator='action'),
 ]
 
@@ -279,9 +416,10 @@ def operating_candidate(state, run_name, transform, *, defined=None):
     }
 
 
-def edit_operating_plan(state, run_name, operations, *, defined=None):
+def edit_operating_plan(state, run_name, operations, *, defined=None, publishing=False):
     def apply_operations(plan):
-        receipts = []
+        receipts, seams, appended = [], [], []
+        movement_project = None
         for op in operations:
             action = op['action']
             if action in ('delete_courses', 'reset_course_itineraries'):
@@ -291,7 +429,24 @@ def edit_operating_plan(state, run_name, operations, *, defined=None):
             elif action == 'generate_interval_courses':
                 op.setdefault('number_step', 1)
                 op.setdefault('number_position', 0)
-            receipts.append({'action': action, **getattr(plan, action)(op)})
+            if action == 'stitch_timetable':
+                report, seam, suffix = stitch_timetable(plan, op)
+                seams.append(seam)
+                appended.extend(suffix)
+            elif action == 'edit_timetable_marker':
+                report = edit_timetable_marker(plan, op)
+            elif action == 'apply_timetable_function':
+                report = apply_timetable_function(plan, op)
+            elif action == 'rebuild_timetable_from_primary_itinerary':
+                if movement_project is None:
+                    movement_project = _movement_project(state['documents'], state['document_paths'],
+                                                         state['files'][state['roles']['dest']])
+                report = rebuild_timetable_from_primary_itinerary(plan, movement_project, op, publishing=publishing)
+            else:
+                report = getattr(plan, action)(op)
+            receipts.append({'action': action, **report})
+        if seams:
+            validate_stitched_references(plan, seams, appended)
         return {'operations': receipts}
 
     return operating_candidate(state, run_name, apply_operations, defined=defined)
@@ -312,7 +467,12 @@ class OperatingPlanEditTools(MultiDocumentTools):
         try:
             defined = args.defined_delay.model_dump() if args.defined_delay is not None else None
             changed, report = edit_operating_plan(state, run_name, [op.model_dump(exclude_unset=True) for op in args.operations],
-                                                  defined=defined)
+                                                  defined=defined, publishing=not args.preview_only)
+        except TimetableRebuildDependencyReview as exc:
+            self.recheck(state)
+            if args.preview_only:
+                return {**exc.report, 'preview_only': True, 'saved': False, 'native_execution': False}
+            raise APIError('TIMETABLE_REBUILD_DEPENDENCIES', str(exc), exc.report) from exc
         except (ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
             raise APIError('OPERATING_PLAN_INVALID', str(exc)[:700]) from exc
         return self.publish_operating_increment(args, state, changed, report)
@@ -346,7 +506,9 @@ def tool_definitions(root):
     service = OperatingPlanEditTools(root)
     return [('opentrack_edit_current_operating_plan',
              'Edit existing Course11 controls, identities and Itinerary priorities, Timetable9 row fields and order, '
-             'and Connection6 references and waits. Write original Defined delays as paired run/timetable edits. '
+             'and Connection6 references and waits. Stitch two existing timetables at exact common Station visits. '
+             'Shift or clear exact corridor markers, shift whole Courses, and apply original Timetable Function selection rules. '
+             'Rebuild existing visits from a reviewed primary Itinerary. Write original Defined delays as paired run/timetable edits. '
              'Review a whole SHA-bound run or save an atomic native increment. '
              'Supports one or multiple current documents. Reports static readback and preflight separately from original simulation.',
              EditOperatingPlan, service.edit, False, False)]

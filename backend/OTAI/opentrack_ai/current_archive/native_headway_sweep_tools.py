@@ -1,7 +1,6 @@
 """Verify integer headway runs and locate a witnessed authority restriction."""
 
 import json
-from pathlib import Path
 import re
 from typing import Annotated
 

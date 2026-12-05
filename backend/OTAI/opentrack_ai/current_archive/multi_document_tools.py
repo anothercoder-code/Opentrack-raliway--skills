@@ -4,10 +4,10 @@ Unbound derivation previews retain native path strings. Bound candidates are
 relocated before publication. New A/B projects are topology only: empty traffic
 catalogs are intentionally rejected by simulation preflight.
 """
-import hashlib,json,os,stat
+import os,stat
 from pathlib import PurePosixPath
 from typing import Annotated,Literal
-from pydantic import Field,StrictBool,StrictInt,StrictStr,model_validator
+from pydantic import Field,StrictInt,StrictStr,model_validator
 from .tools import Input,PathText,sha
 from .bundle_tools import Source,CourseBundles
 from .project_candidate_publication import ProjectSave,project_target,publish_candidate,require_external_target

@@ -1,6 +1,6 @@
 # Install the paired source backend
 
-Use the enclosing **opentrack-network-rail** folder as the Skill installation. It contains
+Use the enclosing **opentrack-assistant** folder as the Skill installation. It contains
 `SKILL.md`, `scripts/` and this `backend/OTAI` directory. It is an intact source
 layout, not a verified standalone wheel and not the commercial application.
 

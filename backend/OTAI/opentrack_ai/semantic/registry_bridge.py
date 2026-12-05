@@ -42,6 +42,13 @@ def publish(args: InvokeRailwayWriterRequest):
     return publish_request(args)
 
 
+def _is_inspector(registry, name):
+    direct_tool = registry.tools.get(name)
+    return name in REVIEWED_READERS or (
+        name != "opentrack_inspect_railway" and getattr(direct_tool, "read_only", False)
+    )
+
+
 def describe_tools(tool_names: list[str] | tuple[str, ...]) -> tuple[dict[str, Any], list[dict[str, str]]]:
     """Return live Pydantic JSON schemas for allowed capability tools."""
     registry = _REGISTRY.get()
@@ -80,9 +87,7 @@ def describe_tools(tool_names: list[str] | tuple[str, ...]) -> tuple[dict[str, A
             "reviewed_writer": tool.name in REVIEWED_WRITERS,
             "reviewed_reader": tool.name in REVIEWED_READERS,
             "directly_callable_in_ai_profile": tool.name in registry.tools,
-            "callable_via_inspect_railway": (
-                tool.name in REVIEWED_READERS and tool.name not in registry.tools
-            ),
+            "callable_via_inspect_railway": bool(getattr(tool, "read_only", False) and _is_inspector(registry, name)),
         }
     return schemas, unavailable
 
@@ -95,11 +100,6 @@ def run_inspectors(inspector_calls) -> list[dict[str, Any]]:
             "REGISTRY_NOT_BOUND",
             "Read-only inspector dispatch requires a bound Registry instance.",
         )
-    allowed_readers = set(REVIEWED_READERS) | {
-        name
-        for name, tool in registry.tools.items()
-        if getattr(tool, "read_only", False) and name != "opentrack_inspect_railway"
-    }
     outputs: list[dict[str, Any]] = []
     for call in inspector_calls:
         name = call.tool_name
@@ -109,7 +109,7 @@ def run_inspectors(inspector_calls) -> list[dict[str, Any]]:
                 "Quarantined legacy tools cannot be called via opentrack_inspect_railway.",
                 {"tool": name},
             )
-        if name not in allowed_readers:
+        if not _is_inspector(registry, name):
             raise APIError(
                 "INSPECTOR_TOOL_REFUSED",
                 "The selected tool is not in the reviewed read-only inspector allowlist.",

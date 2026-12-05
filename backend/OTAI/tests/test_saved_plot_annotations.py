@@ -97,7 +97,7 @@ def test_creation_refuses_combining_bar_points_with_native_line_inputs():
     raw = worksheet(4)
     request = create_request(raw).model_dump()
     request['point_files'] = [{'source': {'path': 'line.txt', 'sha256': '0' * 64}}]
-    with pytest.raises(ValueError, match='Choose one data family'):
+    with pytest.raises(ValueError, match='data family for the new Plot'):
         CreatePlot.model_validate(request)
 
 

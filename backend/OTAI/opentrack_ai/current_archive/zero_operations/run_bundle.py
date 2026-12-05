@@ -1,8 +1,6 @@
 """Pure-byte execution-root binding, not a runtime launcher or filesystem writer."""
 import hashlib
-import math
 import re
-from pathlib import PurePosixPath, PureWindowsPath
 from opentrack_ai.current_archive import runfile_parameters as rp
 
 class RunBundleError(ValueError): pass
@@ -242,10 +240,18 @@ def verify_archive_bindings(run,files,*,catalog_paths,document_paths):
         owner=c.text(row.contents[1].value);need(owner in by_course,'Timetable refers to unknown Course')
         need(c.text(row.contents[5].value)in stations,'Timetable refers to unknown Station')
         index=row.contents[3].value;need(type(index)is int and index>=0,'Invalid stationIndex')
-        a=time(c.text(row.contents[6].value),row.contents[15].values[0]);b=time(c.text(row.contents[7].value),row.contents[15].values[1])
+        last_index=row.contents[4].value
+        arrival,departure=(c.text(row.contents[slot].value) for slot in (6,7))
+        arrival_day,departure_day=row.contents[15].values[:2]
+        if index==0 and arrival=='HH:MM:SS' and arrival_day==0:
+            a=b=time(departure,departure_day)
+        elif index>0 and index==last_index and departure=='HH:MM:SS' and departure_day==0:
+            a=b=time(arrival,arrival_day)
+        else:
+            a=time(arrival,arrival_day);b=time(departure,departure_day)
         need(lo<=a<=b<=hi,'Planned time outside explicit run window')
         need(c.text(row.contents[13].value)==c.text(row.contents[14].value)=='HH:MM:SS' and row.contents[15].values[2:]==[0,0],'Expected unset actual results')
-        by_course[owner].append((index,row.contents[4].value,a,b));latest=max(latest,b)
+        by_course[owner].append((index,last_index,a,b));latest=max(latest,b)
     for visits in by_course.values():
         visits.sort();need(visits and [r[0]for r in visits]==list(range(len(visits))),'Incomplete or duplicate stationIndex sequence')
         need(all(r[1]==len(visits)-1 for r in visits),'Timetable maxIndex mismatch')

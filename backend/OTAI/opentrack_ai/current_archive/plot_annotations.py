@@ -1,6 +1,5 @@
 """Native bar records and typed axis legend groups."""
 
-from math import isfinite
 from struct import pack, unpack
 from typing import Annotated, Literal
 

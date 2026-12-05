@@ -3,6 +3,7 @@
 from pathlib import PureWindowsPath
 
 from . import native_occupation_groups, path_functions, writer
+from .graph_references import reference_inventory
 from .multi_document.core import ident, need
 from .route_edit_tools import (_change_route_fragment, _move_continuation_between_owners,
                                _protection_values, _route_owner_counts, _route_shape, _zone_fragment_ids)
@@ -212,7 +213,8 @@ def _retire_crossing(project, operation, old, old_pair, expected, *, retain_pair
         project, retired_edges, isolated, connector_pairs, expected, reviewed_instrument_ends=reviewed_instrument_ends)
 
 
-def _retire_crossing_network(project, retired_edges, isolated, connector_pairs, expected, *, reviewed_instrument_ends=()):
+def _retire_crossing_network(project, retired_edges, isolated, connector_pairs, expected, *,
+                             reviewed_instrument_ends=(), already_detached=()):
     retired_by_document = {}
     for name, edge_id in retired_edges:
         retired_by_document.setdefault(name, []).append(edge_id)
@@ -220,6 +222,8 @@ def _retire_crossing_network(project, retired_edges, isolated, connector_pairs, 
     retired_ends = {end for vertex in end_pairs for end in (vertex, project.related(vertex))}
     need(len(retired_ends) == 2 * len(end_pairs), 'Select each retired crossing vertex pair only once')
     retired_keys = set(retired_edges)
+    already_detached = set(already_detached)
+    need(already_detached <= retired_keys, 'Detached tracks must be selected for retirement')
     for label, (sequence, _, _) in expected.items():
         need(retired_ends.isdisjoint(sequence)
              and all(project.edge_between(a, b) not in retired_keys for a, b in zip(sequence, sequence[1:])),
@@ -246,22 +250,34 @@ def _retire_crossing_network(project, retired_edges, isolated, connector_pairs, 
         vertex_ids = [ident for name, ident in end_pairs if name == document]
         if not edge_ids and not vertex_ids:
             continue
-        edges = [_edge(project, document, {'edge_id': edge_id}) for edge_id in edge_ids]
-        for edge in edges:
+        attached = [_edge(project, document, {'edge_id': edge_id}) for edge_id in edge_ids
+                    if (document, edge_id) not in already_detached]
+        detached = [project.model((document, edge_id)) for edge_id in edge_ids
+                    if (document, edge_id) in already_detached]
+        if detached:
+            _, counts = reference_inventory(project.roots[document])
+            need(all(writer.kind(edge) == 'OTEdgeModel' and counts[id(edge)] == 1 and
+                     all(edge is not edge.contents[end_slot].value.contents[leg].value
+                         for end_slot in (7, 8) for leg in (9, 10)) for edge in detached),
+                 'A released track still has an endpoint, exclusion or other archived observer')
+        for edge in attached:
             _detach_edge_endpoints(edge, reviewed_instrument_ends=reviewed_instrument_ends)
-        retired = set(edges)
+        retired = set(attached + detached)
         _replace_models(project, document, [obj for obj in project.models[document] if obj not in retired])
         vertices = _delete_isolated_vertices(project, document, vertex_ids)
-        report.append({'document': document, 'removed_edge_ids': list(map(model_id, edges)), **vertices})
+        report.append({'document': document, 'removed_edge_ids': edge_ids, **vertices})
     return report
 
 
-def _inspect_alignment(project, operation, old_review, *, reviewed_instruments=None, reviewed_instrument_ends=()):
+def _inspect_alignment(project, operation, old_review, *, reviewed_instruments=None, reviewed_instrument_ends=(),
+                       original_project=None, replacement_instruments=None):
     start = _end_key(operation['start_end'])
     old_refs, new_refs = operation['old_edges'], operation['replacement_edges']
     instrument_review = {'reviewed_instruments': reviewed_instruments, 'reviewed_instrument_ends': reviewed_instrument_ends}
-    old, old_length, old_pair, old_profile = _walk_crossing(project, start, old_refs, old_review, **instrument_review)
-    new, new_length, new_pair, new_profile = _walk_crossing(project, start, new_refs, old_review, **instrument_review)
+    original = project if original_project is None else original_project
+    final_instruments = instrument_review if replacement_instruments is None else replacement_instruments
+    old, old_length, old_pair, old_profile = _walk_crossing(original, start, old_refs, old_review, **instrument_review)
+    new, new_length, new_pair, new_profile = _walk_crossing(project, start, new_refs, old_review, **final_instruments)
     terminal = old[-1]
     retain_pair = operation.get('connector_policy') == 'retain_pair'
     if retain_pair:
@@ -275,14 +291,17 @@ def _inspect_alignment(project, operation, old_review, *, reviewed_instruments=N
     actual = [(row['document'], row['safety_element_id']) for row in new_profile]
     need(approved == actual and operation['expected_replacement_length_m'] == new_length,
          'Replacement crossing length or ordered document Safety Element IDs differ from the reviewed values')
-    old_reverse, _, reverse_pair, _ = _walk_crossing(project, terminal, old_refs[::-1], old_review, **instrument_review)
+    old_reverse, _, reverse_pair, old_reverse_profile = _walk_crossing(
+        original, terminal, old_refs[::-1], old_review, **instrument_review,
+    )
     new_reverse, _, new_reverse_pair, new_reverse_profile = _walk_crossing(project, terminal, new_refs[::-1], old_review,
-                                                                           **instrument_review)
+                                                                           **final_instruments)
     need(old_reverse[-1] == new_reverse[-1] == start and reverse_pair == old_pair[::-1]
          and new_reverse_pair == new_pair[::-1], 'Reverse crossing differs from the original reciprocal chain')
     report = {'start_end': start, 'terminal_end': terminal, 'old_pair': list(old_pair), 'new_pair': list(new_pair),
               'connector_policy': 'retain_pair' if retain_pair else 'replace_pair',
               'old_profile': old_profile, 'new_profile': new_profile, 'new_reverse_profile': new_reverse_profile,
+              **({'old_reverse_profile': old_reverse_profile} if original_project is not None else {}),
               'old_length_m': old_length, 'new_length_m': new_length}
     substitutions = {start: (old, new, old_length), terminal: (old_reverse, new_reverse, old_length)}
     boundary_mapping = _approved_boundaries(project, old_pair, new_pair, operation.get('release_boundary_rebindings', ()))

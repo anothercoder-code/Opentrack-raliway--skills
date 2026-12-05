@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import Field, StrictBool, StrictStr, model_validator
 
 from ..errors import APIError
 from . import path_functions as path, route_factory, writer
@@ -28,6 +28,12 @@ class RenameRoute(Input):
 
 class DeleteRoute(Input):
     action: Literal['delete']
+
+
+class DeleteRoutesAtStarts(Input):
+    action: Literal['delete_at_starts']
+    selected_end_ids: Annotated[list[I32], Field(max_length=10000)]
+    review_sha256: Annotated[StrictStr, Field(pattern=r'^[0-9a-f]{64}$')] | None = None
 
 
 class RouteSegment(Input):
@@ -55,8 +61,10 @@ class EditRouteLifecycle(Input):
     target_document: Name
     dest_catalog: Source
     courses: Source | None = None
-    route: RouteSelector
-    operation: Annotated[RenameRoute | DeleteRoute | ReplaceRouteExtent, Field(discriminator='action')]
+    route: RouteSelector | None = None
+    operation: Annotated[
+        RenameRoute | DeleteRoute | DeleteRoutesAtStarts | ReplaceRouteExtent, Field(discriminator='action')
+    ]
     preview_only: StrictBool = True
     target_directory: PathText | None = None
 
@@ -66,6 +74,13 @@ class EditRouteLifecycle(Input):
             raise ValueError('The primary Route document must be supplied')
         if not self.preview_only and self.target_directory is None:
             raise ValueError('Saving requires a fresh bundle directory')
+        if self.operation.action == 'delete_at_starts':
+            if self.route is not None:
+                raise ValueError('Bulk deletion accepts selected_end_ids without a single Route')
+            if not self.preview_only and self.operation.review_sha256 is None:
+                raise ValueError('Saving bulk deletion requires the preview impact review SHA')
+        elif self.route is None:
+            raise ValueError('Select one exact Route')
         return self
 
 
@@ -230,7 +245,7 @@ def _clone_fragment(template, *, keep_indications):
 
 
 def _has_overlap(route):
-    return bool(path.string(route.contents[7].value)) or route.contents[9].value != -1
+    return bool(path.string(route.contents[7].value))
 
 
 def edit_route_lifecycle(documents, document_paths, catalog, target_document, reference, operation, courses=None):
@@ -432,24 +447,47 @@ class RouteLifecycle(NextFunctions, CourseBundles):
         courses = self.bound_courses(args, run_path, run)
         if args.target_directory is not None and self.path(args.target_directory).is_relative_to(run_path.parent):
             raise APIError('DOCUMENT_SCOPE', 'Publish replacement archives outside the source project')
+        documents = {doc: entry[1] for doc, entry in inputs.items()}
+        document_paths = run_infrastructure_paths(run)
+        course_bytes = next(iter(courses.values()), None)
+        new_catalog = None
         try:
-            outputs, report = edit_route_lifecycle(
-                {doc: entry[1] for doc, entry in inputs.items()}, run_infrastructure_paths(run), catalog,
-                args.target_document, args.route.model_dump(), args.operation.model_dump(),
-                next(iter(courses.values()), None),
-            )
+            if args.operation.action == 'delete_at_starts':
+                from .bulk_route_retirement import retire_routes_at_starts
+
+                outputs, new_catalog, report = retire_routes_at_starts(
+                    documents, document_paths, catalog, args.target_document, args.operation.selected_end_ids,
+                    course_bytes, run, review=args.operation.review_sha256, preview=args.preview_only,
+                )
+            else:
+                outputs, report = edit_route_lifecycle(
+                    documents, document_paths, catalog, args.target_document, args.route.model_dump(),
+                    args.operation.model_dump(), course_bytes,
+                )
         except (ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
             raise APIError('CURRENT_ROUTE_LIFECYCLE', str(exc)[:500]) from exc
-        members = {inputs[doc][0].name: blob for doc, blob in outputs.items()}
+        replacements = {inputs[doc][0]: blob for doc, blob in outputs.items()}
+        if new_catalog is not None:
+            replacements[catalog_path] = new_catalog
+        members = {source.name: blob for source, blob in replacements.items()}
+        if len(members) != len(replacements):
+            raise APIError('BUNDLE_MEMBERS', 'Replacement archives have duplicate output basenames')
         dependencies = {run_path: run, catalog_path: catalog, **courses, **{entry[0]: entry[1] for entry in inputs.values()}}
         manifest = {'format': 'opentrack-route-lifecycle-v1',
                     'files': {name: {'sha256': sha(blob), 'bytes': len(blob)} for name, blob in members.items()},
-                    'replacement_for': {inputs[name][0].name: inputs[name][0].relative_to(self.root).as_posix()
-                                        for name in outputs},
+                    'replacement_for': {source.name: source.relative_to(self.root).as_posix()
+                                        for source in replacements},
                     'sources': {file.relative_to(self.root).as_posix(): sha(blob) for file, blob in dependencies.items()},
                     'document_scope': scope, 'complete_relocated_project': False}
         result = {'preview_only': args.preview_only, 'saved': False, 'manifest': manifest,
-                  'change_report': report, 'fresh_archive_reload_verified': True, 'native_application_started': False}
+                  'change_report': report, 'fresh_archive_reload_verified': report.get('fresh_archive_reload_verified', True),
+                  'native_application_started': False}
+        if not members:
+            for source, raw in dependencies.items():
+                if self.secure_bytes(source) != raw:
+                    raise APIError('SOURCE_CHANGED', 'A dependency changed during the deletion review')
+            scope_check()
+            return {**result, 'no_changes': True}
         return self.publish_bundle(inputs=dependencies, members=members, manifest=manifest, result=result,
                                    target_directory=args.target_directory, scope_check=scope_check,
                                    windows_publication=True)
@@ -460,5 +498,7 @@ def tool_definitions(root):
     return [('opentrack_edit_current_route_lifecycle',
              'Rename, remove an unused Route, or replace a Route extent using one local fragment or a reciprocal '
              'pair. Revalidate run-bound Path, Itinerary, DestInfo and applicable Course Incident references. '
+             'An impact-reviewed bulk delete retires selected start Ends or the active worksheet Route set and '
+             'dependent Paths, Itineraries and DestInfo after Course, Incident and route-rule bindings are resolved. '
              'Changing the primary owner assigns its next native R/S/P ID. Save a fresh replacement bundle.',
              EditRouteLifecycle, service.edit, False, False)]

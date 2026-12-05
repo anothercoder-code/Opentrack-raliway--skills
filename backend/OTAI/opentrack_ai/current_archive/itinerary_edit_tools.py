@@ -126,46 +126,57 @@ def _definition(root, name):
     return result
 
 
+def saved_local_shunting_body(path, owner):
+    paths.shape(path, 'OTPath')
+    name = paths.string(path.contents[1].value)
+    bodies = paths.mutable_array(path.contents[0].value)
+    need(len(bodies) == 1 and writer.kind(bodies[0]) == 'OTShunting',
+         'Expected one known Shunting body in the automatic Path')
+    body, = bodies
+    version = body.clazz.superclass.version
+    need(version in (5, 6), 'Unknown Shunting security layout')
+    chain = [('OTShunting', 0), ('OTSecurityArray', version), *shunting_core.CHAIN[2:]]
+    groups = shunting_core.ENC if version == 6 else shunting_core.ENC[:10] + ['f']
+    layout(body, chain, groups)
+    refs = paths.mutable_array(path.contents[4].value)
+    need(len(refs) == 1, 'Expected one saved Shunting body reference')
+    route_factory.layout(refs[0], 'OTArrayInfo', 0, ['@', 'ii'])
+    need(shunting_core.identity(body)['name'] == name and paths.string(refs[0].contents[0].value) == name
+         and refs[0].contents[1].values == body.contents[2].values, 'Shunting body lookup mismatch')
+    need(body.contents[5].values[4] == -1, 'Cross-document Shunting outside this edit profile')
+    need(paths.string(body.contents[7].value) == '' and body.contents[9].value == -1,
+         'Recursive Shunting/Overlap outside this edit profile')
+    nodes = paths.mutable_array(body.contents[0].value)
+    need(len(nodes) >= 2 and nodes[0] is owner and all(writer.kind(node) == 'OTEndModel' for node in nodes),
+         'Shunting start or directional End layout mismatch')
+    return body, nodes
+
+
 class EditableItineraryProject(FiniteItineraryProject):
     """Validate mixed train/overlap documents while retaining ordinary Path lookup."""
 
-    def __init__(self, documents, *, document_paths, expected_hashes, complete_document_set):
+    def __init__(self, documents, *, document_paths, expected_hashes, complete_document_set,
+                 allow_canonical_internal_connectors=False, allow_historical_internal_names=False,
+                 allow_stock_unbound_connectors=False):
         self.shunting_movements = {}
         self._shunting_paths = {}
         self._shunting_bodies = set()
         super().__init__(documents, document_paths=document_paths, expected_hashes=expected_hashes,
-                         complete_document_set=complete_document_set)
+                         complete_document_set=complete_document_set,
+                         allow_canonical_internal_connectors=allow_canonical_internal_connectors,
+                         allow_historical_internal_names=allow_historical_internal_names,
+                         allow_stock_unbound_connectors=allow_stock_unbound_connectors)
 
     def _owned_shuntings(self, end):
         items = route_factory.wrapper(end.contents[16].value, 'OTShuntingList')
         owner = self.key(end)
         dn, _ = owner
         for item in items:
-            paths.shape(item, 'OTPath')
+            body, nodes = saved_local_shunting_body(item, end)
             name = paths.string(item.contents[1].value)
             need(name and (owner, name) not in self.shunting_movements, 'Empty/ambiguous Shunting name at its End')
-            bodies = paths.mutable_array(item.contents[0].value)
-            need(len(bodies) == 1 and writer.kind(bodies[0]) == 'OTShunting',
-                 'Expected one known Shunting body in the automatic Path')
-            body = bodies[0]
             need(id(body) not in self._shunting_bodies, 'Shared Shunting body in multiple automatic Paths')
             self._shunting_bodies.add(id(body))
-            version = body.clazz.superclass.version
-            need(version in (5, 6), 'Unknown Shunting security layout')
-            chain = [('OTShunting', 0), ('OTSecurityArray', version), *shunting_core.CHAIN[2:]]
-            groups = shunting_core.ENC if version == 6 else shunting_core.ENC[:10] + ['f']
-            layout(body, chain, groups)
-            refs = paths.mutable_array(item.contents[4].value)
-            need(len(refs) == 1, 'Expected one saved Shunting body reference')
-            route_factory.layout(refs[0], 'OTArrayInfo', 0, ['@', 'ii'])
-            need(shunting_core.identity(body)['name'] == name and paths.string(refs[0].contents[0].value) == name
-                 and refs[0].contents[1].values == body.contents[2].values, 'Shunting body lookup mismatch')
-            need(body.contents[5].values[4] == -1, 'Cross-document Shunting outside this edit profile')
-            need(paths.string(body.contents[7].value) == '' and body.contents[9].value == -1,
-                 'Recursive Shunting/Overlap outside this edit profile')
-            nodes = paths.mutable_array(body.contents[0].value)
-            need(len(nodes) >= 2 and nodes[0] is end and all(writer.kind(node) == 'OTEndModel' for node in nodes),
-                 'Shunting start or directional End layout mismatch')
             keys = tuple(self.key(node) for node in nodes)
             need(all(key[0] == dn for key in keys) and len(set(keys)) == len(keys),
                  'Shunting must use nonrepeated Ends in its own document')
@@ -197,9 +208,11 @@ class EditableItineraryProject(FiniteItineraryProject):
     def _validate_route_overlap(self, route, owner, expanded_keys):
         name = paths.string(route.contents[7].value)
         start_id = route.contents[9].value
-        if name == '' and start_id == -1:
+        need(type(start_id) is int and start_id >= -1, 'Invalid saved Route Overlap anchor')
+        # The stock Multiple Routes inspector clears the name alone. Native getOverlap
+        # ignores its anchor unless the name is present.
+        if name == '':
             return
-        need(name and type(start_id) is int and start_id >= -1, 'Incomplete saved Route Overlap reference')
         terminal = expanded_keys[-1]
         start = terminal if start_id == -1 else (terminal[0], start_id)
         if route.contents[5].values[4] != -1:

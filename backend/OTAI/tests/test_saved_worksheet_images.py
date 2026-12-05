@@ -6,7 +6,8 @@ import pytest
 from opentrack_ai.current_archive import writer
 from opentrack_ai.current_archive.native_bitmap import PNG_MAGIC, external_tiff, png_rgb, rgb_tiff, tiff_rgb
 from opentrack_ai.current_archive.saved_worksheet_images import (
-    EmbedPicture, EmbedPNG, InspectPicture, PictureTools, embed_png, eps_bounds, pictures,
+    EmbedPicture, EmbedPNG, InspectPicture, PictureTools, embed_picture, embed_png, eps_bounds,
+    inspect_picture, picture_slots, pictures, resize_picture,
 )
 from opentrack_ai.current_archive.tools import sha
 from test_saved_plot import worksheet
@@ -145,3 +146,32 @@ def test_external_tiff_rejects_referenced_second_page():
     struct.pack_into('<HHII', blob, offset + 2 + 11 * 12, 330, 4, 1, offset)
     with pytest.raises(ValueError, match='without SubIFDs'):
         external_tiff(blob, None)
+
+
+@pytest.mark.parametrize(('angle', 'mode', 'width', 'height'), [
+    (0.0, 'original_size', 4.0, 1.5),
+    (90.0, 'original_size', 1.5, 4.0),
+    (270.0, 'natural_size', 77.22000122070312, 205.9199981689453),
+    (0.0, 'natural_size', 313.44000244140625, 117.54000091552734),
+])
+def test_resize_preserves_the_native_view_origin(angle, mode, width, height):
+    raw = worksheet(4)
+    tiff = rgb_tiff(4, 2, bytes([10, 20, 30] * 8), ((72, 1), (96, 1)))
+    embedded, receipt = embed_picture(raw, tiff, EmbedPicture(
+        worksheet=spec('source.opentrack', raw), image=spec('image.tiff', tiff),
+        frame={'x': 190, 'y': 80, 'width': 313.44, 'height': 205.92},
+    ), '.tiff')
+    root, stream, _, models = pictures(embedded)
+    graphic_id = receipt['graphic_id']
+    picture = models[graphic_id]
+    picture.contents[1].value = angle
+    _, _, frame_slot = picture_slots(picture)
+    if angle == 270.0:
+        # A stale creation rect can disagree with the live frame's authoritative center.
+        picture.contents[frame_slot].values[:2] = [-90.0, 715.0]
+    source = writer.dump_verified(root, stream)
+    output, resized = resize_picture(source, graphic_id, mode)
+    assert resized['after']['frame_xywh'] == [190.0, 79.99999237060547, width, height]
+    saved = pictures(output)[3][graphic_id]
+    assert saved.contents[1].value == angle
+    assert inspect_picture(saved)['native_tiff_sha256'] == receipt['native_tiff_sha256']

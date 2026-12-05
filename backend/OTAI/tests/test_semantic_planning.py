@@ -212,7 +212,7 @@ def test_inspection_preserves_source_fact_types_and_does_not_infer_connectivity(
     assert "does not automatically prove" not in json.dumps(result)
 
 
-def test_ai_profile_is_minimal_and_registers_semantic_tools(tmp_path):
+def test_ai_profile_registers_semantic_entry_points(tmp_path):
     from opentrack_ai.registry import Registry
     from opentrack_ai.service import Service
 
@@ -225,4 +225,3 @@ def test_ai_profile_is_minimal_and_registers_semantic_tools(tmp_path):
         "opentrack_verify_railway_outcomes",
         "opentrack_validate_reality_station_plan",
     } <= registry.tools.keys()
-    assert len(registry.tools) <= 55

@@ -2,7 +2,7 @@
 
 `opentrack_inspect_saved_plot_settings` 可按 `.opentrack` 的路径及 SHA-256 查看原生 Plot 编号、
 轴范围、图例和各线系列。`opentrack_edit_saved_plot_settings` 在相同的源绑定下，以 `plot_id`
-选择图形，并可同时修改 `axes` 和 `series`。预览确认后，以 `preview_only: false` 和新的
+选择图形，并可同时修改 `axes`、`frame_style` 和 `series`。预览确认后，以 `preview_only: false` 和新的
 `target_path` 保存原生工作表。该工作表继续保存可编辑的 `OTPlotModel` 和线系列数据。
 
 ```json
@@ -14,7 +14,8 @@
     "x_range": {"minimum": 0, "maximum": 6},
     "x_grid": true
   },
-  "series": [{"index": 0, "expected_name": "OT_100.vs", "changes": {"line_width": 3.5}}],
+  "frame_style": {"border_width": 1, "border_rgb": [20, 30, 50], "filled": true, "fill_rgb": [255, 255, 255]},
+  "series": [{"index": 0, "expected_name": "OT_100.vs", "changes": {"line_width": 3.5, "line_rgb": [40, 90, 180], "dashed": true}}],
   "preview_only": true
 }
 ```
@@ -22,9 +23,10 @@
 - 每个轴支持标题、可见范围、主网格、车站网格和细网格。范围使用该轴原有的单位，时间轴填
   总秒数。修改范围后按原版 `calculateDeltaXandDeltaY` 重算刻度间隔。PlotModel4 还支持显示或
   隐藏各轴的图例。PlotModel3 的解码器固定显示两轴图例。
-- 线系列通过从零开始的原生序号和原名双重绑定。可写名称及正笔宽。具备相应能力位且已绑定
+- 使用 `frame_style` 调整 Plot 边框、背景和是否填充。颜色为 RGB 的三个 0–255 整数。
+- 线系列通过从零开始的原生序号和原名双重绑定。可写名称、正笔宽、颜色及实线／虚线。具备相应能力位且已绑定
   原版车次的 OTPlot1 可写 `overwrite_data` 和 `plot_online`。打开在线刷新会同步启用覆盖，
-  关闭覆盖会同时停用在线刷新。保存时保留现有点列、颜色、线型和车次。真实仿真中的曲线更新
+  关闭覆盖会同时停用在线刷新。点列、车次及省略的外观字段沿用原档。真实仿真中的曲线更新
   需由 OpenTrack 运行并验收。柱形及占用数据可保留，也可对经核实的离线柱形使用以下写入入口。
 - 实际案例覆盖 Training 的速度图和含轨道的工作表，以及 Demo 的旧时距图和较新柱状图。
   对应原版依据为 `OTPlotModel` 的 `0x569084`、`0x569494`、检查器 `0x562b64`、刻度逻辑
@@ -100,6 +102,23 @@
 - Training 速度图与 Reading 新速度／时间图分别用封存原版输出逐点对照。Plot 创建使用原版
   0x560e98、0x569494 与同类 Demo／Training 存档字段，文本导入参考原版 0x565340 和手册 8.7.1。
 
+## 首次运行前绑定车次曲线
+
+使用 `opentrack_create_saved_plot` 的 `runtime_lines`，按 SHA-256 绑定
+`course_catalog` 中的原生 `.courses` 文件，再为每条线填写 `course_id`
+与 `function`。无需先仿真产生点列。同图多趟车应使用相同轴类型和单位，
+可用 `x_range`、`y_range` 设定初始可见范围。
+
+可选函数为 `speed_distance`、`speed_time`、`acceleration_distance`、
+`acceleration_time`、`distance_time` 和 `time_distance`。默认联机刷新。
+设 `plot_online: false` 可仅启用仿真覆盖更新。运行时应加载同一份车次目录，
+对应车次须在本次仿真中激活。新增系列为可编辑的 `OTPlot1`，初始为空点列。
+原版读取并写入点列的行为仍需用实际仿真验收。
+
+原版 Plot Inspector 的 Add 路径会先从所选输出文件导入数据。本入口根据
+原版 `prepareForSimulation`（0x568330）和 `sendDataOfCourseID`（0x560128）
+识别的车次、函数类型及刷新标志，直接准备首次运行的空系列。
+
 ## 用原版占用记录创建工作表图
 
 `opentrack_create_saved_plot` 可从一个或多个 `OT_Occ_*.occ` 创建独立时间轴占用图。
@@ -117,3 +136,37 @@
 仿真提供活动车次、延误和 X 轴分组。暂停保存当前柱值和标签，重新启用后由原版运行更新。
 已核对 Demo 独立图档的启用、暂停、恢复和存档回读。窗口刷新留到原版验收。
 冷读与预检证据与本仓库分开存档
+
+## 原版仪器与供电区结果加入 Plot
+
+`opentrack_plot_native_monitoring` 把已结束的同次原版运行结果写入工作表。用 `source` 绑定目标图档，
+填写 `frame` 新建图表，或用 `plot_id` 加入时间轴及单位匹配的已有图表。
+`evidence_directory` 指向这一运行的原版启动和进程回执。用 `document_member` 选择冻结输入中的
+图档成员，例如 `OTDocuments/RDG.opentrack`，再指定 `monitor_id` 及带 SHA-256 的 `output`。
+原版仪器文件名带图档名与 ID；原版供电文件改用区名，区名须唯一定位到同一运行实际加载的区段。
+用预览查看时间界限及点数，给出新的 `target_path` 保存候选。
+
+| `measure` | 显示内容 |
+|---|---|
+| `instrument_events` | 把原版 .ins 投影为原版 42 型仪器事件。保留时间、车次、两向通过和道岔动作。 |
+| `passage_speed`、`train_count` | 从原版逐趟记录得到通过速度与累计车次。 |
+| `switch_operations` | 原版逐条记录的道岔动作数。 |
+| `signal_stop_count`、`signal_stop_time` | 原版结束摘要的停车次数或秒数，标在配置的结束时刻。 |
+| `power` | 原版 .Pt 时间–功率点列，以原时钟和 kW 写入原版 64 型曲线。 |
+
+仪器文件若包含多组记录，使用 `run_number` 和 `scenario_number` 明确选一组；
+停车摘要要求单组。仪器导入原版依据为 0x51b824、0x5efc8c、0x564264、0x565340，
+供电导入为 0x5f08a4、0x564154、0x565340。
+
+### 在原版仿真暂停步查看区段功率
+
+在启用原版功率记录、由白名单桥持有的 GUI 仿真中暂停，调用
+`client.native_power_plot(document, power_id, expected_name, plot_id=...)`。
+`document` 是本次运行实际加载的工作表完整路径，`power_id` 与 `expected_name`
+绑定该图档的原版供电区。设置 `plot_id` 将同一图档视图区的空 Plot 或时间／kW 图刷新，
+回执的时间及点列来自当前暂停步的原版功率数组。省略 `plot_id` 时可读取点列。
+`limit` 选择最多 4096 个最近点，回执注明原版总点数和首点索引，便于比较连续步骤。
+源数据用原版 0x571838、0x571904 和 0x65ff20 读取，绘制沿用 `OTPlot` 与 `OTPlotModel`。
+原版记录使用列车积分步末的时间。与暂停钟相比，最后一笔日志可能在 `simulation_step_s` 指示的一步之内稍晚，继续运行还可能累加同一行的功率。桥保留原始时间戳和读回时的功率，比较最终 `.Pt` 时应核对最后一行累加结束后的值。
+
+原版验收已在 100% 和 70% 两种牵引工况的暂停步读回原版时间及 kW，核对图面、同次 `.Pt` 和终到 `.Wis`。仪器验收已核对通过、道岔动作和信号停车的同次 `.ins` 与工作表 Plot。证据见验收台账 #42、#43。

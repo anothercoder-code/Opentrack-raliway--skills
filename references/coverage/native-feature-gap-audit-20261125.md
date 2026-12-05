@@ -70,6 +70,13 @@ directly callable planning/inspection/verification tools and reaches 15
 detail-level publication writers through the bridge. The older `242` count
 below belongs to this audit's earlier snapshot and is retained as history.
 
+This paragraph is a 2026-11-26 historical probe and is not the current registry.
+The live 2026-12-04 snapshot is `ai` 91, `generation` 256, `all` 358 and
+`simulation-evidence` 5 tools, with 22 semantic capabilities, 147 reviewed
+writers and 79 reviewed readers. See
+[AI toolbox status](ai-toolbox-status.json) and
+[scope audit](../scope-audit.md) for the current counts.
+
 `references\coverage\current-function-coverage.json` and `backend\OTAI\replica\current-function-coverage.json` are byte-identical. Both have SHA-256 `3E8DCA1E19CE935EED162A8CAC87F187439C165486BED88393F6F2A36A179DA5`.
 
 The two requirements copies are byte-identical:

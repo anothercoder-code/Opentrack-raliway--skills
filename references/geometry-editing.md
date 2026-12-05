@@ -104,3 +104,36 @@ still need their own verification. Read
 `OTAI/contracts/geometry.md` through the registered evidence when exact field
 order matters; archive group 20 is stationEndType and group 23 is joint/axle
 flags. Runtime byte offsets are separate.
+
+## Copy a selected track graph between worksheets
+
+Use `opentrack_copy_saved_track_subgraph` with the existing `donor` and `target`
+worksheet path/SHA pairs and select `edge_ids`, `end_ids`, or `graphic_ids`.
+Selected tracks bring both halves of their endpoint vertices, and explicit End IDs
+can include isolated paired vertices. `graphic_ids` selects standalone native
+text labels or embedded Bitmap/EPS pictures. Set `delta_x` and `delta_y` to
+translate model positions and decoration frame origins together. Inspect
+the donor-to-target ID map and the detached boundaries in the preview. Supply
+`preview_only:false` and a fresh `.opentrack` path to save.
+
+The copy retains the selected directed Edge incidence, physical lengths, slope,
+curve properties, speed tables, Safety Element membership within the selection and
+internal exclusion links. An omitted neighbouring track leaves a portable stub.
+External connectors become ordinary paired vertices and links to uncopied tracks
+are detached. The new Ends have empty Route, Shunting and Path owners. Existing
+target movements remain attached to their original objects.
+
+By default, copy Signals whose indication Ends are all included. To select only
+track geometry, set `signals:"omit"`. To keep StationModel bindings, set
+`stations:"copy_closed"` and supply the target run and its exact Station catalog
+as path/SHA pairs. A copied Station must include all its bound donor Ends and have
+an existing Station catalog identity in the target project. The default station
+policy detaches the station bindings. Power, propulsion and measuring instruments
+are omitted and reported. For reciprocal persistent labels on included objects,
+set `attached_labels:"copy_closed"` to retain the label payload, formatting,
+attachment and relative position. For a saved copy through the authorized
+original app, set `verify_in_original:true` and `allow_native_launch:true` on
+the save request. The original opens the prepared worksheet, saves it and opens
+the result in a fresh process. The save publishes only when the persisted object
+graph and editable graphic payloads match the prepared copy. Original clipboard
+import and train operation have separate acceptance.

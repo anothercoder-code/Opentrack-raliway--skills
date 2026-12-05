@@ -19,32 +19,38 @@ denominator and do not require one dedicated solver per original method.
 
 | Item | Current count |
 |---|---:|
-| `ai` profile entrypoints | 55 |
-| `generation` profile tools | 221 |
-| `all` profile tools | 279 |
+| `ai` profile entrypoints | 119 |
+| `generation` profile tools | 256 |
+| `all` profile tools | 383 |
 | `simulation-evidence` profile tools | 5 |
-| semantic capabilities | 22 |
-| reviewed publication writers | 129 |
+| semantic capabilities | 27 |
+| reviewed publication writers | 148 |
+| reviewed publication readers | 82 |
 | blocked legacy geometry/editor tools | 8 |
 | historical requirement inventory | 176 |
 | bounded archive-function records | 89 (65 write, 24 read) |
-| capability implementation tools | 221 |
-| direct AI capability tools | 44 |
-| bridge-reachable reviewed writers | 129 |
-| low-level writers hidden from `ai` | 128 |
+| capability implementation tools | 323 |
+| direct AI capability tools | 99 |
+| bridge-reachable reviewed writers | 148 |
+| low-level writers hidden from `ai` | 147 |
+| runtime-bridge allowlisted ops covered by `ai` tools | 120 / 120 (+ lamp capture) |
 
 The `ai` profile exposes planning, inspection, reality-station and bound-run
 validation, operation/route preparation, outcome aggregation, multi-step
 preview/execution orchestration (`opentrack_preview_railway_plan` and
 `opentrack_execute_railway_plan` with `step_inputs`) and
 `opentrack_publish_railway_plan`. Detail-level writers stay hidden behind the
-129-writer allowlist, while `opentrack_get_railway_capabilities` exposes their
+reviewed writer allowlist, while `opentrack_get_railway_capabilities` exposes their
 live Pydantic input schemas on demand via `include_tool_schemas=true`. The
 single-action bridge executes one action from a hash-bound compiled plan with
 one writer named by that action, and the orchestrator composes those reviewed
 boundaries in dependency order with fresh-target rollback metadata on failure.
 The live machine-readable snapshot is
 [ai-toolbox-status.json](coverage/ai-toolbox-status.json).
+
+## Original-operation acceptance
+
+The [Original-operation ledger](coverage/gui-operation-parity-20261130.md) tracks the current development branch, each candidate and its required original evidence.
 
 ## Task-family coverage
 
@@ -69,6 +75,11 @@ The live machine-readable snapshot is
 | End-to-end station replication and normal train run | `composed` (offline candidate) / `requires_native_app` (runtime acceptance) | Inspection, topology, facilities, Route, timetable, formation and candidate tools plus original OpenTrack | Offline composition reaches run-candidate preparation; three Reading P9 frozen runs verified `native_run_verified: true` with recorded input hashes, stop, departure and downstream arrival |
 | General real-station compiler | `partial` | Validator plus bounded network and RailML writers | No universal source-to-native geometry compiler; see the verified sub-item ledger below |
 | Compound throat geometry | `supported` (five native templates) | `railway.native_throat_build` discovers `opentrack_build_native_throat` for diamond, single slip, double slip, scissors and four-track ladder | Explicit native action on a SHA-bound non-empty seed and fresh target. Arbitrary compound topology remains outside the reviewed templates. |
+| Live simulation dispatch and control | `supported` (authorized Windows native bridge) | `railway.live_simulation_dispatch` (`opentrack_simulation_control`, `opentrack_run_native_live_simulation_session`, `opentrack_manage_native_occupation_table`, `opentrack_apply_native_switch_defaults`) | Requires `allow_native_launch=true`; stages isolated copies and preserves bound sources; lamp capture requires visible unobscured windows |
+| Live document session and preferences | `supported` (authorized Windows native bridge) | `railway.live_session_and_documents` (`opentrack_manage_native_live_documents`, `opentrack_export_native_all_databases`, `opentrack_export_native_depot_diagram`, `opentrack_manage_native_document_sets`, `opentrack_open_native_document_batch`, `opentrack_print_native_document`, `opentrack_manage_native_preferences`) | Requires `allow_native_launch=true`; in-place edits run in a fresh `staging_directory`; preferences session preserves daily user defaults |
+| Live worksheet interactive operations | `supported` (authorized Windows native bridge) | `railway.live_worksheet_operations` (`opentrack_edit_native_worksheet_session`, `opentrack_export_native_worksheet_graphics`, `opentrack_edit_native_movement_table`, `opentrack_operate_native_worksheet_clipboard`, `opentrack_edit_native_worksheet_font_style`) | Requires `allow_native_launch=true`; writes only to fresh targets and verifies source SHA-256 unchanged |
+| Live corridor, timetable and retirement | `supported` (authorized Windows native bridge) | `railway.live_corridor_and_timetable` (`opentrack_manage_native_corridor`, `opentrack_operate_native_timetable`, `opentrack_retire_native_movements`, `opentrack_manage_native_plot_and_delays`) | Requires `allow_native_launch=true`; OTT delay panels run in an isolated defaults domain |
+| Live partner and OPN diagnostics | `supported` (authorized Windows native bridge) | `railway.live_partner_diagnostics` (`opentrack_export_native_opn_attachments`, `opentrack_inspect_native_partner_modes`) | Requires `allow_native_launch=true`; external partner/vendor integration acceptance requires licensed partner systems |
 
 ### General real-station compiler: verified sub-item ledger
 
@@ -91,8 +102,7 @@ a real capability-extension gap.
 
 ## Native write scope
 
-The current AI toolbox can publish these bounded native domains through the
-129 reviewed writers (128 hidden behind the publication gateway and orchestrator, plus `opentrack_preview_consist_workflow` directly visible):
+The publication gateway and orchestrator use reviewed writers for these native domains:
 
 - Bounded network archives with explicit Vertex, Edge, signal, Route, Path and
   Itinerary identities.

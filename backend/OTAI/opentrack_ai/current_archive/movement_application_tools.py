@@ -41,6 +41,13 @@ def unique_json_keys(rows):
     return values
 
 
+def is_reviewed_vertex_cut_bundle(manifest):
+    operation = manifest.get('operation')
+    return (manifest.get('format') == 'opentrack-saved-geometry-v1' and isinstance(operation, dict)
+            and operation.get('action') in ('cut_double_vertex', 'cut_double_vertices')
+            and operation.get('fresh_archive_reload_verified') is True)
+
+
 class MovementApplicationTools(NextFunctions):
     def bound_run_path(self, project, value, suffix):
         if not value or any(char in value for char in '%$\\'):
@@ -158,9 +165,13 @@ class MovementApplicationTools(NextFunctions):
             document_only = plan['format'] in DOCUMENT_ONLY_FORMATS
             if document_only and not set(new) <= set(docs):
                 raise ValueError('This bundle can replace only run-bound infrastructure documents')
+            reviewed_cut = is_reviewed_vertex_cut_bundle(plan)
             view = EditableItineraryProject(all_docs, document_paths={path.stem: path.as_posix() for path in docs},
                                             expected_hashes={name: sha(blob) for name, blob in all_docs.items()},
-                                            complete_document_set=True)
+                                            complete_document_set=True,
+                                            allow_canonical_internal_connectors=reviewed_cut,
+                                            allow_historical_internal_names=reviewed_cut,
+                                            allow_stock_unbound_connectors=reviewed_cut)
             view.check_dest_catalog(new.get(dest, inputs[dest]), allow_external=document_only)
             courses_root, _ = writer.load_next_compatible(new.get(courses, inputs[courses]))
             itinerary_names = {catalogs.text(row.contents[1].value) for row in view.dests}

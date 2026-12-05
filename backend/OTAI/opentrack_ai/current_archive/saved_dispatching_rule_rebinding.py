@@ -14,6 +14,7 @@ from .multi_document.core import ident, need
 
 ROUTE_FIELDS = ('document', 'start_end_id', 'route_name', 'array_id')
 REFERENCE_ATTRIBUTES = {'route': 'id', 'routeExclusionCondition': 'routeID'}
+RULESET_ATTRIBUTES = {'routeRuleSet': 'id', 'route': 'routeRuleSetID'}
 CONDITION_FIELDS = {'routeID', 'routeReservationState', 'minimalLength', 'stopCode', 'extendedDwellTime'}
 ATTRIBUTE = re.compile(rb'''[\t\r\n ]+([A-Za-z][A-Za-z0-9]*)[\t\r\n ]*=[\t\r\n ]*(?:"([^"]*)"|'([^']*)')''')
 DECIMAL = re.compile(r'[0-9]+(?:\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?')
@@ -160,7 +161,7 @@ def _turnout(project, key, edge):
         return None
     legs = tuple(project.key(end.contents[slot].value) for slot in (9, 10))
     default = end.contents[22].value
-    seconds = end.contents[21].value
+    seconds = project.model(project.related(key)).contents[21].value
     need(edge in legs and default in (0, 1) and math.isfinite(seconds) and seconds >= 0,
          f'Invalid saved turnout on OTD Route: {key}')
     return {'end': key, 'ordered_legs': legs, 'selected_edge': edge, 'default_edge': legs[default],
@@ -253,13 +254,30 @@ def dispatching_rule_route_bindings(blob, project, mode):
     return rows
 
 
-def _rewrite(body, replacements):
-    if not replacements:
+def _rewrite(body, replacements, retired=()):
+    if not replacements and not retired:
         return body
     parser = expat.ParserCreate('ISO-8859-1')
     changes = []
+    removing = None
 
     def start(tag, attributes):
+        nonlocal removing
+        if removing is not None:
+            return
+        if attributes.get(RULESET_ATTRIBUTES.get(tag)) in retired:
+            begin = parser.CurrentByteIndex
+            tail = begin + len(tag) + 1
+            while match := ATTRIBUTE.match(body, tail):
+                tail = match.end()
+            while tail < len(body) and body[tail] in b' \t\r\n':
+                tail += 1
+            if body[tail:tail + 2] == b'/>':
+                changes.append((begin, tail + 2, b''))
+            else:
+                need(body[tail:tail + 1] == b'>', 'Could not locate exact OTD opening tag bytes')
+                removing = tag, begin
+            return
         attribute = REFERENCE_ATTRIBUTES.get(tag)
         old = attributes.get(attribute)
         if old not in replacements:
@@ -275,29 +293,96 @@ def _rewrite(body, replacements):
             cursor = match.end()
         raise ValueError('Could not locate exact OTD Route attribute bytes')
 
+    def end(tag):
+        nonlocal removing
+        if removing is None or tag != removing[0]:
+            return
+        _, begin = removing
+        stop = parser.CurrentByteIndex
+        closing = b'</' + tag.encode('ascii')
+        need(body.startswith(closing, stop), 'Could not locate exact OTD ruleset closing tag')
+        end_offset = body.find(b'>', stop)
+        need(end_offset >= stop and begin < stop, 'Invalid native OTD removal byte range')
+        stop = end_offset + 1
+        changes.append((begin, stop, b''))
+        removing = None
+
     parser.StartElementHandler = start
+    parser.EndElementHandler = end
     parser.Parse(body, True)
+    need(removing is None, 'Incomplete native OTD ruleset removal')
     output = []
     cursor = 0
-    for begin, end, value in changes:
+    for begin, stop, value in changes:
+        need(cursor <= begin <= stop <= len(body), 'Overlapping native OTD edit ranges')
         output.extend((body[cursor:begin], value))
-        cursor = end
+        cursor = stop
     output.append(body[cursor:])
     return b''.join(output)
 
 
-def rebind_dispatching_rule_routes(blob: bytes, original_project, updated_project, mode: str,
-                                    reviews: list[dict]) -> tuple[bytes, list[dict]]:
-    """Apply explicit main Route reviews and cold-check the complete native XML file."""
+def _remove_rule_elements(parent, attribute, retired):
+    previous = None
+    for node in list(parent):
+        if node.attrib[attribute] not in retired:
+            previous = node
+            continue
+        if node.tail:
+            if previous is None:
+                parent.text = (parent.text or '') + node.tail
+            else:
+                previous.tail = (previous.tail or '') + node.tail
+        parent.remove(node)
+
+
+def _retire_rule_sets(root, original, new_ids, requests):
+    if not requests:
+        return set(), []
+    definitions, assignments = root
+    by_id = {node.attrib['id']: [] for node in definitions}
+    for node in assignments:
+        by_id[node.attrib['routeRuleSetID']].append(node.attrib['id'])
+    retained_slots = {(document, start, array_id) for document, start, _, array_id in new_ids}
+    retired, receipts = set(), []
+    for review in requests:
+        need(type(review) is dict and set(review) == {'ruleset_id', 'expected_route_ids'},
+             'Select a native OTD ruleset ID and its complete ordered Route assignments')
+        ruleset = review['ruleset_id']
+        expected = review['expected_route_ids']
+        need(ruleset in by_id and ruleset not in retired and type(expected) is list and expected == by_id[ruleset],
+             'The original OTD ruleset or its ordered assignments differ from the review')
+        route_keys = [original[route_id][0] for route_id in expected]
+        need(all((document, start, array_id) not in retained_slots
+                 for document, start, _, array_id in route_keys),
+             f'The OTD ruleset still applies to a retained original Route, possibly renamed: {ruleset}')
+        retired.add(ruleset)
+        receipts.append({'ruleset_id': ruleset, 'before_route_ids': expected,
+                         'retired_routes': [_identity_dict(key) for key in route_keys]})
+    _remove_rule_elements(definitions, 'id', retired)
+    _remove_rule_elements(assignments, 'routeRuleSetID', retired)
+    return retired, receipts
+
+
+def revise_dispatching_rules(blob: bytes, original_project, updated_project, mode: str,
+                             reviews: list[dict], retirements: list[dict]) -> tuple[bytes | None, list[dict], list[dict]]:
+    """Apply reviewed Route rebindings and drop rule sets whose original assignments all retire."""
     need(mode in ('compound', 'route_name'), 'Explicit native OTD Route ID mode required')
-    need(type(reviews) is list, 'Explicit OTD Route review list required')
-    prefix, body, root, references = _read(blob)
-    usage = _usage(references)
-    used = dict.fromkeys(identifier for identifier, _ in usage)
+    need(type(reviews) is list and type(retirements) is list, 'Explicit OTD rebinding and retirement reviews required')
+    prefix, body, root, original_references = _read(blob)
     original = _main_routes(original_project, mode)
     updated = _main_routes(updated_project, mode)
-    old_ids = {identity: route_id for route_id, (identity, _) in original.items() if route_id in used}
+    need(all(node.attrib[attr] in original for node, attr in original_references),
+         'A rule references an unresolved original main Route')
     new_ids = {identity: route_id for route_id, (identity, _) in updated.items()}
+    retired, retirement_receipts = _retire_rule_sets(root, original, new_ids, retirements)
+    if not len(root[0]):
+        need(not reviews and not len(root[1]),
+             'Route rebindings or assignments remain after all OTD rulesets retire')
+        return None, [], retirement_receipts
+    references = _references(root)
+    usage = _usage(references)
+    used = dict.fromkeys(identifier for identifier, _ in usage)
+    old_ids = {identity: route_id for route_id, (identity, _) in original.items() if route_id in used}
     selected, targets = {}, set()
     for review in reviews:
         need(type(review) is dict and set(review) == {'old', 'new'}, 'Expected explicit old and new OTD Route identities')
@@ -332,8 +417,15 @@ def rebind_dispatching_rule_routes(blob: bytes, original_project, updated_projec
     for node, attr in references:
         node.attrib[attr] = replacements.get(node.attrib[attr], node.attrib[attr])
     _references(root)
-    output = prefix + _rewrite(body, replacements)
+    output = prefix + _rewrite(body, replacements, retired)
     _, _, fresh, fresh_refs = _read(output)
     need(xml.tostring(fresh) == xml.tostring(root)
          and all(node.attrib[attr] in updated for node, attr in fresh_refs), 'OTD Route rebinding failed exact XML readback')
-    return output, results
+    return output, results, retirement_receipts
+
+
+def rebind_dispatching_rule_routes(blob: bytes, original_project, updated_project, mode: str,
+                                    reviews: list[dict]) -> tuple[bytes, list[dict]]:
+    output, changes, _ = revise_dispatching_rules(blob, original_project, updated_project, mode, reviews, [])
+    need(output is not None, 'The OTD rebinding operation requires a rule package')
+    return output, changes

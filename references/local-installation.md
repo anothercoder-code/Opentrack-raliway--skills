@@ -1,42 +1,42 @@
 # Portable paired installation
 
 This is the maintained distribution. It uses paired backend
-protocol **0.33.1-zeroaccept1-v4**, Python **3.13.x**, and the pinned
+protocol **0.34.0-zeroaccept1-v5**, Python **3.13.x**, and the pinned
 dependencies in the packaged `backend/OTAI/requirements.txt`.
-This archive is named `opentrack-network-rail` and is the only maintained
+This archive is named `opentrack-assistant` and is the only maintained
 OpenTrack railway Skill distribution.
 
 ## Install a release ZIP
 
 The Skill's frontmatter name and discovery directory are both
-`opentrack-network-rail`. A source checkout may keep a development directory
+`opentrack-assistant`. A source checkout may keep a development directory
 name such as `railnet-studio-advanced-hakimi`, but the installed directory must
-be named `opentrack-network-rail`.
+be named `opentrack-assistant`.
 
 In PowerShell, use an explicit destination. `$env:CODEX_HOME` normally defaults
 to `$HOME\.codex`.
 
 ```powershell
-$release = 'D:\Downloads\opentrack-network-rail-release.zip'
+$release = 'D:\Downloads\opentrack-assistant-release.zip'
 $sidecar = "$release.sha256"
 $expectedLine = (Get-Content -LiteralPath $sidecar -TotalCount 1).Trim()
 $expected = ($expectedLine -split '\s+')[0].ToLowerInvariant()
 $actual = (Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected) { throw "Release SHA-256 mismatch" }
 
-$extract = Join-Path $env:TEMP 'opentrack-network-rail-extract'
+$extract = Join-Path $env:TEMP 'opentrack-assistant-extract'
 New-Item -ItemType Directory -Path $extract | Out-Null
 Expand-Archive -LiteralPath $release -DestinationPath $extract
 
 $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
 $skills = Join-Path $codexHome 'skills'
 New-Item -ItemType Directory -Path $skills -Force | Out-Null
-$target = Join-Path $skills 'opentrack-network-rail'
+$target = Join-Path $skills 'opentrack-assistant'
 if (Test-Path -LiteralPath $target) {
   $rollback = "$target.before-" + (Get-Date -Format 'yyyyMMdd-HHmmss')
   Move-Item -LiteralPath $target -Destination $rollback
 }
-Move-Item -LiteralPath (Join-Path $extract 'opentrack-network-rail') -Destination $target
+Move-Item -LiteralPath (Join-Path $extract 'opentrack-assistant') -Destination $target
 ```
 
 After extraction and installation, restart Codex so Skill discovery rereads the
@@ -59,12 +59,11 @@ The standalone CLI uses `backend/OTAI` and its own paired backend.
 `--root`; inspect their actual `--help`. There is no fallback to another installed
 backend when versions, layouts, profiles or authorization capabilities do not match.
 
-The maintained server exposes four profiles: `ai`, `generation`,
-`simulation-evidence` and `all`. Start with the discovered `ai` profile for
-semantic composition. It intentionally exposes a small set of inspection tools,
-22 semantic capabilities, compact planning and native-evidence verification
-entries, the hash-bound reviewed-writer publication gateway and the pure
-reality-station plan validator.
+The current [toolbox snapshot](coverage/ai-toolbox-status.json) lists 119 `ai`,
+256 `generation`, 383 `all`, and 5 `simulation-evidence` entries. Start with
+`ai` for the 27 semantic capabilities, including inspection, planning,
+native-evidence verification, hash-bound publication and the 5 `railway.live_*`
+authorized stock GUI capabilities.
 Switch to `generation` or `all` only for a specific reviewed implementation
 tool that the plan names. Profile discovery does not execute a plan.
 

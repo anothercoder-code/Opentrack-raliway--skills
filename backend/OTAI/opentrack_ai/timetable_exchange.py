@@ -2,7 +2,6 @@
 import copy
 import json
 from pathlib import Path
-import re
 import uuid
 
 from .timetable_text_core import HEADER17, HEADER16, CONNECTION17, CONNECTION16, flag, wait_seconds, parse_text, render, format_number

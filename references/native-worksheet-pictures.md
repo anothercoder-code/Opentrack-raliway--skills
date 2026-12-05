@@ -26,6 +26,27 @@ EPS 写成原生 `NSEPSImageRep`，保留源矢量字节，并保存 DSC 外层 
 150 dpi TIFF 已通过公开接口另存并回读。后者自然尺寸为约 313.44 × 205.92 点。图片替换可以保留
 既有显示框。原版窗口内的显示仍待集中验收。
 
+`opentrack_resize_saved_worksheet_picture` 接受同样的 `worksheet` 路径和 SHA-256，
+用 `graphic_id` 选中一张已嵌入的独立图片。设置 `mode` 为 `original_size`，按图档保存
+的原始宽高恢复外框。设置为 `natural_size`，固定图片自身横轴的当前显示宽度，按原始
+长宽比恢复纵轴高度。旋转 90° 或 270° 后，横轴宽度在工作表外框中对应高度。两种操作
+都保留原版开档后以保存中心和显示宽高重建的图框原点，以及旋转角和图像载荷。
+另存时更新原生外框及图元中心坐标。
+预览和保存沿用图片工具的同一参数和校验方式。
+
+Windows 版原版的图片检查器分别调用
+`OTLogoView.setSizeToOriginalSize:`（0x51a304）与
+`OTLogoView.setSizeToNaturalSize:`（0x51a41c）。原图尺寸和比例均取自
+`OTLogoModel.originalSize` 保存的两项数值。
+
+已打开且加载图片的活动图档可用 `worksheet_transform` 的 `picture_original_size` 或
+`picture_natural_size`，调用相同的原版视图方法。见[工作表选区变换](native-worksheet-transform.md#活动工作表图片尺寸)。
+
+此 Windows 版原版的 PDF 控制函数 `containsPDFImage`（0x51a144）、
+`currentPDFPage`（0x51a14c）和 `currentPDFPageCount`（0x51a15c）固定返回零，
+`setCurrentPDFPage:`（0x51a154）立即返回。尽管 `OTLogoModel` v1 保存页号整数，
+当前发行版的视图没有读取并切换 PDF 页内容的实现。
+
 原版 `OTController.paste:`（0x434d1c）为 TIFF 和 PostScript 创建同一种照片图元。
 保存字段由 `OTLogoModel.encodeWithCoder:`（0x519934）和
 `OTLogoModel.initWithCoder:`（0x519848）对照确认。AppKit 的 EPS 编码函数保存边界原点及源数据。

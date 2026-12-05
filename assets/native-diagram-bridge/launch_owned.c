@@ -73,16 +73,21 @@ int wmain(int argc,wchar_t **argv)
     if(!verify_software_authorization()) {
         wprintf(L"Full OpenTrack user authorization record is missing or changed. Nothing launched.\n");return 7;
     }
-    if(!verify_sha256(ORIGINAL_EXE_W,ORIGINAL_SHA)||!verify_sha256(CORRIDOR_W,CORRIDOR_SHA)) {
-        wprintf(L"Exact original EXE or corridor SHA guard failed.\n");return 3;
+    if(!verify_sha256(ORIGINAL_EXE_W,ORIGINAL_SHA)||!verify_sha256(INPUT_W,INPUT_SHA)) {
+        wprintf(L"Exact original EXE or input SHA guard failed.\n");return 3;
     }
     if(GetFileAttributesW(dll)==INVALID_FILE_ATTRIBUTES){wprintf(L"Isolated DLL missing.\n");return 3;}
     if(!no_existing_original()){wprintf(L"Existing-process guard failed. Nothing launched.\n");return 4;}
-    if(!absent(EXPORT_ROOT_W L"\\H2_Actual.eps")||!absent(EXPORT_ROOT_W L"\\H2_Actual.tiff")||
+    if(!absent(EPS_W)||!absent(TIFF_W)||
         !absent(EXPORT_ROOT_W L"\\native-result.json")||!absent(EXPORT_ROOT_W L"\\native-trace.log")) {
         wprintf(L"An export or runtime receipt already exists. Preserve/review it before any new run.\n");return 4;
     }
-    wprintf(L"Preflight passed: exact EXE/corridor SHA; no existing original process; fresh export targets.\n");
+#ifdef WORKSHEET_EXPORT
+    if (GetFileAttributesA(EPS_PENDING_A)!=INVALID_FILE_ATTRIBUTES || GetFileAttributesA(TIFF_PENDING_A)!=INVALID_FILE_ATTRIBUTES) {
+        wprintf(L"A partial worksheet export already exists. Preserve it before preparing a new job.\n");return 4;
+    }
+#endif
+    wprintf(L"Preflight passed: exact EXE/input SHA; no existing original process; fresh export targets.\n");
     if(!run){wprintf(L"CHECK ONLY. No process created, no DLL loaded, no native API invoked.\n");return 0;}
     memset(&startup,0,sizeof(startup));startup.cb=sizeof(startup);
     startup.dwFlags=STARTF_USESHOWWINDOW;startup.wShowWindow=SW_SHOWNORMAL;

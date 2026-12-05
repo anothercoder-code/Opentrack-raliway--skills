@@ -40,7 +40,7 @@ def _infer(requirement):
             selected.append("railway.project_scaffold")
         if any(word in corpus for word in ("railml", "import timetable", "export timetable", "export geometry", "数据交换", "导入railml", "导出railml")):
             selected.append("railway.railml_data_exchange")
-        if any(word in corpus for word in ("falko", "fbs", "protim", "simu vii", "ivt", "sbb zlr", "siemens", "bentley", "gmodel", "incident tsv", "merge archive", "外部格式", "存档合并")):
+        if any(word in corpus for word in ("falko", "fbs", "protim", "simu vii", "ivt", "sbb zlr", "siemens", "banverket", "bvconsulting", "bentley", "rws", "gmodel", "treno", "trafit", "aeplan", "incident tsv", "merge archive", "外部格式", "存档合并")):
             selected.append("railway.external_data_exchange")
         if any(word in corpus for word in NATIVE_THROAT_TERMS):
             selected.append("railway.native_throat_build")
@@ -51,7 +51,7 @@ def _infer(requirement):
             selected.append("railway.signal_authoring")
         if any(word in corpus for word in ("reroute", "resize platform", "saved geometry", "cross-document platform", "power supply", "catenary", "改线", "站台改造", "跨文档站台", "牵引供电", "接触网")):
             selected.append("railway.station_geometry_edit")
-        if any(word in corpus for word in ("plot", "rich label", "temporary label", "embed png", "embed picture", "page layout", "图表", "富文本标签", "贴图", "页面排版")):
+        if any(word in corpus for word in ("plot", "rich label", "temporary label", "embed png", "embed picture", "resize picture", "page layout", "图表", "富文本标签", "贴图", "原始尺寸", "天然尺寸", "页面排版")):
             selected.append("railway.worksheet_presentation")
         if any(word in corpus for word in ("shunting", "overlap", "otd", "dispatching rule", "split", "join", "调车", "重叠", "调度规则", "解编", "联挂", "重联")):
             selected.append("railway.shunting_and_dispatching")
@@ -59,6 +59,16 @@ def _infer(requirement):
             selected.append("railway.operating_plan_write")
         if any(word in corpus for word in ("disturbance", "incident", "preferences", "runfile", "delay distribution", "扰动", "故障", "延误分布", "运行文件")):
             selected.append("railway.simulation_config_and_disturbances")
+        if any(word in corpus for word in ("live simulation", "manual edge", "manual signal", "manual turnout", "signal lamp", "occupation table", "switch default", "step simulation", "signal stop breakpoint", "实时仿真", "手动控灯", "手动扳岔", "手动占用", "单步仿真", "灯色截图", "占用表", "道岔默认位置")):
+            selected.append("railway.live_simulation_dispatch")
+        if any(word in corpus for word in ("save all", "revert document", "close document", "window layout", "print document", "document set", "export all databases", "depot diagram", "live preferences", "全部保存", "还原文档", "关闭文档", "窗口排布", "打印文档", "文档集", "导出全部数据库", "机务段图", "偏好会话")):
+            selected.append("railway.live_session_and_documents")
+        if any(word in corpus for word in ("worksheet selection", "clipboard", "shift delete", "layer order", "kilometration", "font range", "font pasteboard", "export eps", "export tiff", "movement table", "框选", "剪贴板", "复制粘贴", "图层顺序", "shift删除", "里程标", "矢量导出", "字体样式", "进路表")):
+            selected.append("railway.live_worksheet_operations")
+        if any(word in corpus for word in ("corridor display", "corridor areas", "retire route", "retire path", "retire itinerary", "ott delay", "legend group", "timetable sync", "走廊显示", "走廊区域", "同步时刻表", "删除进路", "删除路径", "删除径路", "ott延误", "图例分组")):
+            selected.append("railway.live_corridor_and_timetable")
+        if any(word in corpus for word in ("opn attachment", "partner mode", "puls", "rtse", "opn附件", "伙伴模式", "外部伙伴")):
+            selected.append("railway.live_partner_diagnostics")
         if any(word in corpus for word in ("actual run", "simulate", "开行", "实跑")):
             selected.extend(("railway.station_run_candidate", "railway.native_evidence"))
     return selected
@@ -203,6 +213,10 @@ def compile_plan(args: CompilePlanRequest):
     if "railway.native_throat_build" in selected:
         warnings.append(
             "Run opentrack_build_native_throat separately with explicit native launch consent and a SHA-bound seed. Offline plan execution does not launch OpenTrack."
+        )
+    if any(cap.startswith("railway.live_") for cap in selected):
+        warnings.append(
+            "Invoke the direct native runtime tool(s) separately with allow_native_launch=true. Offline plan preview and publication do not launch OpenTrack."
         )
     if requirement.missing_facts:
         warnings.append(

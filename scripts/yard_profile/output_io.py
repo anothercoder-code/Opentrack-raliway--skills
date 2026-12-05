@@ -1,6 +1,5 @@
 """Portable native-output primitives; no launch or GUI actions."""
 from datetime import datetime,timedelta,timezone
-from pathlib import Path
 import hashlib,json,math,os,re,stat
 
 ROLES={'dest':'DestInfoFile','depot':'DepotFile','trains':'TrainFile','courses':'CourseFile','stations':'StationFile','timetable':'TimetableFile'}

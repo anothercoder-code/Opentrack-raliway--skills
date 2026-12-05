@@ -104,6 +104,13 @@ def frozen_configuration(blob, run_file, evidence, hashes):
     command = evidence.get('command', [])
     run_paths = [arg.split('=', 1)[1] for arg in command
                  if isinstance(arg, str) and arg.startswith('-runfile=')]
+    if '--observe-gui-runfile' in command:
+        fmt.require(not run_paths and len(command) == 6 and all(isinstance(arg, str) for arg in command)
+                    and Path(command[0]).name.casefold() == 'ot-runtime-bridge.exe'
+                    and command[1] == '--launch' and Path(command[2]).name.casefold() == 'opentrack.exe'
+                    and command[3:5] == ['--wait-eof', '--observe-gui-runfile'],
+                    'Recorded original GUI launch does not identify the owned native run file')
+        run_paths = [command[5]]
     fmt.require(len(run_paths) == 1, 'Recorded launch lacks one explicit run path')
     actual_path = Path(run_paths[0])
     relative_parts = PurePosixPath(run_file).parts
@@ -456,11 +463,12 @@ def physical_peaks(requirements, files, selected_courses, launch):
     return results
 
 
-def signal_position(text, course, label):
+def signal_position(text, course, label, *, distance_unit=None):
     fmt.headers(text, 'OT_Signals')
     fmt.course_header(text, 'Signal Positions', course)
-    fmt.require(re.findall(r'^// x-Legend[ \t]*:[ \t]*\[([^\[\]\r\n]+)\]\s*$', text, re.M) == ['km'],
-                'Original signal positions must use kilometres')
+    units = re.findall(r'^// x-Legend[ \t]*:[ \t]*\[([^\[\]\r\n]+)\]\s*$', text, re.M)
+    fmt.require(units in (['km'], ['mi']) and (distance_unit is None or units == [distance_unit]),
+                'Original signal position units must match the associated distance record')
     matches = []
     for row in fmt.data_rows(text):
         fmt.require(len(row) in {3, 4}, 'Unexpected original signal position row')
@@ -469,18 +477,19 @@ def signal_position(text, course, label):
                         'Reservation headway requires an original main signal')
             matches.append(fmt.number(row[0]))
     fmt.require(len(matches) == 1, 'Expected one exact main signal label in the recorded Course path')
-    return matches[0]
+    return matches[0] if units == ['km'] else matches[0] * 1.609344
 
 
 def signal_reservation_clock(files, course, label):
     legend, reservation = (f'OT_{course}{suffix}' for suffix in ('.sigpos', '.step1'))
     fmt.require({legend, reservation} <= files.expected_hashes.keys(),
                 'Reservation headway requires launcher SHA-256 for both original signal and reservation files')
-    position = signal_position(files.read(legend), course, label)
     parsed = fmt.series(files.read(reservation), 'step1', course)
-    points = parsed['points']
-    fmt.require(parsed['units'] == ['s', 'km'] and points,
-                'Use original reservation records in seconds and kilometres')
+    distance_unit = parsed['units'][1]
+    position = signal_position(files.read(legend), course, label, distance_unit=distance_unit)
+    factor = 1 if distance_unit == 'km' else 1.609344
+    points = [(clock, distance * factor) for clock, distance in parsed['points']]
+    fmt.require(points, 'Missing original reservation samples')
     # The final vertical point can stand alone at the terminal. A horizontal
     # spatial increment at one recorded clock is the actual reservation.
     times = [a[0] for a, b in zip(points, points[1:]) if a[0] == b[0] and a[1] == position < b[1]]

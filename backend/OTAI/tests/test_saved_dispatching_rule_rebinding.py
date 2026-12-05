@@ -11,6 +11,7 @@ from opentrack_ai.current_archive.saved_geometry import project_from, transform
 
 from test_dispatching_rules_otd import route, ruleset
 from test_saved_multi_document_reroute import chain
+from test_saved_track_topology import save_project
 
 
 def _bindings(blob, project, mode):
@@ -111,8 +112,13 @@ def test_same_edge_exclusion_and_turnout_controls_require_resource_review(chain)
     revised, _ = transform(docs, paths, catalog, 'A', {'action': 'set_edge_exclusion', 'edge_id': 23,
         'target_edge_id': 20, 'expected_target_edge_id': None})
     switch, _ = transform({**docs, **revised}, paths, catalog, 'A', {'action': 'set_vertex_details', 'end_id': 13,
-        'both_halves': False, 'changes': {'switch_time_s': 2.5, 'default_second_leg': True}})
+        'both_halves': False, 'changes': {'default_second_leg': True}})
     updated = project_from({**docs, **revised, **switch}, paths, catalog)
+    # Stock stores the switch time on the facing End and the default leg on its paired branch End.
+    facing = updated.related(('A', 13))
+    assert facing == ('A', 12)
+    updated.model(facing).contents[21].value = 2.5
+    updated = project_from(save_project(updated), paths, catalog)
     before, = dispatching_rule_route_bindings(blob, original, 'compound')
     after, = dispatching_rule_route_bindings(blob, updated, 'compound')
     with pytest.raises(ValueError, match='explicit resource review'):
@@ -124,8 +130,9 @@ def test_same_edge_exclusion_and_turnout_controls_require_resource_review(chain)
                    for key in ('before_footprint', 'after_footprint')]
     assert left['exclusion_target'] is None
     assert right['exclusion_target'] == {'edge': ('A', 20), 'safety_element': ('A', 3)}
-    turnout = right['departure_turnout']
-    assert turnout == {**left['departure_turnout'], 'default_edge': ('A', 31), 'switch_time_s': 2.5}
+    before_turnout = left['departure_turnout']
+    assert before_turnout['default_edge'] == ('A', 23) and before_turnout['switch_time_s'] == 0.0
+    assert right['departure_turnout'] == {**before_turnout, 'default_edge': ('A', 31), 'switch_time_s': 2.5}
 
 
 def test_refuses_unresolved_wrong_native_array_id_and_rule_collision(chain):

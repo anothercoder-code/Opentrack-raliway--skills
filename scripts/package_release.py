@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 import zipfile
 
 
-SKILL_NAME = "opentrack-network-rail"
+SKILL_NAME = "opentrack-assistant"
 MANIFEST_NAME = "RELEASE-MANIFEST.json"
 SCHEMA = "opentrack-skill-payload-manifest/1"
 EXCLUDED_PARTS = {

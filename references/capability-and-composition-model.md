@@ -80,15 +80,14 @@ live Pydantic input schema of any hidden writer bound to a capability before
 calling a preview or publication tool, pass `include_tool_schemas=true` (and
 optional `tool_names`) to `opentrack_get_railway_capabilities`.
 
-The catalog defines 19 semantic capabilities (18 available plus 1 explicit
-unavailable boundary) wired to 83 implementation tools (18 direct in `ai` and
-66 reviewed publication writers, with `opentrack_preview_consist_workflow`
-shared and 65 low-level writers hidden from `ai`). Publication uses either the
-single-action hash-bound gateway `opentrack_publish_railway_plan` or the
+The capability catalog links each tool to a direct `ai` entry, a reviewed reader,
+or a reviewed writer. Selected original operations, such as Balise creation and
+RWS route merge, use direct entries with explicit native-launch authorization.
+Reviewed publication uses the single-action gateway `opentrack_publish_railway_plan` or the
 dependency-ordered orchestrator (`opentrack_preview_railway_plan` and
 `opentrack_execute_railway_plan`) with optional `step_inputs` to select a
 specific tool named by each action and supply its arguments without altering
-`plan_id`. Both paths reach only the fixed 66-writer allowlist, validate each
+`plan_id`. Both paths enforce the reviewed writer allowlist, validate each
 writer's original Pydantic schema, force `preview_only=true` during preview
 and `preview_only=false` during explicit publication, record rollback metadata
 on failure, and refuse quarantined or unlisted tools.

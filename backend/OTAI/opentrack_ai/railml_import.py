@@ -1,7 +1,6 @@
 """Original rolling-stock XML event/state semantics in an atomic saved draft."""
 from collections import Counter
 import copy
-from pathlib import Path
 from xml.parsers import expat
 
 from .archive import APIError,digest,w

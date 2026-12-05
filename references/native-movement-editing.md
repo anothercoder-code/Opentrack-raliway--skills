@@ -5,7 +5,7 @@
 | 对象 | 入口 | 可编辑内容 |
 |---|---|---|
 | 进路 Route | `opentrack_edit_current_route` | 说明、预留与释放时间和距离、接近参数 |
-| 批量进路 Route | `opentrack_edit_current_route_approach_batch` | 在同一原生工作表批量设置接近区长度和速度，按说明或信号显示数量查看选中的进路 |
+| 批量进路 Route | `opentrack_edit_current_route_approach_batch` | 在同一图档批改接近区、预留和释放时间距离、距离启用、随前进路预留及清除保护区段 |
 | 信号和进路显示 | `opentrack_append_all_route_signal_aspects` | 按起点信号顺序批量追加显示，可写指定速度显示。见[信号操作](signal-operating-fields.md)。 |
 | 进路 Route | `opentrack_fetch_discovered_routes` | 将审定的主信号间候选保存为一条本地进路或带一处原生续接的跨文档进路，可指定释放分组 |
 | 进路 Route | `opentrack_edit_current_route_protection` | 占用区段进入条件、移动闭塞下的分区预留标记、释放分组、慢行区段和信号显示。信号显示使用同一起点信号机已有的代码 |
@@ -13,7 +13,7 @@
 | 跨文档进路 | `opentrack_replace_current_cross_document_route_movement` | 同时修改主段和续接段及释放分组，可明确指定跨档慢行区，两份 `.opentrack` 成对另存。保留外侧方向端点，核对连接器、径路、交路及 `.dest` 索引 |
 | 进路 Route | `opentrack_edit_current_route_lifecycle` | 改名时同步主段、续接段及引用径路。可删除无引用进路，也可调整起讫主信号、续接文档及各段释放分组 |
 | 径路 Path | `opentrack_edit_current_path` | 说明、连续进路序列。可替换被交路引用的径路，并按已验证的原生续接关系跨文档串接 |
-| 径路 Path | `opentrack_edit_current_path_lifecycle` | 从有序进路新建跨文档径路。改名同步交路及 `.dest`，删除或迁移时可显式替换受影响交路的径路序列 |
+| 径路 Path | `opentrack_edit_current_path_lifecycle` | 从有序进路新建跨文档径路。改名同步交路及 `.dest`，删除或迁移时可显式替换受影响交路的径路序列，支持按始端批量删除 |
 | 交路 Itinerary | `opentrack_edit_current_itinerary` | 新建多径路交路，或编辑说明、径路序列和安全余量表。兼容已验证的本地调车及保护区段布局，新建或换径路时同步写入 `.dest` |
 | 交路 Itinerary | `opentrack_edit_current_itinerary_lifecycle` | 改名、复制、删除、换径路和重建 `.dest`。改名同步运行计划 `.courses`，删除可为已有运行计划指定等效交路 |
 | 交路 Itinerary | `opentrack_import_native_itinerary_archive` | 按条从供体工程的 `.dest` 和图档导入交路，绑定目标原生径路，发布归属工作表与 `.dest` |
@@ -36,6 +36,16 @@
 保留各进路原有值。仅检查时省略 `changes`，使用 `sort_by:"description"` 按保存说明排序，或用
 `sort_by:"number_of_signal_aspects"` 按显示数量降序并以进路名称作并列顺序。排序作用于报告。
 保存用 `preview_only:false` 与新的 `target_path`。工具回读每条进路并核对未选字段及现有引用。
+`changes` 还支持 `reserve_time_s`、`release_time_s`、`reservation_distance_m`、
+`release_distance_m`、`use_reservation_distance`、`use_release_distance`
+及 `reserve_previous`。三个开关接受显式布尔值，或传 `"toggle_from_first"`
+取请求顺序第一条进路的反值并应用于全选区。与原版批改一致，未启用预留距离的进路
+跳过 `reservation_distance_m` 写入。释放距离在开关关闭时仍可保存。
+`clear_overlaps:true` 清空各选中进路的 Overlap 名称。原版保留失效的起点端编号，
+它不会在空名称时参与 Overlap 解析。回执列出清空前后的名称与编号。
+同一调车对象和未选进路的引用均由档案回读约束保护。
+原版依据为 0x5b0e74、0x5b10c8、0x5b1188、0x5b1248、0x5b1308、0x5c20b4 和 0x5c2c3c。
+
 原版接近区对实际制动的作用还取决于信号和运行情景。保存值可按原版时速轨迹验证。
 固定闭塞对照中批量设置三条进路为 400 m、18 km/h。两列车在各自选定的 300 m 接近区段
 均以 18 km/h 走行，每个区段有 300 个原版样本，最后各完成 12 km 到达 J23。
@@ -58,6 +68,65 @@
 进路改线、径路或交路换序列、调车结构修改时，提交同一工程的 `.run`、其中列出的原生文档和对应 `.dest`。进路和径路的变化会重新校验相关交路的方向端点和站点顺序。有距离相关安全余量的交路须保留原走行链。交路的文档和 `.dest` 一起另存在源工程外的同一个新目录，`bundle-manifest.json` 记录各自对应的原文件。
 
 原版 1.7.6 的单条进路最多包含一处跨图档续接。原版搜索写入检查跨档连接器计数小于 2，接收段的续接序号为 -1。原版 Demo 的 topoWest 和 topoOst 各有四条接收段符合这一结构。超过一处文档边界的径路须在中间的主信号处分成多条进路再串接。改变已有引用的进路起点，需要先调整依赖径路。删除或迁移时会检查对应的 `.courses` 是否包含仍绑定该进路或径路的限速事件。交路已绑定运行计划时，保持起讫方向端点和停站顺序，改变走行链时按需提供新的安全余量。未绑定运行计划的交路可调整起讫点、站点顺序和归属文档。
+
+### 按发车端批量删除原版进路
+
+使用 `opentrack_edit_current_route_lifecycle` 的
+`operation: {"action":"delete_at_starts","selected_end_ids":[101,203]}`。
+批删请求省略单条 `route`，与普通生命周期编辑一样绑定 .run、所有工作表、
+.dest 和已配置的 .courses。明确提交空列表 `[]` 表示当前工作表无任何选中方向端，
+此时预览原版整图删除范围。若列表非空且只有普通轨段端或连接器，仍按选区处理。
+
+预览列出将撤下的主进路、跨档续段、引用径路、交路及 DestInfo，以及关联车次、事件
+和进路规则。确认撤下范围后，将回执 `change_report.review_sha256` 放入
+`operation.review_sha256`，再用 `preview_only:false` 和新目录发布。
+取消只需保留预览。原版通知链会沿 Route、Path、Itinerary 和 DestInfo 清理失效对象。
+Skill 在有关车次、事件或进路排斥规则仍绑定时给出阻断，先通过现有入口重绑再确认。
+原版依据为 0x49f098、0x4c3270、0x4c5d38、0x4a1e8c 和 0x48a2fc。
+
+### 按始端批量删除普通径路
+
+使用 `opentrack_edit_current_path_lifecycle`。提交源工程的 `project_run`、运行文件绑定的
+全部 `documents`、`dest_catalog` 及下例中的 `courses`。每个源都用相对于实际数据根的路径
+和已核对的 SHA-256。选择字段位于 `edit`：
+
+```json
+{
+  "action": "delete_at_starts",
+  "target_document": "West",
+  "selected_end_ids": [101, 203],
+  "courses": {
+    "path": "OTProjects/Example/traffic.courses",
+    "sha256": "<已核对的 64 位 SHA-256>"
+  }
+}
+```
+
+`target_document` 是原版活动工作表的图档名。非空列表按选中的方向端处理，连接器、无主信号
+方向端或没有普通径路的方向端不会扩大范围。整张工作表必须同时提交
+`selected_end_ids:[]` 和 `confirm_all_in_document:true`。方向端的 Route、自动调车径路和
+原生编号计数保留。
+
+预览列出实际范围、每条待删径路的完整身份、受影响的交路及 DestInfo、使用交路的 Course
+以及未处理的限速事件。若某条交路仍引用待删径路，必须给出一条
+`repairs:[{name,paths:[{document,name,array_id,start_id},…]}]`。新径路序列必须保留原交路的
+起讫方向端和站点顺序，在原交路所属图档开始。含距离安全余量时还须保持走行链。
+工具同步修改交路与 DestInfo 的径路引用，保留交路名称及 Course 记录。
+待删除径路不能出现在修复序列中。任何仍指向待删径路的 Path-speed 事件均阻断发布，
+包括暂未启用的事件。先在原版审定事件的新归属或移除事件，另存对应的事件目录后用新 SHA 重新预览。
+未识别的归档引用和互相冲突的名称或编号同样拒绝。
+
+只有无阻断的预览才会生成可发布候选。将该回执的 `change_report.review_sha256` 原样放入
+`edit.review_sha256`，并提交 `preview_only:false` 和源工程外的全新输出目录。审阅哈希绑定
+源文件、选区和修复方案。发布包含改动后的工作表和必要的 `.dest`，
+`bundle-manifest.json` 记录原件出处。回读核对所有普通径路、自动调车径路和更新后的交路。
+源图档及 `.courses` 保持原样。未发现可删径路时返回空结果。
+
+原版静态依据为 `OTController.deleteAllPaths:`（0x42dfec）、
+`OTDocument.deleteAllPaths:`（0x49f48c）、`OTEndModel.deleteAllPaths`（0x4c4d1c）
+和 `routeStartAllowed`（0x4c2f44）。原版可在确认后连带删除受影响交路。
+此工作流要求显式迁移其引用，并保留交路。覆盖限定于绑定图档和可审阅的原生归档布局，
+原版菜单点击、联删结果和修复后的列车运行尚待原版验收。
 
 跨文档调车作业通过交路串接，各调车段保留各自的速度参数，跨界段按普通进路运行。OpenTrack 的保护区段解析只取一层，合并时须为整条保护区段给出速度、预留时间和释放时间。
 

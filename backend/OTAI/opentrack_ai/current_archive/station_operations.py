@@ -21,17 +21,6 @@ def _integer(value, lo=-(2**31), hi=2**31-1):
         raise StationError('Exact native integer required; no float/bool/string coercion')
     return value
 
-def _children(value):
-    if isinstance(value, w.GenericArchivedObject):
-        return [v for g in value.contents for v in g.values]
-    if isinstance(value, w.Array):
-        return [] if isinstance(value.elements, bytes) else list(value.elements)
-    if isinstance(value, w.GenericStruct):
-        return list(value.fields)
-    if isinstance(value, (list, tuple)):
-        return list(value)
-    return []
-
 def _graph(root):
     from .graph_references import reference_inventory
     return reference_inventory(root)

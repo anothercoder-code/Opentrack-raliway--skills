@@ -66,7 +66,10 @@ def edge_speeds(model, row, fallback, speed_profiles=None):
         need(isinstance(item, dict) and item.get('isa') in ('NSMutableDictionary', 'NSDictionary')
              and isinstance(item.get('elements'), dict), 'Unsupported GModel speed dictionary')
         entries = item['elements']
-    keys = list(entries) if absent(row.get('speedKeys')) else archive_list(model, row['speedKeys'])
+    keys = [] if absent(row.get('speedKeys')) else archive_list(model, row['speedKeys'])
+    # Stock GMArchiver can write an empty speed key array alongside a populated dictionary.
+    if not keys:
+        keys = list(entries)
     need(len(keys) == len(set(keys)) and set(keys) == set(entries), 'GModel speed keys differ from their dictionary')
     if not keys:
         need(not speed_profiles, 'Selected RailML speed profiles are missing from a GModel Edge')
@@ -76,7 +79,7 @@ def edge_speeds(model, row, fallback, speed_profiles=None):
     for key in keys:
         ref = entries[key]
         item = model.get(ref) if isinstance(ref, str) else None
-        native_key = model.get(key) if type(key) is str else None
+        native_key = model.get(key) if type(key) is str or re.fullmatch(r'Object +[0-9]+', key) else None
         if native_key is not None:
             need(isinstance(native_key, dict) and set(native_key) == {'isa', 'string'} and
                  native_key['isa'] in ('NSString', 'NSMutableString') and not absent(native_key['string']),

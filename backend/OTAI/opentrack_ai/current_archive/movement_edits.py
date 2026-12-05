@@ -144,46 +144,96 @@ def edit_route(data, ref, changes):
 
 
 APPROACH_FIELDS = ('approach_length_m', 'approach_speed_kmh')
+BATCH_INTEGER_FIELDS = {'reserve_time_s', 'release_time_s', 'reservation_distance_m', 'release_distance_m'}
+BATCH_SWITCHES = {'use_reservation_distance', 'use_release_distance', 'reserve_previous'}
+BATCH_FIELDS = {*APPROACH_FIELDS, *BATCH_INTEGER_FIELDS, *BATCH_SWITCHES, 'clear_overlaps'}
+
+
+def _batch_values(route, fields, read_overlap):
+    values = _route_values(route, fields)
+    if read_overlap:
+        name = paths.string(route.contents[7].value)
+        values['overlap'] = {
+            'name': name, 'start_end_id': route.contents[9].value, 'named_reference': bool(name),
+        }
+    return values
 
 
 def approach_batch(data, references, changes, sort_by):
-    """Apply one original Inspector approach edit to selected saved Routes."""
+    """Apply fields of the stock Multiple Routes inspector to exact selected Routes."""
     from .route_edit_tools import _indications
 
     require(references and len(references) <= 256, 'Select 1 to 256 distinct Routes')
-    require(changes.keys() <= set(APPROACH_FIELDS), 'Only Route approach fields are supported')
+    require(changes.keys() <= BATCH_FIELDS, 'Unsupported Route batch fields')
     require(sort_by in ('selection', 'description', 'number_of_signal_aspects'), 'Invalid Route sort order')
     identities = {(ref['start_id'], ref['array_id']) for ref in references}
     require(len(identities) == len(references), 'Duplicate Route selection')
-    normalized = {field: real(value) for field, value in changes.items()}
     root, version = archive.load_next_compatible(data)
     original = archive.fingerprint(root)
-    selected = []
+    routes = [_owned(root, 'OTRoute', ref)[0] for ref in references]
+    read_overlap = 'clear_overlaps' in changes
+    fields = (*APPROACH_FIELDS, *(field for field in changes if field not in (*APPROACH_FIELDS, 'clear_overlaps')))
+    normalized = {}
+    for field, value in changes.items():
+        if field in BATCH_INTEGER_FIELDS:
+            require(type(value) is int and -(2**31) <= value < 2**31, 'Expected signed int32 Route field')
+        elif field in BATCH_SWITCHES and value == 'toggle_from_first':
+            value = not _route_values(routes[0], [field])[field]
+        elif field in BATCH_SWITCHES or field == 'clear_overlaps':
+            value = boolean(value)
+        else:
+            value = real(value)
+        normalized[field] = value
+
     results = []
-    for ref in references:
-        route, _, _ = _owned(root, 'OTRoute', ref)
-        before = _route_values(route, APPROACH_FIELDS)
-        after = {**before, **normalized}
-        description = archive.string(route.contents[3].value) or ''
-        aspect_count = len(_indications(route)[1]) if route.contents[4].value is not None else 0
-        selected.append((ref, route, before, after))
-        results.append({'identity': ref, 'description': description, 'number_of_signal_aspects': aspect_count,
-                        'before': before, 'after': after, 'has_approach_zone': after['approach_length_m'] > 0})
-    output = data
-    changed_routes = sum(before != after for _, _, before, after in selected)
-    if changed_routes:
-        try:
-            for _, route, _, after in selected:
-                route.contents[8].values[:] = [after[field] for field in APPROACH_FIELDS]
+    snapshots = []
+    try:
+        for reference, route in zip(references, routes, strict=True):
+            before = _batch_values(route, fields, read_overlap)
+            row_changes = {k: v for k, v in normalized.items() if k != 'clear_overlaps'}
+            skipped = []
+            if 'reservation_distance_m' in row_changes:
+                use_distance = row_changes.get('use_reservation_distance')
+                if use_distance is None:
+                    use_distance = _route_values(route, ('use_reservation_distance',))['use_reservation_distance']
+                if not use_distance:
+                    del row_changes['reservation_distance_m']
+                    skipped.append('reservation_distance_m')
+            for field, value in row_changes.items():
+                group, slot, normalize = ROUTE_FIELDS[field]
+                record = route.contents[group]
+                replacement = int(value) if normalize is boolean else value
+                if field == 'reserve_previous':
+                    replacement |= record.values[slot] & ~1
+                if record.values[slot] != replacement:
+                    snapshots.append((record, slot, record.values[slot]))
+                    record.values[slot] = replacement
+            if normalized.get('clear_overlaps') and before['overlap']['name']:
+                record = route.contents[7]
+                snapshots.append((record, 0, record.value))
+                # Stock Clear Overlaps blanks the name. The now-inert saved anchor stays.
+                record.value = paths.fresh_string(record.value, '')
+            after = _batch_values(route, fields, read_overlap)
+            description = archive.string(route.contents[3].value) or ''
+            aspect_count = len(_indications(route)[1]) if route.contents[4].value is not None else 0
+            result = {'identity': reference, 'description': description, 'number_of_signal_aspects': aspect_count,
+                      'before': before, 'after': after, 'has_approach_zone': after['approach_length_m'] > 0}
+            if skipped:
+                result['skipped_fields'] = skipped
+            results.append(result)
+
+        output = data
+        if snapshots:
             output = archive.dump_verified(root, version)
-            fresh, _ = archive.load_next_compatible(output)
-            for ref, _, _, after in selected:
-                route, _, _ = _owned(fresh, 'OTRoute', ref)
-                require(_route_values(route, APPROACH_FIELDS) == after, 'Approach batch failed exact archive readback')
-        finally:
-            for _, route, before, _ in selected:
-                route.contents[8].values[:] = [before[field] for field in APPROACH_FIELDS]
-        require(archive.fingerprint(root) == original, 'Approach batch changed other native Route fields or references')
+            checked, _ = archive.load_next_compatible(output)
+            for result in results:
+                route, _, _ = _owned(checked, 'OTRoute', result['identity'])
+                require(_batch_values(route, fields, read_overlap) == result['after'],
+                        'Route batch failed exact archive readback')
+    finally:
+        for record, index, value in reversed(snapshots):
+            record.values[index] = value
+    require(archive.fingerprint(root) == original, 'Route batch changed other native fields or references')
 
     def identity_key(item):
         ref = item['identity']
@@ -193,8 +243,11 @@ def approach_batch(data, references, changes, sort_by):
         results.sort(key=lambda item: (item['description'], *identity_key(item)))
     elif sort_by == 'number_of_signal_aspects':
         results.sort(key=lambda item: (-item['number_of_signal_aspects'], *identity_key(item)))
-    return output, {'operation': 'edit_route_approach_batch', 'sort_by': sort_by, 'routes': results,
-                    'changed_route_count': changed_routes, 'native_runtime_verified': False}
+    return output, {
+        'operation': 'edit_route_approach_batch', 'sort_by': sort_by, 'routes': results,
+        'changed_route_count': sum(row['before'] != row['after'] for row in results),
+        'native_runtime_verified': False,
+    }
 
 
 def edit_path_description(data, ref, description):

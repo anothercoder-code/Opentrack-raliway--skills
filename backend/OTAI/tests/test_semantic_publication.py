@@ -338,15 +338,19 @@ def test_non_ai_profiles_do_not_expose_the_semantic_bridge(tmp_path, profile):
     assert not hasattr(registry, "_semantic_writer_bridge")
 
 
-def test_reviewed_writer_allowlist_excludes_quarantined_and_unknown_tools():
+def test_reviewed_allowlists_match_registered_tool_effects(tmp_path):
     from opentrack_ai.legacy_geometry_guard import BLOCKED_TOOLS
 
-    assert len(REVIEWED_WRITERS) == 129
-    assert len(REVIEWED_READERS) == 49
+    all_tools = Registry(Service(tmp_path, False, False), profile="all").tools
     assert REVIEWED_WRITERS.isdisjoint(BLOCKED_TOOLS)
     assert REVIEWED_READERS.isdisjoint(BLOCKED_TOOLS)
     assert REVIEWED_WRITERS.isdisjoint(REVIEWED_READERS)
-    assert "opentrack_edit_current_route_approach_batch" not in REVIEWED_WRITERS
+    assert REVIEWED_WRITERS <= all_tools.keys()
+    assert REVIEWED_READERS <= all_tools.keys()
+    assert all(not all_tools[name].read_only for name in REVIEWED_WRITERS)
+    assert all(all_tools[name].read_only for name in REVIEWED_READERS)
+    assert "opentrack_list_catalog" not in REVIEWED_WRITERS
+    assert "opentrack_list_catalog" not in REVIEWED_READERS
 
 
 def test_publication_composition_example_uses_only_reviewed_writers():
@@ -407,9 +411,8 @@ def test_ai_toolbox_status_matches_live_registry_and_task_families(tmp_path):
     assert status["direct_ai_capability_tools"] == len(direct)
     assert status["bridge_reachable_writers"] == len(bridged)
     assert status["bridge_reachable_readers"] == len(bridged_readers)
-    # hidden excludes preview_consist_workflow which is directly visible
-    assert status["hidden_low_level_writers"] == len(bridged) - 1
-    assert status["hidden_standalone_readers"] == len(bridged_readers)
+    assert status["hidden_low_level_writers"] == len(bridged - ai.tools.keys())
+    assert status["hidden_standalone_readers"] == len(bridged_readers - ai.tools.keys())
     assert status["historical_requirement_inventory"] == 176
     assert status["requirements_meaning"] == "historical_source_inventory"
     assert set(status["native_acceptance"].values()) == {"not_run"}
@@ -500,7 +503,7 @@ def test_capability_catalog_resolves_to_registered_implementation_families(tmp_p
         for tool_name in capability.implementation_tools
     }
 
-    assert len(CAPABILITIES) == 22
+    assert len(CAPABILITIES) == 27
     assert implementation_tools <= registry._writer_tools.keys()
     assert REVIEWED_WRITERS <= registry._writer_tools.keys()
     assert REVIEWED_READERS <= registry._writer_tools.keys()
@@ -609,13 +612,17 @@ def test_every_capability_tool_is_directly_or_bridge_reachable_in_ai_profile(
     bridged = implementation_tools & REVIEWED_WRITERS
     bridged_readers = implementation_tools & REVIEWED_READERS
 
-    assert len(registry.tools) == 55
-    assert len(implementation_tools) == 221
     assert implementation_tools == direct | bridged | bridged_readers
     # preview_consist_workflow is both directly visible and a reviewed writer
     overlap = direct & bridged
     assert overlap == {"opentrack_preview_consist_workflow"}
-    assert direct.isdisjoint(bridged_readers)
+    assert direct & bridged_readers == {
+        "opentrack_inspect_external_worksheet_windows",
+        "opentrack_inspect_infraatlas_exchange",
+        "opentrack_preflight_native_treno_bundle_import",
+        "opentrack_prepare_external_worksheet_handoff",
+        "opentrack_verify_external_worksheet_handoff",
+    }
     # preview_consist_workflow is both a reviewed writer and directly visible in ai profile
     visible_writers = REVIEWED_WRITERS & registry.tools.keys()
     assert visible_writers == {"opentrack_preview_consist_workflow"}
@@ -627,7 +634,31 @@ def test_every_capability_tool_is_directly_or_bridge_reachable_in_ai_profile(
         "opentrack_verify_native_throat_passage",
         "opentrack_verify_native_route_protection",
         "opentrack_verify_native_turnround_chain",
+        "opentrack_create_native_balise",
+        "opentrack_merge_native_rws_route",
     } <= registry.tools.keys()
+
+
+def test_native_capability_tools_disclose_the_actual_ai_entry_points(tmp_path):
+    _authorize_test_workspace(tmp_path)
+    registry = Registry(Service(tmp_path, False, False), profile="ai")
+    native_writes = {"opentrack_create_native_balise", "opentrack_merge_native_rws_route"}
+    hidden_reader = "opentrack_inspect_native_rws"
+    direct_reader = "opentrack_inspect_infraatlas_exchange"
+    receipt = registry.dispatch("opentrack_get_railway_capabilities", {
+        "query": "", "tool_names": sorted(native_writes | {hidden_reader, direct_reader}),
+    })
+    schemas = receipt["tool_schemas"]
+    for name in native_writes:
+        row = schemas[name]
+        assert row["directly_callable_in_ai_profile"] is True
+        assert row["reviewed_writer"] is False
+        assert row["callable_via_inspect_railway"] is False
+        assert "allow_native_launch" in row["inputSchema"]["required"]
+        assert row["inputSchema"]["properties"]["allow_native_launch"]["const"] is True
+    assert schemas[hidden_reader]["directly_callable_in_ai_profile"] is False
+    assert schemas[direct_reader]["directly_callable_in_ai_profile"] is True
+    assert all(schemas[name]["callable_via_inspect_railway"] for name in (hidden_reader, direct_reader))
 
 
 def test_same_plan_cannot_publish_an_unbound_writer(tmp_path):
@@ -707,17 +738,17 @@ def test_get_railway_capabilities_returns_live_hidden_writer_schemas_in_ai_profi
             "tool_names": [
                 "opentrack_edit_saved_geometry",
                 "opentrack_create_project",
-                "opentrack_edit_current_route_approach_batch",
+                "opentrack_list_catalog",
             ]
         },
     )
     assert "opentrack_edit_saved_geometry" in explicit["tool_schemas"]
     assert "opentrack_create_project" not in explicit["tool_schemas"]
-    assert "opentrack_edit_current_route_approach_batch" not in explicit["tool_schemas"]
+    assert "opentrack_list_catalog" not in explicit["tool_schemas"]
     unavailable = {row["tool"]: row["reason"] for row in explicit["unavailable_tools"]}
     assert unavailable["opentrack_create_project"] == "blocked_legacy_tool"
     assert (
-        unavailable["opentrack_edit_current_route_approach_batch"]
+        unavailable["opentrack_list_catalog"]
         == "not_in_capability_catalog"
     )
 
@@ -966,8 +997,6 @@ def test_real_ai_registry_scaffolds_project_and_reads_back_with_ai_inspectors(
         "opentrack_list_current_route_objects",
         "opentrack_query_native_worksheet",
     } <= registry.tools.keys()
-    assert len(registry.tools) <= 55
-
     header_bytes, shape_bytes = empty_project_sources()
     donor_dir = tmp_path / "OTAI" / "workspaces" / "scaffold_donor"
     donor_dir.mkdir(parents=True, exist_ok=True)
@@ -1087,8 +1116,6 @@ def test_real_ai_registry_dispatches_reviewed_readers_and_publishes_page_layout(
 
     _authorize_test_workspace(tmp_path)
     registry = Registry(Service(tmp_path, False, False), profile="ai")
-    assert len(registry.tools) <= 55
-
     # 1. Live schema lookup marks hidden standalone readers cleanly.
     caps = registry.dispatch(
         "opentrack_get_railway_capabilities",
@@ -1098,7 +1125,7 @@ def test_real_ai_registry_dispatches_reviewed_readers_and_publishes_page_layout(
                 "opentrack_discover_network_routes",
                 "opentrack_inspect_saved_page_layout",
                 "opentrack_edit_saved_page_layout",
-                "opentrack_edit_current_route_approach_batch",
+                "opentrack_list_catalog",
             ],
         },
     )
@@ -1110,7 +1137,7 @@ def test_real_ai_registry_dispatches_reviewed_readers_and_publishes_page_layout(
     )
     assert schemas["opentrack_inspect_saved_page_layout"]["reviewed_reader"] is True
     assert schemas["opentrack_edit_saved_page_layout"]["reviewed_writer"] is True
-    assert "opentrack_edit_current_route_approach_batch" not in schemas
+    assert "opentrack_list_catalog" not in schemas
 
     # 2. Publish saved page layout via railway.worksheet_presentation and read back via inspector_calls.
     src_bytes = make_page_worksheet(4)

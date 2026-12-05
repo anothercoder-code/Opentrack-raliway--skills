@@ -52,8 +52,11 @@ def test_literal_special_characters_are_quoted_and_unsupported_sources_fail():
     assert describe_rtf(adjusted)['runs'][0]['text'] == r'Group {A} \b0'
     with pytest.raises(ValueError, match='expected text'):
         revise_rtf(BASE, [opts(0, 'Other phrase', {'text': 'Change'})])
+    italic = BASE.replace(b'\\fs48', b'\\i\\fs48')
+    run = describe_rtf(revise_rtf(italic, [opts(0, 'Output Example', {'text': 'Change', 'underline': True})]))['runs'][0]
+    assert run['italic'] and run['underline']
     with pytest.raises(ValueError, match='formatting control'):
-        revise_rtf(BASE.replace(b'\\fs48', b'\\i\\fs48'), [opts(0, 'Output Example', {'text': 'Change'})])
+        revise_rtf(BASE.replace(b'\\fs48', b'\\strike\\fs48'), [opts(0, 'Output Example', {'text': 'Change'})])
 
 
 def test_native_rich_label_save_readback_and_second_edit(tmp_path):

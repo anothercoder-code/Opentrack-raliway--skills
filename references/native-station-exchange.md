@@ -90,3 +90,18 @@ SHA-256、字节数及原版格式未包含的字段。读取示例覆盖 Traini
 实现依据为英文原版手册 143 页和同一原版构建的函数 `0x53bde8` 文本导出、`0x6675bc` 文本导入、
 `0x53c70c` XML 导出、`0x66a21c` 与 `0x66a5d0` XML 导入，以及 `0x663d78`、`0x663fe4`、
 `0x66461c`、`0x664724`、`0x664904` 的 Station 初始化、复制和存档行为。原版 RailML 路网交换是 `OTRailML` 的独立流程。
+
+## 修改站码或删除未用站点
+
+站码变更使用 `opentrack_edit_station_identity`。输入 `source_project` 使用完整工程
+SHA-256 清单、选定 `.run` 和其执行根，操作填
+`{"action":"rename","old_sign":"OLD","new_sign":"NEW"}`。工具核对旧站码存在、
+新站码及其引用为空，修改站库键、同一运行绑定的全部工作表 StationModel、时刻表
+行及 Connection 两端。已保存的原版 Corridor 站点和站点事件，以及工作表柱形图
+的站码引用，也随该项目副本的站码变更。工作表的端点仍引用原 StationModel。
+
+`{"action":"delete_if_unused","old_sign":"OLD"}` 只在该运行依赖范围内没有站点
+引用时移除站库记录。预览返回变更成员、受影响的引用种类及数量和输出哈希。保存时
+指定 `preview_only:false` 和空闲的 `target_directory`，工具生成一份完整的独立
+项目，重定位运行文件和路径绑定。源文件和其他运行维持原有站码，文字标签和名称按
+原样保留。图档和运行图适用现有完整项目发布的存档版本范围。

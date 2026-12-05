@@ -6,7 +6,6 @@ authorization; this module preserves an unlinked library object's own graph.
 import math
 import hashlib
 import struct
-from collections import Counter
 from opentrack_ai.current_archive import writer as w, catalogs as c
 from ..json_safe import checked_json
 

@@ -312,9 +312,12 @@ def physical_series(text, course=None):
                 'Native physical Course header mismatch')
     else:
         require('// Col. 0: Course-ID' in text, 'Missing network physical output Course column')
-    required_units = ('[s]', '[km]', '[km/h]', '[m/s^2]', '[kN]', '[kW]', '[MJ]')
     header = '\n'.join(text.splitlines()[:35])
-    require(all(unit in header for unit in required_units), 'Unsupported physical output units')
+    require(all(unit in header for unit in ('[s]', '[kN]', '[kW]', '[MJ]')),
+            'Unsupported physical force, power, energy or time units')
+    metric = all(unit in header for unit in ('[km]', '[km/h]', '[m/s^2]'))
+    imperial = all(unit in header for unit in ('[mi]', '[mph]', '[mph/s]'))
+    require(metric != imperial, 'Unsupported physical distance, speed or acceleration units')
     fields = ('time_s', 'distance_km', 'speed_kmh', 'acceleration_mps2', 'tractive_effort_kn',
               'resistance_kn', 'mechanical_power_kw', 'power_input_kw', 'energy_input_mj')
     results = []
@@ -322,6 +325,10 @@ def physical_series(text, course=None):
         require(len(row) == (10 if course is not None else 11), 'Unexpected physical record')
         specific_course = course if course is not None else row.pop(0)
         require(specific_course, 'Missing Course identity in physical record')
-        results.append({'course_id': specific_course, **dict(zip(fields, map(number, row[:9]))),
-                        'power_district': row[9] or None})
+        values = dict(zip(fields, map(number, row[:9])))
+        if imperial:
+            values['distance_km'] *= 1.609344
+            values['speed_kmh'] *= 1.609344
+            values['acceleration_mps2'] *= 0.44704
+        results.append({'course_id': specific_course, **values, 'power_district': row[9] or None})
     return results

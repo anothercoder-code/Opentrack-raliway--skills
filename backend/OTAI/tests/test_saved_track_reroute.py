@@ -33,7 +33,10 @@ def parallel_spans(alternative):
         'allow_safety_regroup': False, 'track_name': 'Default spur', 'line_name': '',
         'speeds': [{'train_type': '0', 'speed12_kmh': 20, 'speed21_kmh': 20}]}, target='Line', shapes=shape)
     spur, _ = apply(save_project(spur), catalog, {'action': 'set_vertex_details', 'end_id': junction,
-        'both_halves': False, 'changes': {'default_second_leg': True, 'switch_time_s': 2}}, target='Line')
+        'both_halves': False, 'changes': {'default_second_leg': True}}, target='Line')
+    # The facing End (via) holds the switch time. The branch End (junction) holds the default leg.
+    assert spur.related(('Line', junction)) == ('Line', via)
+    spur.model(('Line', via)).contents[21].value = 2.0
     source_bytes = save_project(spur)
     old_route = spur.route_view(spur.routes[0])
     safety = [model_id(spur.model(('Line', item)).contents[7].value.contents[7].value) for item in replacement]

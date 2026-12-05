@@ -20,6 +20,11 @@ from .zero_generation.topology import flt
 
 
 RTF_LIMIT = 65536
+RTF_MAX_SIGNED = 2**31 - 1
+CHARACTER_CONTROLS = frozenset({
+    b'f', b'fs', b'b', b'i', b'ul', b'ulnone', b'cf', b'cb',
+    b'super', b'sub', b'nosupersub', b'up', b'dn', b'kerning', b'expnd', b'expndtw',
+})
 DOCUMENT = re.compile(rb'(?P<prefix>\{\\rtf0\\ansi\{\\fonttbl(?P<fonts>[^{}\r\n]+)\}'
                       rb'(?P<colors>\{\\colortbl(?P<palette>[^{}\r\n]*)\})?'
                       rb'\r?\n\\pard(?P<paragraph>[^{}\r\n]*)\r?\n\r?\n)'
@@ -49,20 +54,57 @@ class LabelFont(Input):
     family: Literal['swiss', 'roman', 'modern', 'nil'] | None = None
 
 
-class Fragment(Input):
-    text: RichText
+class CharacterFormatting(Input):
     bold: StrictBool | None = None
+    italic: StrictBool | None = None
+    underline: StrictBool | None = None
     size_half_points: HalfPointSize | None = None
     font: LabelFont | None = None
     text_rgb: RGB | None = Field(
         default=None, description='Stored run color. The original label view applies its model foreground to all runs.')
+
+
+class Fragment(CharacterFormatting):
+    text: RichText
     paragraph_break_before: StrictBool = False
+
+
+class FontDonor(Input):
+    worksheet: Source | None = None
+    graphic_id: Ordinal
+    index: Ordinal
+    expected_text: Annotated[StrictStr, Field(max_length=RTF_LIMIT)]
+
+
+class FormatSelection(CharacterFormatting):
+    start: Ordinal
+    end: Ordinal
+    font_from: FontDonor | None = None
+
+    @model_validator(mode='after')
+    def exact_range(self):
+        if self.start >= self.end:
+            raise ValueError('Select a nonempty character range')
+        attributes = self.model_fields_set - {'start', 'end', 'font_from'}
+        if self.font_from is not None:
+            if attributes:
+                raise ValueError('A pasted style supplies all supported character attributes')
+        elif not attributes or any(getattr(self, field) is None for field in attributes):
+            raise ValueError('Supply a font donor or explicit character attributes')
+        return self
 
 
 class RunEdit(Input):
     index: Ordinal
     expected_text: Annotated[StrictStr, Field(max_length=RTF_LIMIT)]
-    replace_with: Annotated[list[Fragment], Field(min_length=1, max_length=64)]
+    replace_with: Annotated[list[Fragment], Field(min_length=1, max_length=64)] | None = None
+    format_range: FormatSelection | None = None
+
+    @model_validator(mode='after')
+    def select_method(self):
+        if (self.replace_with is None) == (self.format_range is None):
+            raise ValueError('Choose replacement fragments or a character format range')
+        return self
 
 
 class ReadLabel(Input):
@@ -125,6 +167,21 @@ class Style:
     bold: bool
     size: int
     color: int = 0
+    italic: bool = False
+    underline: bool = False
+    background: int = 0
+    superscript: int = 0
+    baseline_offset_half_points: int = 0
+    kerning_twips: int | None = None
+
+
+@dataclass(frozen=True)
+class FontSample:
+    family: bytes
+    face: bytes
+    style: Style
+    color: tuple[int, int, int] | None
+    background: tuple[int, int, int] | None
 
 
 @dataclass(frozen=True)
@@ -160,9 +217,7 @@ def font_entries(table):
     return fonts
 
 
-def fragment_font(font, fonts, original_index):
-    wanted_face = font.face.encode('ascii')
-    wanted_family = font.family.encode('ascii') if font.family else fonts[original_index][0]
+def font_index(fonts, wanted_family, wanted_face):
     for index, (family, face) in fonts.items():
         if family == wanted_family and face.lower() == wanted_face.lower():
             return index
@@ -171,19 +226,41 @@ def fragment_font(font, fonts, original_index):
     return index
 
 
-def control_style(token, raw, font, bold, size, color, fonts, color_count):
+def control_style(token, raw, style, fonts, color_count):
     number = int(raw) if raw is not None else None
     if token == b'f' and number in fonts:
-        font = number
-    elif token == b'fs' and number is not None and 1 <= number <= 512:
-        size = number
-    elif token == b'b' and number in (None, 0, 1):
-        bold = number != 0
-    elif token == b'cf' and number is not None and 0 <= number < color_count:
-        color = number
-    else:
-        raise ValueError('Unsupported native RTF0 run formatting control')
-    return font, bold, size, color
+        return replace(style, font=number)
+    if token == b'fs' and number is not None and 1 <= number <= 512:
+        return replace(style, size=number)
+    if token == b'b' and number in (None, 0, 1):
+        return replace(style, bold=number != 0)
+    if token == b'i' and number in (None, 0, 1):
+        return replace(style, italic=number != 0)
+    if token == b'ul' and number in (None, 0, 1):
+        return replace(style, underline=number != 0)
+    if token == b'ulnone' and number is None:
+        return replace(style, underline=False)
+    if token in (b'cf', b'cb') and number is not None and 0 <= number < color_count:
+        return replace(style, color=number) if token == b'cf' else replace(style, background=number)
+    if token in (b'super', b'sub'):
+        value = 1 if number is None else number
+        need(abs(value) <= RTF_MAX_SIGNED, 'Native superscript level exceeds signed storage')
+        return replace(style, superscript=value if token == b'super' else -value)
+    if token == b'nosupersub' and number is None:
+        return replace(style, superscript=0)
+    if token in (b'up', b'dn'):
+        value = 12 if number is None else number
+        need(abs(value) <= RTF_MAX_SIGNED, 'Native baseline offset exceeds signed storage')
+        return replace(style, baseline_offset_half_points=value if token == b'up' else -value)
+    if token == b'kerning':
+        if number == 0:
+            return replace(style, kerning_twips=0)
+        return replace(style, kerning_twips=None) if style.kerning_twips == 0 else style
+    if token in (b'expnd', b'expndtw') and number is not None:
+        twips = number * 10 if token == b'expnd' else number
+        need(abs(twips) <= RTF_MAX_SIGNED, 'Native character spacing exceeds signed storage')
+        return replace(style, kerning_twips=twips or None)
+    raise ValueError('Unsupported native RTF0 run formatting control')
 
 
 def parse_rtf(raw, color_commands=None):
@@ -195,7 +272,7 @@ def parse_rtf(raw, color_commands=None):
     need(fonts, 'No declared native RTF0 font')
     colors = color_palette(palette)
     out, fragments = [], []
-    font, bold, size, color = None, False, None, 0
+    style = Style(-1, False, -1)
     pos, run_start, paragraph = 0, 0, 0
     # Some older native label donors have AppKit marker bytes before the text.
     while pos < len(body):
@@ -203,15 +280,15 @@ def parse_rtf(raw, color_commands=None):
         token = WORD.match(body, pos)
         if line_break or token or body[pos] in (10, 13):
             if fragments:
-                out.append(Run(run_start, pos, ''.join(fragments), Style(font, bold, size, color), paragraph))
+                out.append(Run(run_start, pos, ''.join(fragments), style, paragraph))
                 fragments = []
             if line_break:
                 paragraph += 1
                 pos = line_break.end()
             elif token:
-                if color_commands is not None and token[1] == b'cf':
-                    color_commands.append(token.span())
-                font, bold, size, color = control_style(*token.groups(), font, bold, size, color, fonts, len(colors))
+                if color_commands is not None and token[1] in (b'cf', b'cb'):
+                    color_commands.append((token[1], *token.span()))
+                style = control_style(*token.groups(), style, fonts, len(colors))
                 pos = token.end()
             else:
                 pos += 1
@@ -219,7 +296,7 @@ def parse_rtf(raw, color_commands=None):
         if not out and not fragments and body[pos:pos + 2] == b'\x08\x08':
             pos += 2
             continue
-        need(font is not None and size is not None, 'Native label text needs explicit font and point size')
+        need(style.font >= 0 and style.size >= 0, 'Native label text needs explicit font and point size')
         if not fragments:
             run_start = pos
         if body[pos:pos + 1] == b'\\':
@@ -238,7 +315,7 @@ def parse_rtf(raw, color_commands=None):
             fragments.append(bytes([byte]).decode('cp1252'))
             pos += 1
     if fragments:
-        out.append(Run(run_start, len(body), ''.join(fragments), Style(font, bold, size, color), paragraph))
+        out.append(Run(run_start, len(body), ''.join(fragments), style, paragraph))
     need(out, 'Native rich-text label has no editable run')
     return prefix, body, suffix, out
 
@@ -318,9 +395,8 @@ def external_label_rtf(raw):
         if token:
             name, value = token.groups()
             position = token.end()
-            if name in (b'f', b'fs', b'b', b'cf'):
-                style = Style(*control_style(name, value, style.font, style.bold, style.size, style.color,
-                                             indexed_fonts, color_count))
+            if name in CHARACTER_CONTROLS:
+                style = control_style(name, value, style, indexed_fonts, color_count)
             elif name == b'par' and value is None:
                 paragraph += 1
             elif name == b'pard' and value is None:
@@ -379,15 +455,40 @@ def controls(before, after):
         result.append(b'\\f%d' % after.font)
     if before.bold != after.bold:
         result.append(b'\\b' if after.bold else b'\\b0')
+    if before.italic != after.italic:
+        result.append(b'\\i' if after.italic else b'\\i0')
+    if before.underline != after.underline:
+        result.append(b'\\ul' if after.underline else b'\\ulnone')
     if before.size != after.size:
         result.append(f'\\fs{after.size}'.encode('ascii'))
     if before.color != after.color:
         result.append(b'\\cf%d' % after.color)
+    if before.background != after.background:
+        result.append(b'\\cb%d' % after.background)
+    if before.superscript != after.superscript:
+        level = after.superscript
+        if level == 0:
+            result.append(b'\\nosupersub')
+        else:
+            command = b'\\super' if level > 0 else b'\\sub'
+            result.append(command if abs(level) == 1 else command + b'%d' % abs(level))
+    if before.baseline_offset_half_points != after.baseline_offset_half_points:
+        half_points = after.baseline_offset_half_points
+        result.append((b'\\up%d' if half_points >= 0 else b'\\dn%d') % abs(half_points))
+    if before.kerning_twips != after.kerning_twips:
+        twips = after.kerning_twips
+        if twips is None:
+            result.append(b'\\kerning0\\expnd0\\expndtw0')
+        elif twips == 0:
+            result.append(b'\\kerning0')
+        else:
+            result.append(b'\\kerning1\\expnd%d\\expndtw%d' % (math.trunc(twips / 10), twips))
     return b''.join(result) + b' ' if result else b''
 
 
-def quote_text(text):
-    return re.sub(rb'([{}\\])', rb'\\\1', text.encode('ascii'))
+def quote_text(text, *, encoding='ascii'):
+    escaped = re.sub(rb'([{}\\])', rb'\\\1', text.encode(encoding))
+    return re.sub(rb'[\x80-\xff]', lambda match: b"\\'%02x" % match[0][0], escaped)
 
 
 def normalized(runs):
@@ -400,10 +501,60 @@ def normalized(runs):
     return merged
 
 
-def revise_rtf(raw, edits):
+def color_entries(colors):
+    return b''.join(b'\\red%d\\green%d\\blue%d;' % color for color in colors)
+
+
+def color_index(colors, color):
+    if color not in colors:
+        colors.append(color)
+    return colors.index(color)
+
+
+def edit_formats(edit):
+    return (edit.format_range,) if edit.format_range is not None else edit.replace_with
+
+
+def apply_character_format(style, formatting, fonts, colors, sample):
+    if sample is not None:
+        return replace(sample.style, font=font_index(fonts, sample.family, sample.face),
+                       color=color_index(colors, sample.color),
+                       background=color_index(colors, sample.background))
+
+    updates = {}
+    if formatting.font is not None:
+        family = formatting.font.family
+        family = fonts[style.font][0] if family is None else family.encode('ascii')
+        updates['font'] = font_index(fonts, family, formatting.font.face.encode('ascii'))
+    if formatting.text_rgb is not None:
+        updates['color'] = color_index(colors, tuple(formatting.text_rgb))
+    if formatting.size_half_points is not None:
+        updates['size'] = formatting.size_half_points
+    for trait in ('bold', 'italic', 'underline'):
+        value = getattr(formatting, trait)
+        if value is not None:
+            updates[trait] = value
+    return replace(style, **updates)
+
+
+def format_character_range(body, run, selection, style):
+    need(selection.end <= len(run.text), 'The character range exceeds the selected text run')
+    tokens = list(RTF_CHARACTER.finditer(body, run.start, run.end))
+    need(len(tokens) == len(run.text) and tokens[0].start() == run.start and tokens[-1].end() == run.end,
+         'The selected text run cannot be mapped to its encoded characters')
+    left = tokens[selection.start].start()
+    right = tokens[selection.end - 1].end()
+    before, middle, after = body[run.start:left], body[left:right], body[right:run.end]
+    restore = controls(style, run.style) if right < len(body) else b''
+    return before + controls(run.style, style) + middle + restore + after
+
+
+def revise_rtf(raw, edits, font_samples=None):
     prefix, body, suffix, runs = parse_rtf(raw)
     envelope = DOCUMENT.fullmatch(raw)
-    fonts = font_entries(envelope['fonts']) if any(fragment.font for edit in edits for fragment in edit.replace_with) else {}
+    font_samples = font_samples or {}
+    has_explicit_font = any(part.font for edit in edits for part in edit_formats(edit))
+    fonts = font_entries(envelope['fonts']) if has_explicit_font or font_samples else {}
     colors = color_palette(envelope['palette'])
     font_count, color_count = len(fonts), len(colors)
     selections = {edit.index: edit for edit in edits}
@@ -419,21 +570,27 @@ def revise_rtf(raw, edits):
             expected.append((run.text, run.style, run.paragraph + added_paragraphs))
             continue
         need(edit.expected_text == run.text, 'Selected rich-text run differs from its expected text')
+        if edit.format_range is not None:
+            selection = edit.format_range
+            sample = font_samples.get(index)
+            need(selection.font_from is None or sample is not None, 'The selected font donor has not been bound')
+            style = apply_character_format(run.style, selection, fonts, colors, sample)
+            sections.append(format_character_range(body, run, selection, style))
+            paragraph = run.paragraph + added_paragraphs
+            for words, formatting in (
+                (run.text[:selection.start], run.style),
+                (run.text[selection.start:selection.end], style),
+                (run.text[selection.end:], run.style),
+            ):
+                if words:
+                    expected.append((words, formatting, paragraph))
+            continue
         active = run.style
         for fragment in edit.replace_with:
             if fragment.paragraph_break_before:
                 sections.append(b'\\par\n')
                 added_paragraphs += 1
-            font = run.style.font if fragment.font is None else fragment_font(fragment.font, fonts, run.style.font)
-            color = run.style.color
-            if fragment.text_rgb is not None:
-                rgb = tuple(fragment.text_rgb)
-                if rgb not in colors:
-                    colors.append(rgb)
-                color = colors.index(rgb)
-            style = Style(font, run.style.bold if fragment.bold is None else fragment.bold,
-                          run.style.size if fragment.size_half_points is None else fragment.size_half_points,
-                          color)
+            style = apply_character_format(run.style, fragment, fonts, colors, None)
             sections.extend((controls(active, style), quote_text(fragment.text)))
             expected.append((fragment.text, style, run.paragraph + added_paragraphs))
             active = style
@@ -447,7 +604,7 @@ def revise_rtf(raw, edits):
         updates.append((insert, insert, b''.join(b'\\f%d\\f%s %s;' % (index, family, face)
                                                  for index, (family, face) in new_fonts)))
     if len(colors) != color_count:
-        new_colors = b''.join(b'\\red%d\\green%d\\blue%d;' % color for color in colors[color_count:])
+        new_colors = color_entries(colors[color_count:])
         if envelope['palette'] is None:
             insert = envelope.end('fonts') + 1
             updates.append((insert, insert, b'{\\colortbl;' + new_colors + b'}'))
@@ -505,8 +662,15 @@ def describe_rtf(raw):
                       for match in FONT_ENTRY.finditer(envelope['fonts'])],
             'runs': [{'index': index, 'text': run.text, 'font_index': run.style.font,
                       'bold': run.style.bold, 'size_half_points': run.style.size,
+                      **({'italic': True} if run.style.italic else {}),
+                      **({'underline': True} if run.style.underline else {}),
                       **({'paragraph': run.paragraph} if multiline else {}),
-                      **({'text_rgb': list(palette[run.style.color])} if run.style.color else {})}
+                      **({'text_rgb': list(palette[run.style.color])} if run.style.color else {}),
+                      **({'character_background_rgb': list(palette[run.style.background])} if run.style.background else {}),
+                      **({'superscript': run.style.superscript} if run.style.superscript else {}),
+                      **({'baseline_offset_half_points': run.style.baseline_offset_half_points}
+                         if run.style.baseline_offset_half_points else {}),
+                      **({'kerning_twips': run.style.kerning_twips} if run.style.kerning_twips is not None else {})}
                      for index, run in enumerate(runs)]}
 
 
@@ -525,20 +689,27 @@ def edit_rtf_appearance(raw, appearance):
         paragraph = PARAGRAPH.sub(b'', envelope['paragraph'])
         replacement = paragraph + b'\\q' + ALIGNMENTS[appearance.paragraph_alignment]
         updates.append((*envelope.span('paragraph'), replacement))
+    ink = None
     if appearance.text_rgb is not None:
-        palette = b'{\\colortbl;\\red%d\\green%d\\blue%d;}' % tuple(appearance.text_rgb)
+        # A shared palette gives the inline background commands their original indices.
+        colors = color_palette(envelope['palette']) if any(name == b'cb' for name, _, _ in color_tokens) else [None]
+        ink = color_index(colors, tuple(appearance.text_rgb))
+        palette = b'{\\colortbl;' + color_entries(colors[1:]) + b'}'
         after_fonts = envelope.end('fonts') + 1
         start, end = envelope.span('colors') if envelope['colors'] is not None else (after_fonts, after_fonts)
         updates.append((start, end, palette))
         body_start = envelope.start('body')
-        for start, end in color_tokens:
-            replacement = b'\\cf1 ' if body[end - 1:end] == b' ' else b'\\cf1'
+        foreground = [(start, end) for name, start, end in color_tokens if name == b'cf']
+        for start, end in foreground:
+            replacement = b'\\cf%d' % ink
+            if body[end - 1:end] == b' ':
+                replacement += b' '
             updates.append((body_start + start, body_start + end, replacement))
-        if not any(end <= runs[0].start for _, end in color_tokens):
+        if not any(end <= runs[0].start for _, end in foreground):
             first_text = body_start + runs[0].start
-            updates.append((first_text, first_text, b'\\cf1 '))
+            updates.append((first_text, first_text, b'\\cf%d ' % ink))
     candidate = replace_spans(raw, updates)
-    expected = [(run.text, replace(run.style, color=1) if appearance.text_rgb is not None else run.style,
+    expected = [(run.text, replace(run.style, color=ink) if ink is not None else run.style,
                  run.paragraph) for run in runs]
     readback = parse_rtf(candidate)[3]
     need(normalized((run.text, run.style, run.paragraph) for run in readback) == normalized(expected),
@@ -580,13 +751,34 @@ def describe_appearance(model, index, raw):
             'draws_background': bool(flags & 1)}
 
 
-def edit_archive(raw, graphic_id, edits, appearance=None, *, replacement_rtf=None):
-    need(not (appearance and appearance.font and any(fragment.font for edit in edits for fragment in edit.replace_with)),
-         'Choose whole-label or per-run font changes in one request')
-    need(not (appearance and appearance.text_rgb and any(fragment.text_rgb for edit in edits for fragment in edit.replace_with)),
-         'Choose whole-label or per-run foreground changes in one request')
+def make_label_model(model_id, graphic, rtf, frame, anchor, foreground, background, filled, *,
+                     owner=None, mutable_rtf=False):
+    x, y, width, height = frame
+    center_x = flt(x + width / 2, 'Label center x')
+    center_y = flt(y + height / 2, 'Label center y')
+    data_classes = [('NSMutableData', 0)] if mutable_rtf else []
+    encoded = obj([*data_classes, ('NSData', 0), ('NSObject', 0)],
+                  [('i', [len(rtf)]), (f'[{len(rtf)}c]', [writer.Array(rtf)])])
+    groups = [('i', [model_id]), ('f', [0.0]), ('f', [center_x]), ('f', [center_y]), ('i', [0]), ('i', [0])]
+    if graphic:
+        groups.append(('@', [None]))
+    groups.extend([('@', [encoded]), ('ffff', [x, y, width, height]), ('@', [owner]),
+                   ('iii', [anchor, 0, filled]), ('@', [foreground]), ('@', [background])])
+    return obj([('OTLabelModel', 1), ('OTGraphicModel', graphic), ('NSObject', 0)], groups)
+
+
+def edit_archive(raw, graphic_id, edits, appearance=None, *, replacement_rtf=None, font_samples=None):
+    if appearance is not None:
+        if appearance.font is not None:
+            need(not font_samples and not any(part.font for edit in edits for part in edit_formats(edit)),
+                 'Choose whole-label or per-run font changes in one request')
+        if appearance.text_rgb is not None:
+            need(not font_samples and not any(part.text_rgb for edit in edits for part in edit_formats(edit)),
+                 'Choose whole-label or per-run foreground changes in one request')
     root, version, model, index, original = label_record(raw, graphic_id)
-    styled = replacement_rtf if replacement_rtf is not None else (revise_rtf(original, edits) if edits else original)
+    styled = original if replacement_rtf is None else replacement_rtf
+    if edits:
+        styled = revise_rtf(styled, edits, font_samples)
     try:
         before_text = describe_rtf(original)
     except ValueError:
@@ -644,10 +836,7 @@ def add_imported_label(raw, rtf, frame, appearance):
     graphic = 0 if root.clazz.version == 1 else 1
     x, y, width, height = [flt(getattr(frame, key), 'Label frame') for key in ('x', 'y', 'width', 'height')]
     need(0 < width <= 100000 and 0 < height <= 100000, 'Label dimensions must remain in native frame bounds')
-    center = (flt(x + width / 2, 'Label center x'), flt(y + height / 2, 'Label center y'))
     rtf = edit_rtf_appearance(rtf, appearance) if appearance is not None else rtf
-    encoded = obj([('NSData', 0), ('NSObject', 0)],
-                  [('i', [len(rtf)]), (f'[{len(rtf)}c]', [writer.Array(rtf)])])
     anchor = ANCHORS[appearance.resize_anchor] if appearance and appearance.resize_anchor else 1
     description = describe_rtf(rtf)
     colors = {tuple(run.get('text_rgb', [0, 0, 0])) for run in description['runs']}
@@ -655,12 +844,8 @@ def add_imported_label(raw, rtf, frame, appearance):
         next(iter(colors)) if len(colors) == 1 else [0, 0, 0])
     background = appearance.background_rgb if appearance and appearance.background_rgb else [255, 255, 255]
     filled = int(bool(appearance and appearance.draws_background))
-    groups = [('i', [model_id]), ('f', [0.0]), ('f', [center[0]]), ('f', [center[1]]), ('i', [0]), ('i', [0])]
-    if graphic:
-        groups.append(('@', [None]))
-    groups.extend([('@', [encoded]), ('ffff', [x, y, width, height]), ('@', [None]), ('iii', [anchor, 0, filled]),
-                   ('@', [encode_native_color(foreground)]), ('@', [encode_native_color(background)])])
-    model = obj([('OTLabelModel', 1), ('OTGraphicModel', graphic), ('NSObject', 0)], groups)
+    model = make_label_model(model_id, graphic, rtf, (x, y, width, height), anchor,
+                             encode_native_color(foreground), encode_native_color(background), filled)
     new_array = writer.GenericArchivedObject(owner.value.clazz)
     writer.set_elements(new_array, [*items, model])
     owner.value = new_array
@@ -697,13 +882,53 @@ class RichLabels(ArchiveTools):
         except (ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_RTF_INVALID', str(exc)[:500]) from exc
 
+    def resolve_font_donors(self, args, source, raw):
+        inputs = {source: raw}
+        samples = {}
+        evidence = []
+        for edit in args.edits:
+            selection = edit.format_range
+            if selection is None or selection.font_from is None:
+                continue
+            donor = selection.font_from
+            spec = donor.worksheet if donor.worksheet is not None else args.worksheet
+            path = self.path(spec.path)
+            if path not in inputs:
+                _, inputs[path] = self.source(spec)
+            data = inputs[path]
+            if sha(data) != spec.sha256:
+                raise APIError('SOURCE_CHANGED', 'Font donor differs from its requested SHA-256')
+            _, _, _, _, rtf = label_record(data, donor.graphic_id)
+            runs = parse_rtf(rtf)[3]
+            need(donor.index < len(runs) and runs[donor.index].text == donor.expected_text,
+                 'The original font donor differs from the selected run and expected text')
+            style = runs[donor.index].style
+            envelope = DOCUMENT.fullmatch(rtf)
+            family, face = font_entries(envelope['fonts'])[style.font]
+            palette = color_palette(envelope['palette'])
+            # AppKit's pasteboard RTF writes an explicit zero spacing with both
+            # expansion values zero. Its reader restores automatic kerning.
+            sample_style = replace(style, kerning_twips=style.kerning_twips or None)
+            samples[edit.index] = FontSample(family, face, sample_style, palette[style.color],
+                                             palette[style.background])
+            evidence.append({
+                'target_run_index': edit.index, 'start': selection.start, 'end': selection.end,
+                'worksheet': spec.model_dump(), 'graphic_id': donor.graphic_id, 'donor_run_index': donor.index,
+                'rtf_sha256': sha(rtf),
+            })
+        inputs.pop(source)
+        return samples, inputs, evidence
+
     def edit(self, args):
         source, raw = self.source(args.worksheet)
         try:
-            output, report = edit_archive(raw, args.graphic_id, args.edits, args.appearance)
+            samples, inputs, donors = self.resolve_font_donors(args, source, raw)
+            output, report = edit_archive(raw, args.graphic_id, args.edits, args.appearance, font_samples=samples)
         except (ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_RTF_INVALID', str(exc)[:500]) from exc
-        return self.finish(source, raw, output, report, args)
+        if donors:
+            report['font_donors'] = donors
+        return self.finish(source, raw, output, report, args, additional_inputs=inputs)
 
     def import_rtf(self, args):
         source, raw = self.source(args.worksheet)
@@ -740,7 +965,7 @@ def tool_definitions(root):
     return [('opentrack_inspect_saved_worksheet_rich_label', 'Inspect native rich-text Label runs and appearance.',
              ReadLabel, api.inspect),
             ('opentrack_edit_saved_worksheet_rich_label', 'Edit native RTF0 paragraphs, run formatting, and '
-             'standalone Label alignment, foreground and background. Preserve other worksheet graphics.',
+             'standalone Label appearance. Format exact character ranges or paste style from a SHA-bound label run.',
              EditLabel, api.edit, False, False),
             ('opentrack_import_saved_worksheet_rich_label', 'Insert or replace a native editable standalone Label '
              'from an external RTF0 or reviewed ANSI RTF1 text file.',

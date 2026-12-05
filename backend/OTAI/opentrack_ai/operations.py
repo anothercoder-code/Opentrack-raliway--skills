@@ -3,7 +3,6 @@
 Serialization layouts follow the audited builder. Class-shape fixtures are a
 fallback for empty lists; their infrastructure is never copied into a network.
 """
-import copy
 from pathlib import Path
 
 from .archive import APIError,w,END_KINDS

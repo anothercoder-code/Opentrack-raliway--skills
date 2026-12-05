@@ -1,6 +1,5 @@
 """Read-only independent worksheet views over original-format archives."""
 import json
-from pathlib import Path
 
 from .archive import APIError,inside,page,w,END_KINDS
 from .editor import Editor

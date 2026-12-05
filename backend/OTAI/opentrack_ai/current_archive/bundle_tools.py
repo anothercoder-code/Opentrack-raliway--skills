@@ -1,6 +1,5 @@
 """Explicit-template Course/timetable creation into a fresh atomic catalog bundle."""
 import ctypes,errno,json,os,sys,uuid,stat
-from pathlib import Path
 from typing import Annotated,Literal
 from pydantic import Field,StrictStr,StrictInt,StrictBool,StrictFloat,model_validator
 from .tools import Input,PathText,ArchiveTools,sha

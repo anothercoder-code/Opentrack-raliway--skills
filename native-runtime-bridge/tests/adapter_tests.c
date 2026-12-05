@@ -37,6 +37,7 @@ struct MockObj {
     /* Doc fields */
     MockObj *doc_view;
     MockObj *graphic_array;
+    RbWorksheetGrid grid;
     char file_path[512];
     int dirty;
     int next_graphic_id;
@@ -73,6 +74,8 @@ struct MockObj {
     /* Route fields */
     MockObj *first_end;
     MockObj *last_end;
+    MockObj *graphic_view;
+    int is_selected;
 };
 
 static MockObj *g_pool_objs[2048];
@@ -88,6 +91,7 @@ static int g_mock_force_alert_on_open = 0;
 static int g_mock_force_exception = 0;
 static int g_mock_last_close_ask = -1;
 static int g_mock_last_reset_ask = -1;
+static const char *g_mock_last_detector_selector = NULL;
 static int g_mock_search_calls = 0;
 static int g_mock_fetch_calls = 0;
 static int g_mock_archive_calls = 0;
@@ -232,8 +236,8 @@ static void *__cdecl mock_send_impl(Id raw_obj, Sel raw_sel, unsigned a1, unsign
     if (strcmp(sel, "cString") == 0) return obj->text;
     if (strcmp(sel, "reason") == 0) return mock_str(obj->text);
     if (strcmp(sel, "delegate") == 0) return g_controller;
-    if (strcmp(sel, "count") == 0) return (void *)(ULONG_PTR)obj->count;
-    if (strcmp(sel, "objectAtIndex:") == 0) return (a1 < obj->count) ? obj->items[a1] : NULL;
+    if (strcmp(sel, "count") == 0 && (obj->kind == MK_ARRAY || obj->kind == MK_ROUTE)) return (void *)(ULONG_PTR)obj->count;
+    if (strcmp(sel, "objectAtIndex:") == 0 && obj->kind == MK_ARRAY) return (a1 < obj->count) ? obj->items[a1] : NULL;
     if (strcmp(sel, "addObject:") == 0) { arr_add(obj, (MockObj *)a1); return NULL; }
 
     /* OTController */
@@ -249,6 +253,7 @@ static void *__cdecl mock_send_impl(Id raw_obj, Sel raw_sel, unsigned a1, unsign
             doc->doc_view = mock_new(MK_DOCVIEW);
             doc->doc_view->owner_doc = doc;
             doc->graphic_array = mock_new(MK_ARRAY);
+            doc->graphic_view = mock_new(MK_ARRAY);
             doc->next_graphic_id = 100;
             strncpy_s(doc->file_path, sizeof(doc->file_path), path_s->text, _TRUNCATE);
             arr_add(g_doc_list, doc);
@@ -267,7 +272,9 @@ static void *__cdecl mock_send_impl(Id raw_obj, Sel raw_sel, unsigned a1, unsign
     if (obj->kind == MK_DOC) {
         if (strcmp(sel, "documentView") == 0) return obj->doc_view;
         if (strcmp(sel, "graphicArray") == 0) return obj->graphic_array;
+        if (strcmp(sel, "gridParams") == 0) return &obj->grid;
         if (strcmp(sel, "docFileName") == 0) return mock_str(obj->file_path);
+        if (strcmp(sel, "numberOfSelectedEnds") == 0) return NULL;
         if (strcmp(sel, "setDirty:") == 0) { obj->dirty = (int)(signed char)(a1 & 0xFF); return NULL; }
         if (strcmp(sel, "resetElementsOfArray:andCreateElementsForArray:askToReset:") == 0) {
             MockObj *elems = (MockObj *)a1;
@@ -286,6 +293,21 @@ static void *__cdecl mock_send_impl(Id raw_obj, Sel raw_sel, unsigned a1, unsign
             }
             return NULL;
         }
+        if (strcmp(sel, "placeInsulatedJointsForRouteReleaseGroups:") == 0 ||
+            strcmp(sel, "placeAxleCountersForRouteReleaseGroups:") == 0 ||
+            strcmp(sel, "adjustRouteReleaseGroupsBasedOnInsulatedJointsAndAxleCounters:") == 0) {
+            g_mock_last_detector_selector = sel;
+            return NULL;
+        }
+        return NULL;
+    }
+
+    if (obj->kind == MK_DOCVIEW && strcmp(sel, "grid:") == 0) {
+        const RbWorksheetGrid *grid = &obj->owner_doc->grid;
+        OtPoint *point = (OtPoint *)a1;
+        assert(grid->x > 0 && grid->y > 0);
+        point->x = (float)(floor(point->x / (double)grid->x + 0.5) * grid->x);
+        point->y = (float)(floor(point->y / (double)grid->y + 0.5) * grid->y);
         return NULL;
     }
 
@@ -294,6 +316,8 @@ static void *__cdecl mock_send_impl(Id raw_obj, Sel raw_sel, unsigned a1, unsign
     if (strcmp(sel, "isEndModel") == 0) return (void *)(obj->kind == MK_END ? 1 : 0);
     if (strcmp(sel, "isEdgeModel") == 0) return (void *)(obj->kind == MK_EDGE ? 1 : 0);
     if (strcmp(sel, "isElement") == 0) return (void *)(obj->kind == MK_ELEMENT ? 1 : 0);
+    if (strcmp(sel, "graphicView") == 0) return obj->graphic_view;
+    if (strcmp(sel, "isSelected") == 0) return (void *)(INT_PTR)obj->is_selected;
 
     /* OTEndModel */
     if (obj->kind == MK_END) {
@@ -302,6 +326,7 @@ static void *__cdecl mock_send_impl(Id raw_obj, Sel raw_sel, unsigned a1, unsign
             MockObj *dv = (MockObj *)a2;
             obj->loc = *loc;
             obj->owner_doc = dv->owner_doc;
+            obj->graphic_view = mock_new(MK_ARRAY);
             obj->id_num = obj->owner_doc->next_graphic_id++;
             obj->station_end_type = 1;
             obj->switch_default_pos = 1;
@@ -364,6 +389,7 @@ static void *__cdecl mock_send_impl(Id raw_obj, Sel raw_sel, unsigned a1, unsign
             obj->end1 = e1;
             obj->end2 = e2;
             obj->owner_doc = dv->owner_doc;
+            obj->graphic_view = mock_new(MK_ARRAY);
             obj->id_num = obj->owner_doc->next_graphic_id++;
             obj->length = 100;
             obj->equal_speed = 1;
@@ -443,6 +469,7 @@ static void *__cdecl mock_send_impl(Id raw_obj, Sel raw_sel, unsigned a1, unsign
         if (strcmp(sel, "initWithEnd:") == 0) {
             MockObj *e = (MockObj *)a1;
             obj->owner_doc = e->owner_doc;
+            obj->graphic_view = mock_new(MK_ARRAY);
             obj->id_num = obj->owner_doc->next_graphic_id++;
             obj->ends = mock_new(MK_ARRAY);
             arr_add(obj->ends, e);
@@ -526,6 +553,7 @@ static RbJsonValue *rpc_call(HANDLE pipe, const char *req_json)
     }
     resp[used] = 0;
     parsed = rb_json_parse(resp, used, err, sizeof(err));
+    if (!parsed) fprintf(stderr, "invalid RPC JSON (%s): %s\n", err, resp);
     assert(parsed != NULL);
     return parsed;
 }
@@ -600,7 +628,7 @@ static DWORD WINAPI client_test_thread(LPVOID unused)
                 "{\"id\":3,\"nonce\":\"%s\",\"op\":\"health\",\"params\":{}}", kTestNonce);
     r = rpc_call(pipe, req);
     assert(rb_json_as_bool(rb_json_get(r, "ok"), &ok) && ok);
-    assert(rb_json_as_int(rb_json_get(rb_json_get(r, "result"), "allowlisted_ops"), &val) && val == 16);
+    assert(rb_json_as_int(rb_json_get(rb_json_get(r, "result"), "allowlisted_ops"), &val) && (unsigned)val == rb_policy_allowlist_count());
     rb_json_free(r);
     ++g_client_tests_passed;
 
@@ -785,6 +813,20 @@ static DWORD WINAPI client_test_thread(LPVOID unused)
     r = rpc_call(pipe, req);
     assert(rb_json_as_bool(rb_json_get(r, "ok"), &ok) && ok);
     assert(g_mock_last_reset_ask == 0);
+    assert(rb_json_as_int(rb_json_get(rb_json_get(r, "result"), "reset_count"), &val) && val == 1);
+    assert(rb_json_get(rb_json_get(r, "result"), "selected_safety_elements_before")->count == 1);
+    assert(rb_json_get(rb_json_get(r, "result"), "safety_elements_after")->count > 0);
+    rb_json_free(r);
+    ++g_client_tests_passed;
+
+    /* 12b. Native bulk release-group detector command, no synthetic per-End writes */
+    _snprintf_s(req, sizeof(req), _TRUNCATE,
+                "{\"id\":231,\"nonce\":\"%s\",\"op\":\"release_group_detectors\",\"params\":{\"doc_handle\":%d,\"action\":\"derive_from_detectors\",\"expected_selected_graphic_ids\":[]}}",
+                kTestNonce, doc_h);
+    r = rpc_call(pipe, req);
+    assert(rb_json_as_bool(rb_json_get(r, "ok"), &ok) && ok);
+    assert(g_mock_last_detector_selector &&
+           strcmp(g_mock_last_detector_selector, "adjustRouteReleaseGroupsBasedOnInsulatedJointsAndAxleCounters:") == 0);
     rb_json_free(r);
     ++g_client_tests_passed;
 
@@ -857,6 +899,16 @@ static DWORD WINAPI client_test_thread(LPVOID unused)
     rb_json_free(r);
     ++g_client_tests_passed;
 
+    /* Reject an unbound OpenPowerNet attachment request before invoking original writers. */
+    _snprintf_s(req, sizeof(req), _TRUNCATE,
+                "{\"id\":31,\"nonce\":\"%s\",\"op\":\"native_opn_attachment_export\",\"params\":{}}",
+                kTestNonce);
+    r = rpc_call(pipe, req);
+    assert(rb_json_as_bool(rb_json_get(r, "ok"), &ok) && !ok);
+    assert(strcmp(rb_json_as_string(rb_json_get(rb_json_get(r, "error"), "code")), "INVALID_PARAMS") == 0);
+    rb_json_free(r);
+    ++g_client_tests_passed;
+
     CloseHandle(pipe);
     DeleteFileW(src_w);
     DeleteFileW(save_w);
@@ -915,6 +967,65 @@ static void assert_otd_loopback_only(void)
     assert(g_network_calls == 2);
 }
 
+static void assert_worksheet_alignment(void)
+{
+    MockObj *doc = mock_new(MK_DOC), *canvas = mock_new(MK_DOCVIEW);
+    RbWorksheetTransformSnapshot before = {0}, after;
+    OtPoint first = {-19.0f, 62.5f}, second = {-21.0f, -37.5f};
+    OtPoint targets[RB_MAX_BATCH_IDS];
+    unsigned i;
+    canvas->owner_doc = doc;
+    doc->grid.x = 40;
+    doc->grid.y = 25;
+    before.count = 2;
+    before.rows[0].model = mock_new(MK_ROUTE);
+    before.rows[0].location.origin = first;
+    before.rows[1].model = mock_new(MK_ROUTE);
+    before.rows[1].location.origin = second;
+
+    assert(worksheet_transform_alignment_targets(doc, canvas, NULL, &before, RB_TRANSFORM_ALIGN_ROW, targets));
+    assert(targets[0].x == -19.0f && targets[0].y == 62.5f);
+    assert(targets[1].x == -21.0f && targets[1].y == 62.5f);
+    assert(worksheet_transform_alignment_targets(doc, canvas, NULL, &before, RB_TRANSFORM_ALIGN_COLUMN, targets));
+    assert(targets[0].x == -19.0f && targets[0].y == 62.5f);
+    assert(targets[1].x == -19.0f && targets[1].y == -37.5f);
+    assert(worksheet_transform_alignment_targets(doc, canvas, NULL, &before, RB_TRANSFORM_SNAP_TO_GRID, targets));
+    assert(targets[0].x == 0.0f && targets[0].y == 75.0f);
+    assert(targets[1].x == -40.0f && targets[1].y == -25.0f);
+
+    after = before;
+    for (i = 0; i < after.count; ++i) after.rows[i].location.origin = targets[i];
+    assert(worksheet_transform_alignment_readback(&before, &after, targets));
+    after.rows[1].location.origin.x += 1.0f;
+    assert(!worksheet_transform_alignment_readback(&before, &after, targets));
+    doc->grid.x = 0;
+    assert(!worksheet_transform_alignment_targets(doc, canvas, NULL, &before, RB_TRANSFORM_SNAP_TO_GRID, targets));
+}
+
+static void assert_worksheet_picture_target(void)
+{
+    RbWorksheetTransformRow row = {0};
+    RbWorksheetCanvasRect target;
+    OtPoint original = {180.0f, 90.0f};
+    row.frame.x = -20.0f;
+    row.frame.y = 31.0f;
+    row.frame.width = 120.0f;
+    row.frame.height = 80.0f;
+    assert(worksheet_picture_target(RB_TRANSFORM_PICTURE_ORIGINAL_SIZE, &row, original, &target));
+    assert(target.x == -20.0f && target.y == 31.0f && target.width == 180.0f && target.height == 90.0f);
+    assert(worksheet_picture_target(RB_TRANSFORM_PICTURE_NATURAL_SIZE, &row, original, &target));
+    assert(target.width == 120.0f && target.height == 60.0f);
+    row.angle = 90.0f;
+    assert(worksheet_picture_target(RB_TRANSFORM_PICTURE_ORIGINAL_SIZE, &row, original, &target));
+    assert(target.width == 90.0f && target.height == 180.0f);
+    row.angle = 270.0f;
+    assert(worksheet_picture_target(RB_TRANSFORM_PICTURE_NATURAL_SIZE, &row, original, &target));
+    assert(target.x == -20.0f && target.y == 31.0f && target.width == 40.0f && target.height == 80.0f);
+    original.x = 0.0f;
+    assert(!worksheet_picture_target(RB_TRANSFORM_PICTURE_ORIGINAL_SIZE, &row, original, &target));
+    assert(!worksheet_picture_target(RB_TRANSFORM_PICTURE_NATURAL_SIZE, &row, original, &target));
+}
+
 int main(int argc, char **argv)
 {
     HANDLE client;
@@ -940,6 +1051,8 @@ int main(int argc, char **argv)
     }
 
     assert_otd_loopback_only();
+    assert_worksheet_alignment();
+    assert_worksheet_picture_target();
     assert(start_dispatch_and_pipe(kTestNonce));
     client = CreateThread(NULL, 0, client_test_thread, NULL, 0, NULL);
     assert(client != NULL);
@@ -950,8 +1063,8 @@ int main(int argc, char **argv)
     WaitForSingleObject(client, 10000);
     CloseHandle(client);
     rb_test_stop_pipe();
-    assert(g_client_tests_passed == 17);
-    printf("{\"adapter_tests\":%d,\"passed\":%d,\"mock_only\":true,\"original_pe_execution\":false,\"gui_acceptance\":false}\n",
-           g_client_tests_passed, g_client_tests_passed);
+    assert(g_client_tests_passed == 19);
+    printf("{\"adapter_tests\":%d,\"passed\":%d,\"allowlisted_ops\":%u,\"mock_only\":true,\"original_pe_execution\":false,\"gui_acceptance\":false}\n",
+           g_client_tests_passed, g_client_tests_passed, rb_policy_allowlist_count());
     return 0;
 }

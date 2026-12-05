@@ -13,7 +13,7 @@ class Save(Input):
     preview_only:StrictBool=True
     target_path:PathText|None=None
     @model_validator(mode='after')
-    def target(self):
+    def require_target_path(self):
         if not self.preview_only and self.target_path is None:raise ValueError('Saving requires an explicit fresh target_path')
         return self
 class TimeChanges(Input):

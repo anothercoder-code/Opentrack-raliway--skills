@@ -38,3 +38,15 @@ tables and colors. Review the full stock diff and binding validation, then save
 an isolated project as needed. Category policies do not automatically rewrite
 existing timetables; automatic default application and runtime dwell/performance
 behavior are separate work. No GUI or simulator is started.
+
+## 导出车种初始延误曲线
+
+`opentrack_export_category_initial_delay_plot` 使用 `source` 绑定
+`.trains` 文件和 SHA-256，`category` 指定车种名称。
+`axes: "time_by_cumulative_percent"` 使用 [%] 为横轴、[s] 为纵轴，每段按
+累计百分比输出两个点，纵轴取该段上限。
+`axes: "percent_by_time"` 使用 [s] 为横轴、[%] 为纵轴，每段的下限和上限
+各输出一个点，纵轴均为该段百分比。
+设置 `preview_only: false` 和新的 `target_path` 即保存
+`OT_Plot` 数据文件。输入是车种自身的已保存区间，采用原版 0x6ced40 的
+点序、轴标题和六位小数输出。文件头含 Skill 来源，原版曲线点列待对照验收。
