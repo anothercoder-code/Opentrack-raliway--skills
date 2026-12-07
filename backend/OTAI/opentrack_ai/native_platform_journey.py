@@ -26,7 +26,6 @@ from .current_archive.runfile_parameters import time_seconds
 from .current_archive.tools import Input, PathText
 from .current_archive.zero_operations.run_bundle import CATALOG_KEYS
 from .errors import APIError
-from .license_authorization import SoftwareAuthorizationError, require_authorization
 from .simulation_evidence import Control
 
 
@@ -256,7 +255,6 @@ def verify_visit(files, binding, course, target, offset, tolerance):
 class PlatformJourneyTools(EvaluateNativeRunTools):
     def prepare_journey(self, args):
         try:
-            require_authorization(self.root)
             self.path(args.project_directory)
             self.path(args.job_directory)
             control = Control(action='start', project_directory=args.project_directory, run_file=args.run_file,
@@ -280,15 +278,12 @@ class PlatformJourneyTools(EvaluateNativeRunTools):
                     'start_arguments': control.model_dump(mode='json', exclude_none=True),
                     'evidence_tool': 'opentrack_verify_native_platform_journey', 'evidence_arguments': checks,
                     'native_simulation_verified': False, 'gui_acceptance': False}
-        except SoftwareAuthorizationError as exc:
-            raise APIError(exc.code, str(exc)) from exc
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_PLATFORM_JOURNEY_PREPARE', 'Could not prepare the intermediate platform journey',
                            str(exc)[:500]) from exc
 
     def verify_journey(self, args):
         try:
-            require_authorization(self.root)
             evidence_path = self.path(args.evidence_directory)
             if not evidence_path.exists():
                 return {'state': 'not_run', 'verified': False, 'reason': 'No original job evidence directory exists'}
@@ -344,8 +339,6 @@ class PlatformJourneyTools(EvaluateNativeRunTools):
                     'provenance': provenance, 'errors': evaluation['errors'],
                     'input_sha256': args.effective_input_sha256, 'output_sha256': {**evaluation['output_sha256'], **files.hashes},
                     'gui_acceptance': False}
-        except SoftwareAuthorizationError as exc:
-            raise APIError(exc.code, str(exc)) from exc
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_PLATFORM_JOURNEY_READBACK', 'Could not read back the original platform journey',
                            str(exc)[:500]) from exc

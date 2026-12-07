@@ -8,7 +8,6 @@ from .current_archive.native_otd_reservation_effect import (
     CompareNativeOTDReservationEffect, NativeOTDReservationEffectTools,
 )
 from .errors import APIError
-from .license_authorization import SoftwareAuthorizationError, require_authorization
 from .native_experiments import descriptor_sha256
 from .simulation_evidence import Control, Empty, EvidenceError
 
@@ -33,10 +32,7 @@ class NativeExperimentProgressTools:
 
     def progress(self, args):
         try:
-            require_authorization(self.root)
             return self._progress(args.prepared)
-        except SoftwareAuthorizationError as exc:
-            raise EvidenceError(exc.code, str(exc)) from exc
         except READ_ERRORS as exc:
             raise EvidenceError('NATIVE_EXPERIMENT_PLAN_REJECTED', str(exc)[:600]) from exc
 

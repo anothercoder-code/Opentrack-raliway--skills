@@ -88,13 +88,11 @@ files do not establish that the original
 process loaded it. Native diagram export is a distinct, bounded original-runtime
 workflow with its own fingerprint, ABI, main-thread and saving-edition guards;
 read [native running diagrams](native-running-diagram.md) before any invocation.
-After the software-authorization prerequisite has been met, if other dependencies
-or native resources are absent, finish only the inspection/preparation whose own
-inputs are available and state the exact missing prerequisite. Before software
-authorization, restrict work to the allowed metadata/help or Skill maintenance. Do not fake
-hashes, silently use old local installations or relabel preview output as a saved
-project. Workflow routing starts in [SKILL.md](../SKILL.md).
+If other dependencies or native resources are absent, finish only the
+inspection/preparation whose own inputs are available and state the exact
+missing prerequisite. Do not fake hashes, silently use old local installations
+or relabel preview output as a saved project. Workflow routing starts in [SKILL.md](../SKILL.md).
 
-## 软件授权
+## 许可说明
 
-安装 Skill 不授予 OpenTrack 许可。开始任何铁路业务前，先按[完整版软件授权](software-authorization.md)确认并记录用户的有效完整授权；没有确认不能继续生成、读改工程、仿真、导出或指导同等操作。
+安装 Skill 不授予 OpenTrack 商业软件许可；运行原版工作流需自备可用的 OpenTrack 1.7 安装。

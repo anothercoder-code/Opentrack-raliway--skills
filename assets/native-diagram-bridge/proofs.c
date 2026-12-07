@@ -28,18 +28,3 @@ done:
     if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
     return ok;
 }
-
-/* The record is a previously validated user attestation, not a vendor licence.
- * A changed/revoked/deleted record or a bound expiry invalidates this job. */
-int verify_software_authorization(void)
-{
-    if (AUTHORIZATION_EXPIRES_UNIX != 0ULL) {
-        FILETIME value; ULARGE_INTEGER ticks; unsigned long long seconds;
-        GetSystemTimeAsFileTime(&value);
-        ticks.LowPart=value.dwLowDateTime; ticks.HighPart=value.dwHighDateTime;
-        seconds=ticks.QuadPart/10000000ULL;
-        if(seconds<11644473600ULL ||
-           seconds-11644473600ULL>=AUTHORIZATION_EXPIRES_UNIX) return 0;
-    }
-    return verify_sha256(AUTHORIZATION_RECORD_W,AUTHORIZATION_RECORD_SHA);
-}

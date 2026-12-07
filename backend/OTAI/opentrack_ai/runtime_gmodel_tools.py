@@ -13,7 +13,7 @@ from .current_archive import catalogs, route_factory, writer
 from .current_archive.infrastructure_railml import archive_list, finite, gmodel_graph
 from .current_archive.native_archive_readback import native_graph_fingerprint
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .native_execution import read_bounded
 from .runtime_throat_tools import _archive_path, _digest, _load_bridge
 
@@ -163,7 +163,6 @@ def _matches_gmodel_reopen(saved_root, reopened_root, gmodel_document, gmodel_gr
 def _import(root, args):
     if sys.platform != 'win32':
         raise APIError('NATIVE_GMODEL_UNAVAILABLE', 'Original GModel import requires Windows')
-    require_authorization(root)
     source = _source_gmodel(args.source_gmodel)
     output = _archive_path(args.output_archive)
     if (output.exists() or not output.parent.is_dir() or

@@ -23,7 +23,6 @@ from .current_archive.stock_operations import CATEGORY_LAYOUT
 from .current_archive.tools import Input, PathText
 from .current_archive.zero_operations.run_bundle import CATALOG_KEYS
 from .errors import APIError
-from .license_authorization import SoftwareAuthorizationError, require_authorization
 from .native_validation_queue import frozen_catalogs, frozen_project
 from .simulation_evidence import Control
 
@@ -192,7 +191,6 @@ def comparison_key(members, relocation, run_file, verified_port_keys):
 class TurnroundTrialTools(EvaluateNativeRunTools):
     def prepare_trials(self, args):
         try:
-            require_authorization(self.root)
             parent = self.path(args.job_directory)
             native.require(not parent.exists(), 'Select a fresh parent for the isolated original runs')
             sources = [('linked', args.linked)]
@@ -230,15 +228,12 @@ class TurnroundTrialTools(EvaluateNativeRunTools):
                     'evidence_tool': 'opentrack_verify_prepared_native_turnround_trials',
                     'evidence_arguments': {'cases': [case['check'] for case in cases]},
                     'isolated_connection_control_prepared': bool(keys), 'native_simulation_verified': False}
-        except SoftwareAuthorizationError as exc:
-            raise APIError(exc.code, str(exc)) from exc
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_TURNROUND_TRIAL_PREPARE', 'Could not prepare the saved turnround chain',
                            str(exc)[:500]) from exc
 
     def verify_trials(self, args):
         try:
-            require_authorization(self.root)
             reports, keys = [], []
             for case in args.cases:
                 spec = case.verification
@@ -286,8 +281,6 @@ class TurnroundTrialTools(EvaluateNativeRunTools):
             native.require(len(keys) < 2 or pair_bound, 'The launched cases do not isolate the reviewed endpoint connections')
             return {'verified': all(row['verified'] for row in reports), 'cases': reports,
                     'isolated_connection_control_verified': pair_bound and all(row['verified'] for row in reports)}
-        except SoftwareAuthorizationError as exc:
-            raise APIError(exc.code, str(exc)) from exc
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_TURNROUND_TRIAL_READBACK', 'Could not read back the prepared turnround trials',
                            str(exc)[:500]) from exc

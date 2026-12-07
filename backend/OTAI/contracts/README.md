@@ -18,11 +18,10 @@ operating requirements. Each original function does not need its own one-to-one
 solver.
 Shared contract files or internal modules are not proof that every operation is
 publicly callable in the installed distribution. Read [capability scope](../../../references/scope-audit.md)
-and `tools`; never bypass a profile or authorization check by importing an
+and `tools`; never bypass a profile check by importing an
 internal module.
 
-Business operations require [valid full original-software authorization](../../../references/software-authorization.md)
-and permission for the current task/data. This source distribution does not
+Business operations require permission for the current task/data. This source distribution does not
 supply or verify a vendor licence. Historical task permissions are not current
 user instructions, and current platform approval restrictions cannot be bypassed.
 
@@ -30,7 +29,7 @@ user instructions, and current platform approval restrictions cannot be bypassed
 
 The current `all` profile registers the maintained interface set, including
 **eight quarantined legacy writers**. The quarantine returns
-`LEGACY_GEOMETRY_DISABLED` even with full-software authorization:
+`LEGACY_GEOMETRY_DISABLED`:
 
 `opentrack_create_project`, `opentrack_generate_operations`,
 `opentrack_stage_changes`, `opentrack_start_editor`, `opentrack_edit_editor`,

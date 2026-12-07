@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
-from datetime import datetime, timezone
 from hashlib import file_digest
 import json
 import os
@@ -1780,20 +1779,20 @@ class RuntimeBridgeClient:
         })
 
 
-def _import_license_authorization():
+def _import_path_safety():
     try:
-        from opentrack_ai import license_authorization  # type: ignore
-        return license_authorization
+        from opentrack_ai import path_safety  # type: ignore
+        return path_safety
     except ImportError:
         backend_root = Path(__file__).resolve().parents[3] / "backend" / "OTAI"
         if backend_root.is_dir() and str(backend_root) not in sys.path:
             sys.path.insert(0, str(backend_root))
-        from opentrack_ai import license_authorization  # type: ignore
-        return license_authorization
+        from opentrack_ai import path_safety  # type: ignore
+        return path_safety
 
 
 class RuntimeBridgeSession:
-    """Context manager for an explicitly authorized fresh child OpenTrack.exe bridge session."""
+    """Context manager for a fresh child OpenTrack.exe bridge session."""
 
     def __init__(
         self,
@@ -1801,7 +1800,6 @@ class RuntimeBridgeSession:
         stock_opentrack_exe: str | Path,
         *,
         data_root: str | Path | None = None,
-        authorization_file: str | Path | None = None,
         connect_timeout_s: float = 15.0,
         observe_runfile: str | Path | None = None,
         observe_otd: tuple[int, int] | None = None,
@@ -1818,7 +1816,6 @@ class RuntimeBridgeSession:
         self.launcher_exe = Path(launcher_exe)
         self.stock_opentrack_exe = Path(stock_opentrack_exe)
         self.data_root = Path(data_root) if data_root is not None else None
-        self.authorization_file = Path(authorization_file) if authorization_file is not None else None
         self.connect_timeout_s = connect_timeout_s
         self.observe_runfile = Path(observe_runfile) if observe_runfile is not None else None
         if type(gui_run) is not bool or gui_run and (self.observe_runfile is None or observe_otd is not None):
@@ -1884,93 +1881,10 @@ class RuntimeBridgeSession:
         self.session_info: dict[str, Any] | None = None
         self.preference_projection_cleanup: dict[str, str] = {}
 
-    def _validate_custom_authorization_file(self, auth_mod: Any, auth_path: Path) -> None:
-        if not auth_mod.plain_path(auth_path):
-            raise BridgeError("SOFTWARE_AUTHORIZATION_REQUIRED", f"Authorization path is symlink/reparse: {auth_path}")
-        if not auth_path.is_file() or auth_path.stat().st_size > auth_mod.MAX_RECORD_BYTES:
-            raise BridgeError("SOFTWARE_AUTHORIZATION_REQUIRED", f"Authorization attestation missing or invalid: {auth_path}")
-        try:
-            raw = auth_path.read_bytes()
-            if len(raw) > auth_mod.MAX_RECORD_BYTES:
-                raise ValueError("record_too_large")
-            data = json.loads(raw.decode("utf-8"))
-        except (OSError, ValueError, UnicodeError) as exc:
-            raise BridgeError("SOFTWARE_AUTHORIZATION_REQUIRED", f"Authorization attestation unreadable: {auth_path}") from exc
-        expected = {
-            "schema": auth_mod.SCHEMA,
-            "software": "OpenTrack",
-            "entitlement": "full",
-            "confirmed_full_license": True,
-            "declared_by": "user",
-            "status": "active",
-        }
-        if (
-            not isinstance(data, dict)
-            or not auth_mod.FIELDS <= set(data)
-            or (set(data) - auth_mod.FIELDS - {"expires_at"})
-            or any(
-                data.get(key) != val or (key == "confirmed_full_license" and type(data.get(key)) is not bool)
-                for key, val in expected.items()
-            )
-        ):
-            raise BridgeError(
-                "SOFTWARE_AUTHORIZATION_REQUIRED",
-                "Authorization file does not attest an active confirmed full OpenTrack license.",
-            )
-        for key, limit in (("user_statement", 4000), ("user_scope", 500), ("purpose", 1000)):
-            val = data.get(key)
-            if not isinstance(val, str) or not val.strip() or len(val) > limit:
-                raise BridgeError("SOFTWARE_AUTHORIZATION_REQUIRED", f"Authorization field invalid: {key}")
-        try:
-            confirmed_at = datetime.fromisoformat(data["confirmed_at"])
-            if confirmed_at.tzinfo is None:
-                raise ValueError("timezone required")
-        except (ValueError, TypeError) as exc:
-            raise BridgeError("SOFTWARE_AUTHORIZATION_REQUIRED", "Authorization confirmed_at invalid") from exc
-        if "expires_at" in data:
-            try:
-                expires = datetime.fromisoformat(data["expires_at"])
-                if expires.tzinfo is None:
-                    raise ValueError("timezone required")
-                expires = expires.astimezone(timezone.utc)
-            except (ValueError, TypeError) as exc:
-                raise BridgeError("SOFTWARE_AUTHORIZATION_REQUIRED", "Authorization expires_at invalid") from exc
-            if expires <= datetime.now(timezone.utc):
-                raise BridgeError("SOFTWARE_AUTHORIZATION_REQUIRED", "Authorization attestation expired")
-
-    def _require_software_authorization(self) -> None:
-        auth_mod = _import_license_authorization()
-        if self.data_root is not None:
-            root = self.data_root
-        elif self.authorization_file is not None:
-            if (
-                self.authorization_file.name == "software-authorization.json"
-                and self.authorization_file.parent.name.upper() == "OTAI"
-            ):
-                root = self.authorization_file.parent.parent
-            else:
-                self._validate_custom_authorization_file(auth_mod, self.authorization_file)
-                return
-        else:
-            env_root = os.environ.get("OTAI_DATA_ROOT", "").strip()
-            if not env_root:
-                raise BridgeError(
-                    "SOFTWARE_AUTHORIZATION_REQUIRED",
-                    "Provide data_root, authorization_file, or OTAI_DATA_ROOT pointing to a confirmed software-authorization.json.",
-                )
-            root = Path(env_root)
-        try:
-            auth_mod.require_authorization(root)
-        except auth_mod.SoftwareAuthorizationError as exc:
-            raise BridgeError(
-                "SOFTWARE_AUTHORIZATION_REQUIRED",
-                f"{exc} ({exc.details.get('reason', 'invalid')})",
-            ) from exc
-
     def _validated_observe_runfile(self) -> str:
         from opentrack_ai import native_execution as native
 
-        auth_mod = _import_license_authorization()
+        path_safety = _import_path_safety()
         runfile = self.observe_runfile
         try:
             native.require(self.data_root is not None and runfile is not None,
@@ -1979,7 +1893,7 @@ class RuntimeBridgeSession:
             workspace = native.child_path(root, 'OTAI/workspaces')
             absolute = runfile.as_posix()
             native.require(runfile.is_absolute() and runfile.resolve(strict=True) == runfile
-                           and runfile.is_relative_to(workspace) and auth_mod.plain_path(runfile)
+                           and runfile.is_relative_to(workspace) and path_safety.plain_path(runfile)
                            and runfile.suffix == '.run' and len(absolute) <= 1000 and '=' not in absolute,
                            'Use a canonical local ASCII .run path in an isolated native job')
             native.require(native.run_bundle.root_path(absolute, 'windows') == absolute,
@@ -2016,7 +1930,6 @@ class RuntimeBridgeSession:
             raise BridgeError('OBSERVATION_RUNFILE_REJECTED', str(exc)[:300]) from exc
 
     def __enter__(self) -> RuntimeBridgeClient:
-        self._require_software_authorization()
         self.child_exit_code = None
         environment = None
         if self.isolated_defaults_path is not None:

@@ -34,10 +34,8 @@ def object_id(obj):return text(obj) if w.kind(obj)=='NSString' else text(obj.con
 
 
 def main():
-    from opentrack_ai.license_authorization import require_authorization
     if AUTHORIZATION_ROOT is None:
         raise ValueError("Use the authorized native_diagram.py project-h2 entry")
-    require_authorization(AUTHORIZATION_ROOT)
     assert not OUTPUT.exists(),'Do not overwrite an already reviewed candidate'
     raw=SOURCE.read_bytes();assert sha(raw)==SOURCE_SHA
     captured,_=w.load_next_compatible(raw)

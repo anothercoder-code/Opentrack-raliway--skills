@@ -8,7 +8,6 @@ import sys
 from time import monotonic, monotonic_ns, sleep
 
 from . import native_execution as native
-from .license_authorization import require_authorization
 from .native_otd import OTDProtocolError, ROUTE_COMMANDS
 from .native_otd_bootstrap import OTDLaunchSettings, wait_for_otd_ready
 from .native_otd_callbacks import CallbackCapture
@@ -186,7 +185,6 @@ def _dispatch(soap, simulation, routes, case, transcript, callbacks):
 
 def run_diamond_trial(data_root, candidate_file, trial_directory, case, settings):
     root = Path(data_root).resolve(strict=True)
-    require_authorization(root)
     binding = load_diamond_candidate(root, Path(candidate_file))
     routes = binding['routes']
     trial = native.child_path(root, Path(trial_directory).as_posix())

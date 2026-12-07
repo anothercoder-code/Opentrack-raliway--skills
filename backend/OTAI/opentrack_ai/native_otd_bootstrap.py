@@ -7,7 +7,6 @@ from pathlib import Path
 import subprocess
 from time import monotonic, sleep
 
-from .license_authorization import require_authorization
 from .native_otd import OTDClient, OTDProtocolError
 
 
@@ -74,7 +73,6 @@ def wait_for_otd_ready(
     """Wait for the owned process's loopback-only listener and verify the stock SOAP handshake."""
     if os.name != "nt":
         raise OTDProtocolError("The original OTD launcher requires Windows")
-    require_authorization(data_root)
     if type(wait_s) not in (int, float) or not 0 < wait_s <= 60:
         raise ValueError("Set a positive OTD startup deadline of at most 60 seconds")
     client = OTDClient(data_root, settings.server_port, original_pid, isolated_test_network=True)

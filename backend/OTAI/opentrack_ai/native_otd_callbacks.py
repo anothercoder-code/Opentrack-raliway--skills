@@ -11,7 +11,6 @@ import re
 from threading import Lock, Thread
 from time import monotonic, monotonic_ns
 
-from .license_authorization import require_authorization
 from .native_otd import OTDProtocolError, _LOOPBACK, _RESPONSE_LIMIT, _identifier, _soap_element
 
 
@@ -133,7 +132,6 @@ class CallbackCapture:
         self._started = None
 
     def __enter__(self):
-        require_authorization(self.root)
         if self._server is not None or self._started is not None:
             raise RuntimeError('Callback capture is single-use')
         server = _CallbackServer((_LOOPBACK, self.port), _CallbackHandler)
@@ -212,7 +210,6 @@ class CallbackCapture:
 
 def record_callbacks(data_root, output_path, port, duration_s, maximum_events):
     root = Path(data_root).resolve(strict=True)
-    require_authorization(root)
     selected = Path(output_path)
     target = selected if selected.is_absolute() else root / selected
     if not target.resolve().is_relative_to(root) or target.suffix.lower() != '.json' or target.exists():

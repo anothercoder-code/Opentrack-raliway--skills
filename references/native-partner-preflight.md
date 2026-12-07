@@ -4,7 +4,7 @@
 
 ## 本机观察
 
-- Windows 卸载清单列出 OpenTrack 1.7。`OpenTrack.app\OpenTrack.exe` 的 SHA-256 为 `f1274d5c03ac7fe07196c999eb088e6de7414a1da55b0276d3956513c866f104`，与当前已审原版对应。`OTAI\software-authorization.json` 记录 OpenTrack 为 `full`、`active`，已确认一般完整版授权。该记录没有 PSM 对端、OpenPowerNet 或 PULS 的独立权属或许可信息。
+- Windows 卸载清单列出 OpenTrack 1.7。`OpenTrack.app\OpenTrack.exe` 的 SHA-256 为 `f1274d5c03ac7fe07196c999eb088e6de7414a1da55b0276d3956513c866f104`，与当前已审原版对应。工作区中没有 PSM 对端、OpenPowerNet 或 PULS 的独立权属或许可信息。
 - 在普通卸载项、Program Files 顶层厂商目录，以及工作区的 `integrations`、`OTAI\workspaces`、`skills`、`OTData`、`OTProjects` 中，按伙伴名称未发现可确认身份的对端安装包、执行文件、原生伙伴工程或双端验收记录。原版应用目录命中的是自带 `OTPSMController.nib`。其对象资源哈希与 [GUI 静态控件清单](coverage/ui-control-inventory.json) 一致。搜索覆盖上述路径和命名范围，其他位置的安装或远端伙伴状态仍未知。
 - 用户目录与工作区中的两个 `Library\OpenTrack\OpenTrack.pref` 都可读。针对原版已识别的 `OT_PSMHostName`、`OT_PSMPSCHostName`、`OT_PSMUsePSC`、`OT_PulsHostName`、`OT_PulsUsePuls` 等键，原始字节及 UTF-16 扫描均无匹配。该结果只说明这两份文件没有直接可识别键。用户级 NeXT 注册表分支读取受限，当前启用状态与实际对端绑定无法从此次预检得出。
 

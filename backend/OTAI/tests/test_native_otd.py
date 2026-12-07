@@ -61,7 +61,6 @@ def server(tmp_path, monkeypatch):
             self.sock = Socket(sent, *responses.pop(0))
 
     monkeypatch.setattr(native_otd, 'HTTPConnection', Connection)
-    monkeypatch.setattr(native_otd, 'require_authorization', lambda root: checks.append(root))
     monkeypatch.setattr(native_otd, '_verify_scoped_listener', lambda *scope: checks.append(scope))
     return native_otd.OTDClient(tmp_path, 9002, 3141, True), requests, responses, checks
 
@@ -98,7 +97,7 @@ def test_exact_typed_status_requests_support_native_record_and_plain_soap(server
     assert watchdog.tag == 'getLifeRequest'
     assert watchdog[0].tag == 'Watchdog'
     assert watchdog[0].attrib == {'value': '18'}
-    assert checks == [client.data_root, (client.port, client.process_id)] * 2
+    assert checks == [(client.port, client.process_id)] * 2
 
 
 def test_pause_and_step_return_transport_acknowledgement(server):

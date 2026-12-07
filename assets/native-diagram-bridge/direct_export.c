@@ -149,10 +149,6 @@ static void load_action(void *context)
     unsigned i;
 #endif
     (void)context;
-    g_stage = "full-user-software-authorization-before-load";
-    if(!verify_software_authorization()) {
-        fail("full-software-authorization-record-missing-or-changed"); return;
-    }
     g_stage = "native-license-before-load";
     if (!license_allows(nr_app())) { fail("original-version-disallows-saving"); return; }
     g_stage = "native-open-document";
@@ -251,10 +247,6 @@ static void export_action(void *context)
     unsigned i,n;
 #endif
     (void)context;
-    g_stage = "full-user-software-authorization-before-export";
-    if(!verify_software_authorization()) {
-        fail("full-software-authorization-record-missing-or-changed"); return;
-    }
     g_stage = "native-license-before-export";
     if (!license_allows(nr_app())) { fail("original-version-disallows-saving"); return; }
     if (GetFileAttributesA(EPS_A) != INVALID_FILE_ATTRIBUTES || GetFileAttributesA(TIFF_A) != INVALID_FILE_ATTRIBUTES ||
@@ -358,9 +350,6 @@ static DWORD WINAPI bootstrap(void *module)
     swprintf_s(name,128,OWNED_EVENT,GetCurrentProcessId()); owned=OpenEventW(SYNCHRONIZE,FALSE,name);
     if (!owned || WaitForSingleObject(owned,0) != WAIT_OBJECT_0) { if(owned)CloseHandle(owned); fail("no-owned-child-launch-authorization-event"); return 0; }
     CloseHandle(owned);
-    if(!verify_software_authorization()) {
-        fail("full-software-authorization-record-missing-or-changed"); return 0;
-    }
     n=GetModuleFileNameW(NULL,path,1100);
     if (!n || n>=1100 || _wcsicmp(path,ORIGINAL_EXE_W) || !verify_sha256(path,ORIGINAL_SHA) || !verify_sha256(INPUT_W,INPUT_SHA)) {
         fail("exact-original-or-input-SHA-guard-failed"); return 0;

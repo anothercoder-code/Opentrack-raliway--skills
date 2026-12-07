@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from ..errors import APIError
-from ..license_authorization import plain_path
+from ..path_safety import plain_path
 from ..native_execution import native_lock, process_is_open
 from ..runtime_throat_tools import _archive_path, _load_bridge
 from . import route_factory, writer

@@ -168,8 +168,7 @@ selected-object lifetime separately. The current distribution is source-only;
 it does not include a prebuilt guard EXE/DLL or route to an old installation.
 The historical launcher design used strict PE checks and a fresh owned child,
 not an old PID, but it has no current original-runtime acceptance. Any future
-build/invocation needs the software-authorization prerequisite and its own
-reviewed runtime checks; `runtime_verified=false`.
+build/invocation needs its own reviewed runtime checks; `runtime_verified=false`.
 
 For the stock1.7 reader, importing the same catalog path can skip a catalog
 reload. Opening an already-open document can only focus its existing object,

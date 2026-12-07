@@ -28,7 +28,6 @@ from .current_archive.runfile_parameters import edit_runfile
 from .current_archive.shunting_workflow.core import plan_connections
 from .current_archive.tools import Input, PathText, sha
 from .errors import APIError
-from .license_authorization import SoftwareAuthorizationError, require_authorization
 
 
 PREPARE_TOOL = 'opentrack_prepare_native_double_track_split'
@@ -338,13 +337,10 @@ class NativeDoubleTrackSplitTools(EvaluateNativeRunTools):
     def prepare(self, args):
         try:
             return self.prepare_candidate(args)
-        except SoftwareAuthorizationError as exc:
-            raise APIError('SOFTWARE_AUTHORIZATION_REQUIRED', str(exc)) from exc
         except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_DOUBLE_TRACK_SPLIT_PREPARE', 'Could not prepare isolated split evidence', str(exc)[:500]) from exc
 
     def prepare_candidate(self, args):
-        require_authorization(self.root)
         source, target, job = [native.child_path(self.root, self.path(item).relative_to(self.root).as_posix())
                                for item in (args.project_directory, args.target_directory, args.job_directory)]
         for left, right in ((source, target), (source, job), (target, job)):
@@ -408,7 +404,6 @@ class NativeDoubleTrackSplitTools(EvaluateNativeRunTools):
 
     def verify(self, args):
         try:
-            require_authorization(self.root)
             selected = self.path(args.job_directory)
             if not selected.exists():
                 return {'state': 'not_run', 'native_double_track_split_verified': False}
@@ -462,8 +457,6 @@ class NativeDoubleTrackSplitTools(EvaluateNativeRunTools):
                         row.get('body_occupation', {}).get('rear_exclusive_handover_verified', False) for row in observed),
                     'vehicle_identity_telemetry_observed': False, 'source': run.provenance,
                     'original_output_sha256': {**run.receipt['output_sha256'], **run.files.hashes}}
-        except SoftwareAuthorizationError as exc:
-            raise APIError(exc.code, str(exc)) from exc
         except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_DOUBLE_TRACK_SPLIT_INVALID', 'Could not corroborate two original split movements',
                            str(exc)[:500]) from exc

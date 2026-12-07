@@ -20,7 +20,7 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field
 
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .native_execution import (
     capture_source,
     digest as native_digest,
@@ -151,7 +151,6 @@ def resolve_fresh_dir(root: Path, raw: str, *, field_name: str = "target_directo
 def authorized_bridge(root: Path):
     if sys.platform != "win32":
         raise APIError("NATIVE_BRIDGE_UNAVAILABLE", "Live native bridge tools require Windows with stock OpenTrack 1.7.")
-    require_authorization(root)
     bridge_root = Path(__file__).resolve().parents[3] / "native-runtime-bridge"
     launcher = bridge_root / "out" / "ot-runtime-bridge.exe"
     stock = Path(root) / "OpenTrack.app" / "OpenTrack.exe"

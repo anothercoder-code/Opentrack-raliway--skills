@@ -1,7 +1,5 @@
 # Three-horizontal / three-vertical native payload compiler
 
-Before any railway business command, complete [full original-software authorization](software-authorization.md); metadata/help alone may be used while unconfirmed.
-
 `../scripts/grid_generation.py` creates an explicit geometry and operational-data
 plan, **not a simulation**. It uses the actual `opentrack_ai/models.py` Pydantic
 contracts without importing unavailable native/archive dependencies. This is

@@ -18,7 +18,6 @@ from .current_archive import dispatching_rules_otd as otd
 from .current_archive.prepare_contract import auxiliary, preflight
 from .current_archive.project_workflow.relocation import relocate_project
 from .current_archive.zero_operations import run_bundle
-from .license_authorization import require_authorization
 
 
 STOCK_EXE_SHA = 'f1274d5c03ac7fe07196c999eb088e6de7414a1da55b0276d3956513c866f104'
@@ -435,7 +434,6 @@ def plan_start(root, args):
 
 def start(root, args):
     require(sys.platform == 'win32', 'Original OpenTrack job control requires Windows')
-    require_authorization(root)
     plan = plan_start(root, args)
     job, request = plan.job, plan.request
     if uses_native_gui_settings(request):
@@ -467,7 +465,6 @@ def start(root, args):
 
 def job_control(root, args):
     require(sys.platform == 'win32', 'Original OpenTrack job control requires Windows')
-    require_authorization(root)
     job = child_path(root, args.job_directory)
     require(child_path(job, 'submission.json').is_file(), 'No submitted native job at the selected path')
     state = read_json(child_path(job, 'state.json'))
@@ -586,7 +583,7 @@ def uses_native_gui_settings(request):
 
 def gui_job_bridge():
     from .runtime_throat_tools import _load_bridge
-    from .license_authorization import plain_path
+    from .path_safety import plain_path
 
     bridge_root = Path(__file__).resolve().parents[3] / 'native-runtime-bridge'
     launcher = bridge_root / 'out' / 'ot-runtime-bridge.exe'
@@ -773,7 +770,6 @@ def worker(root, job_name):
                                         'native_simulation_verified': False, **details})
 
     try:
-        require_authorization(root)
         request = read_json(job / 'request.json')
         source = child_path(root, request['project_directory'])
         exe = child_path(root, request['executable'])

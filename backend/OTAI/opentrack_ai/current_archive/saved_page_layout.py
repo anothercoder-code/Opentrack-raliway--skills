@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StrictBool, StrictFloat, StrictInt, StrictStr, model_validator
 
 from ..errors import APIError
-from ..license_authorization import plain_path
+from ..path_safety import plain_path
 from . import writer
 from .bundle_tools import Source
 from .multi_document.core import layout, need

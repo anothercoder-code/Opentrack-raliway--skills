@@ -87,32 +87,6 @@ def subprocess_environment(env=None):
 
 
 
-class SoftwareAuthorizationBoundary(ValueError):
-    def __init__(self,error):
-        super().__init__(error['message']);self.error=error
-
-def licensing_module(entry):
-    """Refuse an older same-protocol backend without the mandatory gate."""
-    folder=Path(entry).parent/'opentrack_ai'
-    try:
-        contract=json.loads((folder/'license_authorization_contract.json').read_text('utf-8'))
-        if (contract.get('schema')!='opentrack-software-authorization-gate/1'
-                or contract.get('authorization_gate_revision')!='full-license-attestation-1'
-                or contract.get('required_original_license')!='full'):
-            raise ValueError('Mismatched gate contract')
-        import importlib.util
-        spec=importlib.util.spec_from_file_location('paired_skill_software_authorization',folder/'license_authorization.py')
-        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-        if (module.AUTHORIZATION_GATE_REVISION!='full-license-attestation-1'
-                or module.REQUIRED_ORIGINAL_LICENSE!='full'):
-            raise ValueError('Mismatched gate module')
-    except (OSError,ValueError,ImportError,AttributeError) as exc:
-        raise SoftwareAuthorizationBoundary({'code':'SOFTWARE_AUTHORIZATION_GATE_MISSING',
-            'message':'The selected backend lacks the required full-software-licence confirmation gate. Upgrade the paired package; do not switch to an older backend to bypass it.',
-            'details':{'required_original_license':'full','authorization_gate_revision':'full-license-attestation-1'}}) from exc
-    return module
-
-
 def locate_backend(script, env):
     script = Path(script).resolve()
     if 'OTAI_ROOT' in env:
@@ -139,7 +113,6 @@ def locate_backend(script, env):
         fail('无法静态确认后端版本：' + str(exc))
     if values != [EXPECTED_VERSION]:
         fail(f'后端版本不兼容：检测到 {values!r}，要求 {EXPECTED_VERSION}；未执行该后端。')
-    licensing_module(entry)
     return root, entry
 
 
@@ -224,19 +197,10 @@ def main(arguments=None, *, script=None, env=None):
                     profile = 'all'
                 else:
                     fail('请求工具不在显式 profile 中：' + requested)
-        if command_args and command_args[0]=='call' and len(command_args)>=2:
-            gate=licensing_module(entry)
-            if command_args[1] not in gate.METADATA_TOOLS:
-                try:gate.require_authorization(data_root)
-                except gate.SoftwareAuthorizationError as exc:
-                    raise SoftwareAuthorizationBoundary(exc.as_dict()) from exc
         # One canonical pair is used by both discovery and invocation.
         forwarded = ['--root=' + data_root, '--profile=' + profile] + flags + command_args
         return subprocess.call([sys.executable, '-B', str(entry), *forwarded], shell=False,
                                env=subprocess_environment(env))
-    except SoftwareAuthorizationBoundary as exc:
-        print(json.dumps({'ok':False,'error':exc.error},ensure_ascii=False))
-        return 2
     except (ValueError, OSError) as exc:
         print('OpenTrack Skill 配置错误：' + str(exc), file=sys.stderr)
         return 2

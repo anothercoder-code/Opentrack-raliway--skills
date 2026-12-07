@@ -9,7 +9,6 @@ examples exist. When another format/version is actually required, assess that
 specific requirement against real source evidence and the current schema.
 The broader 176-item replication objective is historical tracking, not standing
 authorization or a mandatory completion gate for an ordinary design/edit task.
-Any business investigation still needs [software authorization](software-authorization.md).
 
 ## Function-first implementation
 

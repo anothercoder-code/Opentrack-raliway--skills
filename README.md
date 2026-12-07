@@ -6,9 +6,9 @@
 
 The original OpenTrack application remains the railway solver. This Skill is the AI-facing toolkit and orchestration contract for inspecting projects, selecting reusable tools, compiling dependency plans, publishing bounded candidates, and evaluating evidence.
 
-**使用铁路业务功能前，必须持有覆盖使用者、设备及用途的有效、合法的原版 OpenTrack 完整软件授权，并获得当前任务和数据的使用授权。** 本仓库不包含 OpenTrack 商业软件、运行库、用户工程、私人模板或许可证材料。授权确认方法见[软件授权说明](references/software-authorization.md)。
+**本仓库不包含 OpenTrack 商业软件、运行库、用户工程、私人模板或许可证材料。** 请确保已获得当前任务和数据的合法使用权限。
 
-**Before using railway functions, you must hold a valid, legal full licence for the original OpenTrack software covering the user, device, and intended purpose, and have authorization for the specific task and data.** This repository does not include the commercial OpenTrack application, runtime libraries, user projects, private templates, or licence materials. See [software authorization](references/software-authorization.md) for the confirmation process.
+**This repository does not include the commercial OpenTrack application, runtime libraries, user projects, private templates, or licence materials.** Ensure you have permission for the specific task and data.
 
 ## 当前版本亮点 / Release Highlights (`0.34.0-zeroaccept1-v5`)
 
@@ -114,9 +114,9 @@ then verifies each outcome. See [requirement normal form](references/requirement
 [capability composition](references/capability-and-composition-model.md), and
 [outcome verification](references/outcome-verification.md).
 
-开始铁路业务前，按[授权流程](references/software-authorization.md)确认许可与适用范围。原版软件中新增的名称、文本、文件名及执行路径使用可打印英文 ASCII；现有模板中的查找名称应保持原样。
+原版软件中新增的名称、文本、文件名及执行路径使用可打印英文 ASCII；现有模板中的查找名称应保持原样。
 
-Before starting railway work, follow the [authorization process](references/software-authorization.md) to confirm the licence and its scope. Use printable English ASCII for new names, text, filenames, and execution paths in the original application; preserve existing template lookup names exactly.
+Use printable English ASCII for new names, text, filenames, and execution paths in the original application; preserve existing template lookup names exactly.
 
 ## 使用边界与验收 / Scope and validation
 

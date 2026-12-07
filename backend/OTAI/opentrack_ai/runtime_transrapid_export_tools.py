@@ -21,7 +21,7 @@ from .current_archive.project_workflow.relocation import relocate_destination_ca
 from .current_archive.station_exchange import read_catalog
 from .current_archive.tools import Input
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .runtime_throat_tools import _archive_path, _digest, _load_bridge
 from .runtime_treno_network_tools import CATALOG_SUFFIXES, _catalog_manifest, _rebind
 
@@ -267,7 +267,6 @@ def _export(root, args, source, target, blob, banks, expected, companions, movem
 
 
 def export_native_transrapid(root, args):
-    require_authorization(root)
     try:
         source, target = _archive_path(args.source_archive), _local_file(args.target_path, '.txt')
         _need(target.parent.is_dir() and not target.exists(), 'Choose a new .txt file in an existing output directory')

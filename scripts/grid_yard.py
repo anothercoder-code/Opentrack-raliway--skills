@@ -94,8 +94,6 @@ def final_layout(profile, docs, proofs, header):
     return result
 
 def prepare(root, req):
-    from yard import require_software_authorization
-    require_software_authorization(root)
     profile = initialize()
     from opentrack_ai.current_archive.tools import ArchiveTools
     from opentrack_ai.current_archive.zero_operations import run_bundle as rb
@@ -145,8 +143,6 @@ def main(argv=None):
     parser.add_argument('--receipt', type=Path, help='Optional fresh JSON receipt path in authorized OTAI/workspaces')
     args = parser.parse_args(argv)
     try:
-        from yard import require_software_authorization
-        require_software_authorization(args.root)
         req = checked_request(args.request)
         need((args.command == 'preview') == (args.target is None), 'Preview has no target; stage/publish require one')
         # Fail early for existing/mismatched targets rather than generating a replacement project.

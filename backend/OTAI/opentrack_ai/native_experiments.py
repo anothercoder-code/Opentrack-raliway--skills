@@ -14,7 +14,6 @@ from .current_archive.native_headway_tools import SpacingCourse
 from .current_archive.native_otd_reservation_effect import ReservationWitness
 from .current_archive.runfile_parameters import time_seconds
 from .current_archive.signal_type_workflow.core import MAIN, TYPES
-from .license_authorization import SoftwareAuthorizationError, require_authorization
 from .simulation_evidence import Control, Empty, EvidenceError, InteractiveBreakpoint
 
 
@@ -139,10 +138,7 @@ class NativeExperimentTools:
 
     def prepare(self, args):
         try:
-            require_authorization(self.root)
             return self._prepare(args)
-        except SoftwareAuthorizationError as exc:
-            raise EvidenceError(exc.code, str(exc)) from exc
         except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
             raise EvidenceError('NATIVE_EXPERIMENT_REJECTED', str(exc)[:650]) from exc
 

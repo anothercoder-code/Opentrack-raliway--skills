@@ -11,8 +11,7 @@ release-completion denominator.
 
 ## Query a selected evidence source
 
-First satisfy [software authorization](software-authorization.md). Use the current
-paired Skill entrypoint and substitute actual paths; the acceptance machine's
+Use the current paired Skill entrypoint and substitute actual paths; the acceptance machine's
 D-drive installation is not a fallback backend.
 
 ```powershell

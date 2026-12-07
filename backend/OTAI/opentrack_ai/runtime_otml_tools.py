@@ -18,7 +18,7 @@ from .current_archive.project_candidate_publication import ProjectSave, project_
 from .current_archive.tools import ArchiveTools, Input, sha
 from .current_archive.zero_operations.station_binding import MODEL
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .runtime_throat_tools import _archive_path
 
 
@@ -564,7 +564,6 @@ class NativeOtMlSourceTools(ArchiveTools):
                 "publication": published}
 
     def prepare(self, args):
-        require_authorization(self.root)
         target = project_target(self, args)
         inputs = {}
 

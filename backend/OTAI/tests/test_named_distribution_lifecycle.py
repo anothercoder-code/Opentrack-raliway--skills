@@ -5,7 +5,6 @@ import hashlib
 
 import pytest
 
-from opentrack_ai import license_authorization
 from opentrack_ai.current_archive import (
     catalogs as c,
     course_factories as cf,
@@ -239,12 +238,6 @@ def test_native_default_create_rename_and_delete_preserve_unrelated_graph():
 
 def test_bound_audit_rejects_delete_and_registered_rename_is_atomic(tmp_path):
     files = update_project_hashes(project(tmp_path), tmp_path)
-    license_authorization.record_authorization(
-        tmp_path,
-        user_statement="I confirm a valid full OpenTrack licence for this local test.",
-        user_scope="Automated local regression",
-        purpose="Verify Distribution reference-gated lifecycle writes.",
-    )
     registry = Registry(Service(tmp_path, False, False), profile="all")
     tool = registry.tools["opentrack_edit_named_distribution_lifecycle"]
 
@@ -314,12 +307,6 @@ def test_unreferenced_rename_lifecycle_and_second_save_target_exists(
     tmp_path,
 ):
     files = update_project_hashes(project(tmp_path), tmp_path)
-    license_authorization.record_authorization(
-        tmp_path,
-        user_statement="I confirm a valid full OpenTrack licence for this local test.",
-        user_scope="Automated local regression",
-        purpose="Verify Distribution reference-gated lifecycle writes.",
-    )
     registry = Registry(Service(tmp_path, False, False), profile="all")
     tool = registry.tools["opentrack_edit_named_distribution_lifecycle"]
     operation = {"action": "rename", "name": "Uniform 30-50", "new_name": "Used renamed"}
@@ -418,12 +405,6 @@ def test_unreferenced_delete_registered_save_and_independent_reload(tmp_path):
     )
     courses_path.write_bytes(writer.dump_verified(courses, version))
     files = replace_problematic_table(tmp_path, files)
-    license_authorization.record_authorization(
-        tmp_path,
-        user_statement="I confirm a valid full OpenTrack licence for this local test.",
-        user_scope="Automated local regression",
-        purpose="Verify Distribution reference-gated lifecycle writes.",
-    )
     registry = Registry(Service(tmp_path, False, False), profile="all")
     tool = registry.tools["opentrack_edit_named_distribution_lifecycle"]
     target = "OTAI/workspaces/distribution-lifecycle/OTData/deleted-unused.courses"
@@ -448,12 +429,6 @@ def test_unreferenced_delete_registered_save_and_independent_reload(tmp_path):
 def test_catalog_parse_boundary_blocks_lifecycle_authorization(tmp_path):
     files = corrupt_timetable_root(
         tmp_path, update_project_hashes(project(tmp_path), tmp_path)
-    )
-    license_authorization.record_authorization(
-        tmp_path,
-        user_statement="I confirm a valid full OpenTrack licence for this local test.",
-        user_scope="Automated local regression",
-        purpose="Verify Distribution parser boundaries block lifecycle writes.",
     )
     registry = Registry(Service(tmp_path, False, False), profile="all")
     tool = registry.tools["opentrack_edit_named_distribution_lifecycle"]

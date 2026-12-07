@@ -13,7 +13,7 @@
 2. 在 **OTD Settings** 选择 SOAP 模式，并核对本地 **OTD Server Port**。原版默认本地服务端口为 `9002`。同一面板中的目标主机与端口用于原版向调度台发送回调，默认是 `localhost:9004`。点击 **OK** 会写入该用户的原版设置。
 3. 在面板中单独启动 OTD 服务，并记录当前进程 PID。原版服务绑定 `0.0.0.0`。测试网络应事先隔离，再启动监听。客户端始终连接 `127.0.0.1`，并核对所选端口、拥有该监听的进程及原版程序 SHA-256。`--isolated-test-network` 由操作方确认这一前提，客户端本身不会配置系统网络或启动监听。
 
-从 Skill 的 `backend/OTAI` 目录运行。`--data-root` 指向已有原版完整版授权声明的工作区。将例中的 `1234` 换为实际测试 PID，并按面板填写端口。
+从 Skill 的 `backend/OTAI` 目录运行。`--data-root` 指向工作区目录。将例中的 `1234` 换为实际测试 PID，并按面板填写端口。
 
 ```powershell
 python -m opentrack_ai.native_otd --data-root D:/opentrack --port 9002 --process-id 1234 --isolated-test-network version

@@ -24,18 +24,14 @@ The current `all` profile registers the maintained interface set, including
 Their old blank-project/editor/draft/batch examples are not executable current
 workflows. Do not invoke underlying legacy functions or change the guard to
 resume that same pipeline. Bounded `current_archive` APIs are not affected by
-this legacy quarantine, but each still needs its actual schema, host, source,
-authorization and save prerequisites. Registration counts are not counts of
+this legacy quarantine, but each still needs its actual schema, host, source
+and save prerequisites. Registration counts are not counts of
 ready operations, and not every remaining tool is unconditionally runnable.
 
-## Authorization and execution layers
+## Scope and execution layers
 
-Before railway business, require the user's explicit confirmation of a valid,
-legitimate FULL original OpenTrack software entitlement covering the current
-use, plus permission for the task/data. Follow [software authorization](../../references/software-authorization.md).
-The backend fails closed on business calls without the scoped user attestation;
-that record is not vendor activation verification. Do not infer entitlement
-from an executable, a saved file or an original save-guard return value.
+Before railway business, ensure permission for the current task/data. Do not infer
+vendor entitlement from an executable, a saved file or an original save-guard return value.
 
 The backend's archive handlers inspect or construct native saved data; they do
 not implement OpenTrack's dynamic engine and do not start its GUI themselves.

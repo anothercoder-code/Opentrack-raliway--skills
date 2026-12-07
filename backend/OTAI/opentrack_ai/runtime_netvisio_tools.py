@@ -13,7 +13,7 @@ from .current_archive import route_factory, station_exchange, writer
 from .current_archive.current_shunting_workflow.inventory import end_layout
 from .current_archive.zero_operations.station_binding import MODEL
 from .errors import APIError
-from .license_authorization import plain_path
+from .path_safety import plain_path
 from .runtime_otml_tools import END_KINDS, FILE_PATH, SHA, NativeOtMlWorksheet, _bound_bytes, _require
 from .runtime_rtse_otd_tools import _source_connector_partners
 from .runtime_throat_tools import _archive_path

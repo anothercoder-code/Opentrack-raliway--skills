@@ -12,7 +12,6 @@ from .current_archive.native_result_tools import EvaluateNativeRunTools, Name
 from .current_archive.native_run_evaluation import basename
 from .current_archive.tools import Input, PathText
 from .errors import APIError
-from .license_authorization import SoftwareAuthorizationError, require_authorization
 from .native_validation_queue import (
     JOIN_TOOL, REQUIRED_OUTPUTS, Sha256, check_course_expectations, check_join, frozen_catalogs,
 )
@@ -45,7 +44,6 @@ class PreparePlatformJoinTrial(Input):
 class PlatformJoinTrialTools(EvaluateNativeRunTools):
     def prepare(self, args):
         try:
-            require_authorization(self.root)
             self.path(args.project_directory)
             self.path(args.job_directory)
             expected = [course.model_dump(exclude_none=True) for course in (args.receiver, args.donor)]
@@ -95,8 +93,6 @@ class PlatformJoinTrialTools(EvaluateNativeRunTools):
                 'native_same_platform_join_verified': False,
                 'scope': 'Physical same-direction join on one directed platform in a published saved candidate.',
             }
-        except SoftwareAuthorizationError as exc:
-            raise APIError(exc.code, str(exc)) from exc
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_PLATFORM_JOIN_PREPARE', 'Could not prepare the original same-platform join trial',
                            str(exc)[:500]) from exc

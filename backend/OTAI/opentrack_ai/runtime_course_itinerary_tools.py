@@ -13,7 +13,7 @@ from .current_archive import catalogs, course_factories, writer
 from .current_archive.itinerary_edit_tools import EditableItineraryProject
 from .current_archive.project_workflow.relocation import relocate_project
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .native_execution import capture_source, child_path, digest, read_bounded, require, store_members
 from .runtime_throat_tools import _load_bridge
 
@@ -173,7 +173,6 @@ def _verify_result(before_raw, after_raw, proof, allowed, selected, visit_counts
 def _search(root, args):
     if sys.platform != 'win32':
         raise APIError('NATIVE_COURSE_SEARCH_UNAVAILABLE', 'Original Course itinerary search requires Windows')
-    require_authorization(root)
     project = child_path(root, args.project_directory)
     output = child_path(root, args.output_courses)
     if (project == root or output.suffix.lower() != '.courses' or not output.parent.is_dir() or output.exists() or

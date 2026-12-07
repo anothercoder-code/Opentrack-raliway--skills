@@ -21,7 +21,6 @@ if str(PYTHON_ROOT) not in sys.path:
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from opentrack_ai import license_authorization  # noqa: E402
 from opentrack_ai.current_archive import writer  # noqa: E402
 from opentrack_runtime_bridge import (  # noqa: E402
     ALLOWLISTED_OPS,
@@ -1264,57 +1263,6 @@ def test_cold_verify_against_dump_verified_opentrack_fixture(tmp_path: Path) -> 
     assert len(bad_report.mismatches) == 2
 
 
-def test_session_authorization_gate_offline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify RuntimeBridgeSession enforces software-authorization.json without launching OpenTrack.exe."""
-    monkeypatch.delenv("OTAI_DATA_ROOT", raising=False)
-    fake_launcher = tmp_path / "ot-runtime-bridge.exe"
-    fake_stock = tmp_path / "OpenTrack.exe"
-
-    session_unset = RuntimeBridgeSession(fake_launcher, fake_stock)
-    with pytest.raises(BridgeError) as unset_err:
-        session_unset._require_software_authorization()
-    assert unset_err.value.code == "SOFTWARE_AUTHORIZATION_REQUIRED"
-
-    session_missing = RuntimeBridgeSession(fake_launcher, fake_stock, data_root=tmp_path)
-    with pytest.raises(BridgeError) as missing_err:
-        session_missing._require_software_authorization()
-    assert missing_err.value.code == "SOFTWARE_AUTHORIZATION_REQUIRED"
-
-    future_expiry = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
-    license_authorization.record_authorization(
-        tmp_path,
-        user_statement="Confirmed valid full OpenTrack 1.7 license for local testing.",
-        user_scope="local-offline-pytest",
-        purpose="verify runtime bridge authorization gate",
-        expires_at=future_expiry,
-    )
-    session_valid = RuntimeBridgeSession(fake_launcher, fake_stock, data_root=tmp_path)
-    session_valid._require_software_authorization()
-
-    auth_file = tmp_path / "OTAI" / "software-authorization.json"
-    session_by_file = RuntimeBridgeSession(fake_launcher, fake_stock, authorization_file=auth_file)
-    session_by_file._require_software_authorization()
-
-    monkeypatch.setenv("OTAI_DATA_ROOT", str(tmp_path))
-    session_by_env = RuntimeBridgeSession(fake_launcher, fake_stock)
-    session_by_env._require_software_authorization()
-
-    license_authorization.revoke_authorization(tmp_path)
-    with pytest.raises(BridgeError) as revoked_err:
-        session_valid._require_software_authorization()
-    assert revoked_err.value.code == "SOFTWARE_AUTHORIZATION_REQUIRED"
-
-    custom_auth = tmp_path / "custom-auth.json"
-    bad_payload = json.loads(auth_file.read_text(encoding="utf-8"))
-    bad_payload["status"] = "active"
-    bad_payload["confirmed_full_license"] = False
-    custom_auth.write_text(json.dumps(bad_payload), encoding="utf-8")
-    session_tampered = RuntimeBridgeSession(fake_launcher, fake_stock, authorization_file=custom_auth)
-    with pytest.raises(BridgeError) as tampered_err:
-        session_tampered._require_software_authorization()
-    assert tampered_err.value.code == "SOFTWARE_AUTHORIZATION_REQUIRED"
-
-
 @pytest.mark.parametrize("options", [
     {"inspect_puls": 1},
     {"inspect_puls": True, "edit_otd": True},
@@ -1365,7 +1313,6 @@ def test_puls_session_launcher_attestation_offline(
 
     monkeypatch.setattr(bridge_client.subprocess, "Popen", launch)
     monkeypatch.setattr(bridge_client, "Win32NamedPipeTransport", PanelTransport)
-    monkeypatch.setattr(RuntimeBridgeSession, "_require_software_authorization", lambda _session: None)
     session = RuntimeBridgeSession("bridge.exe", "OpenTrack.exe", inspect_puls=inspect_puls)
     if not accepted:
         with pytest.raises(BridgeError, match="read-only PULS inspection mode"):

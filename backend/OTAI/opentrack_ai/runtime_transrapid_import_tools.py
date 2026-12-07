@@ -23,7 +23,7 @@ from .current_archive.native_transrapid_format7 import MAX_ROWS, MAX_SOURCE_BYTE
 from .current_archive.saved_rich_labels import parse_rtf
 from .current_archive.tools import ArchiveTools
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .runtime_mvp_tools import _bound_bytes, _graph, _need, _worksheet
 from .runtime_throat_tools import NativeArchiveRequest, _archive_path, _digest, _load_bridge
 from .runtime_treno_network_tools import CATALOG_SUFFIXES, _catalog_manifest
@@ -436,7 +436,6 @@ def _apply(root, args, source, table, seed, canonical, files, plan):
 
 
 def import_native_transrapid(root, args):
-    require_authorization(root)
     try:
         source, table, seed, canonical, files, plan = _review(root, args)
         if args.preview_only:

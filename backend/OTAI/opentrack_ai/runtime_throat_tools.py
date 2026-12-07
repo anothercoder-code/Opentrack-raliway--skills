@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .current_archive import path_functions, route_factory, writer
 from .current_archive.operation_tools import I32
 from .errors import APIError
-from .license_authorization import plain_path
+from .path_safety import plain_path
 from .native_throat_graft import ThroatAttachment, ThroatGraft
 
 

@@ -77,16 +77,9 @@ def initialize_backend():
     return entry.parent
 
 
-def require_software_authorization(data_root):
-    """Require the user's full-license attestation, never infer it from an EXE."""
-    initialize_backend()
-    from opentrack_ai.license_authorization import require_authorization
-    return require_authorization(data_root)
-
-
 def prepare(data_root, request):
     """Securely read six bound donors and generate all seventeen new members."""
-    require_software_authorization(data_root)
+    initialize_backend()
     check_request(request)
     from opentrack_ai.current_archive.tools import ArchiveTools
     from yard_profile import composition, topology
@@ -111,7 +104,7 @@ def prepare(data_root, request):
 
 
 def execute(data_root, request, *, mode='preview', target=None):
-    require_software_authorization(data_root)
+    initialize_backend()
     need(mode in ('preview', 'stage', 'publish'), 'Unknown yard command')
     need((mode == 'preview') == (target is None),
          'Preview has no target; stage/publish require an explicit fresh target')
@@ -163,7 +156,7 @@ def main(arguments=None):
     parser.add_argument('--target', help='Fresh relative directory under the authorized data root')
     args = parser.parse_args(arguments)
     try:
-        require_software_authorization(args.root)
+        initialize_backend()
         result = execute(args.root, read_request(args.request),
                          mode=args.command, target=args.target)
         print(json.dumps(result, ensure_ascii=True))

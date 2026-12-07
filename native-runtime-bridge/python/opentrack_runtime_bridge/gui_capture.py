@@ -16,7 +16,7 @@ import struct
 from tempfile import TemporaryDirectory
 import zlib
 
-from .client import RuntimeBridgeSession, _import_license_authorization
+from .client import RuntimeBridgeSession, _import_path_safety
 
 
 class LampCaptureError(RuntimeError):
@@ -304,7 +304,7 @@ def _bound_capture_paths(session, document, expected_sha, target):
     if (not isinstance(expected_sha, str) or not re.fullmatch(r'[0-9a-f]{64}', expected_sha)
             or session.observe_runfile is None or session.data_root is None):
         raise LampCaptureError('An owned prepared run and exact worksheet SHA-256 are required')
-    authority = _import_license_authorization()
+    path_safety = _import_path_safety()
     run = session.observe_runfile
     workspace = session.data_root.resolve(strict=True) / 'OTAI' / 'workspaces'
     candidates = [path for path in run.parents if path.is_relative_to(workspace)
@@ -315,11 +315,11 @@ def _bound_capture_paths(session, document, expected_sha, target):
     evidence = project.parent / 'evidence'
     if (not document.is_absolute() or document.resolve(strict=True) != document
             or not document.is_relative_to(project) or document.suffix.casefold() != '.opentrack'
-            or not authority.plain_path(document)):
+            or not path_safety.plain_path(document)):
         raise LampCaptureError('Capture the specified original worksheet inside the owned run project')
     if (not target.is_absolute() or not target.is_relative_to(evidence) or target == evidence
             or not target.parent.is_dir() or target.parent.resolve(strict=True) != target.parent
-            or not authority.plain_path(target) or target.exists()):
+            or not path_safety.plain_path(target) or target.exists()):
         raise LampCaptureError('Use a fresh capture directory under the owned job evidence directory')
     relocation = json.loads(native.read_bounded(evidence / 'relocation.json', 4 * 1024 * 1024))
     relative, run_name = document.relative_to(project).as_posix(), run.relative_to(project).as_posix()

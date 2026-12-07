@@ -5,7 +5,7 @@
 
 | 资料 | 正确用途 | 不能推导 |
 |---|---|---|
-| `EDITION.json` 与 `RELEASE-MANIFEST.json` | 本次发行身份、文件清单及授权要求 | 所有公开工具都已原版GUI通验 |
+| `EDITION.json` 与 `RELEASE-MANIFEST.json` | 本次发行身份与文件清单 | 所有公开工具都已原版GUI通验 |
 | 实际发现的schema与[总范围](scope-audit.md) | 当前版本提供的能力类别、各接口合同 | 单个模板的范围就是原版或整个Skill的上限 |
 | [release-validation-summary.json](release-validation-summary.json) | inplace1/basic1等历史阶段的测试与原版观察 | 字段中的current_source或历史编辑名等于当前单版本全部功能已验收 |
 | [coverage/current-function-coverage.json](coverage/current-function-coverage.json) | 记录日期对应的功能覆盖和状态轴 | 历史数量等于当前接口数；静态接口等于实际仿真能力 |
@@ -18,6 +18,3 @@
 `editions.md`、`basic-edition.md` 和 `basic-edition.json` 已从当前 Skill
 删除。历史验证 JSON 中保留的 full1、basic1、basic2 等名称只标识当时受测的
 发行快照，不构成当前路由、工具白名单或默认能力上限。
-
-软件授权另按[完整软件授权前提](software-authorization.md)执行。旧程序保存检查通过、
-历史GUI截图或成功仿真，都不证明当前用户、设备和用途持有合法完整版授权。

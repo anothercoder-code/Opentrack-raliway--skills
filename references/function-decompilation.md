@@ -7,8 +7,7 @@ the reader never starts OpenTrack. This Skill distribution contains the reader
 and contracts but does not include `function-bank.json`/its archive. The packaged
 reader reports `FUNCTION_BANK_UNAVAILABLE` if that separate resource is absent.
 Do not assume tool registration means its optional evidence payload is installed,
-or silently select another installation. Business investigation still requires
-[full software authorization](software-authorization.md).
+or silently select another installation.
 
 ```json
 {"class_name":"OTEngineController","selector":"engineZVImportPressed:","limit":100}
@@ -38,8 +37,7 @@ candidates, including XML field names left as `DAT_...` by Ghidra. Their `lines`
 use the original 1-based C line numbers; pagination uses a 0-based `offset`.
 The C bytes are unchanged. A string annotation does not prove a receiver's class,
 and unrecognized constants remain unresolved. With the verified bank installed, querying its functions needs neither the
-original EXE nor a running application process. This technical independence does
-not remove the software-authorization prerequisite or provide the missing bank.
+original EXE nor a running application process; this technical independence still requires that separate bank resource to be present.
 
 For example, `OTTrainController` / `xmlStartElement:key:value:` exposes original
 rolling-stock XML attribute handling. Read `xmlStartElement:`, `xmlEndElement:`

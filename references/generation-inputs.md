@@ -13,8 +13,7 @@ The legacy blank factory contains a packaged-shape implementation but is current
 quarantined with `LEGACY_GEOMETRY_DISABLED`; do not offer it as a working alternative.
 Choose a currently supported contract rather than require six external donors
 for every information or design task.
-A missing installed EXE is a technical dependency distinction, not an exemption
-from the required [full software authorization](software-authorization.md).
+A missing installed EXE is only a dependency distinction for archive-only vs native workflows.
 
 ## Empty current-format project
 

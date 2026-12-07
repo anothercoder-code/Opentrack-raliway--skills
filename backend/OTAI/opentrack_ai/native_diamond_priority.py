@@ -26,7 +26,6 @@ from .current_archive.runfile_parameters import time_seconds
 from .current_archive.tools import Input, PathText
 from .errors import APIError
 from .json_safe import checked_json
-from .license_authorization import SoftwareAuthorizationError, require_authorization
 from .native_headway_plan import course_pair
 
 
@@ -162,7 +161,6 @@ def source_crossing(source, files, relocation, blobs, spec, ids):
 class DiamondPriorityTools(EvaluateNativeRunTools):
     def prepare(self, args):
         try:
-            require_authorization(self.root)
             source, target, jobs = (native.child_path(self.root, self.path(name).relative_to(self.root).as_posix())
                                     for name in (args.project_directory, args.target_directory, args.job_directory))
             for first, other in ((source, target), (source, jobs), (target, jobs)):
@@ -244,8 +242,6 @@ class DiamondPriorityTools(EvaluateNativeRunTools):
             publication = publish_project(self.root, target, members, recheck=recheck, validate_bundle=validate,
                                           empty_directories=tuple(f'{label}/output' for label in CASES))
             return {**result, 'saved': True, 'publication': publication}
-        except SoftwareAuthorizationError as exc:
-            raise APIError('SOFTWARE_AUTHORIZATION_REQUIRED', str(exc)) from exc
         except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_DIAMOND_PRIORITY_PREPARE', 'Could not prepare controlled diamond cases',
                            str(exc)[:500]) from exc

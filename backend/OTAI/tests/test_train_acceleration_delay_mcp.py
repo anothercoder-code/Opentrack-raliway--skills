@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from opentrack_ai import license_authorization
 from opentrack_ai.current_archive import train_fields
 from opentrack_ai.current_archive import writer
 from opentrack_ai.registry import Registry
@@ -28,12 +27,6 @@ def copied_project(tmp_path):
         pytest.skip("The reviewed populated BJTU Train16 fixture is unavailable")
     target = tmp_path / "OTAI" / "workspaces" / "train-acceleration-delay"
     shutil.copytree(SOURCE_ROOT, target)
-    license_authorization.record_authorization(
-        tmp_path,
-        user_statement="I confirm a valid full OpenTrack licence for this local test.",
-        user_scope="Automated local regression",
-        purpose="Verify an audited saved-field write through the registered tool.",
-    )
     return target
 
 

@@ -17,7 +17,7 @@ from .current_archive.plot_point_files import read_point_data
 from .current_archive.tools import Input, PathText
 from .current_archive.zero_generation.topology import flt
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .runtime_throat_tools import _load_bridge
 
 
@@ -150,7 +150,6 @@ def _invoke_native_train_action(root, args, inputs, action):
 def _authorized_archive(root):
     if sys.platform != "win32":
         raise APIError("NATIVE_BRIDGE_UNAVAILABLE", "Original Trains operations require the stock Windows build.")
-    require_authorization(root)
     return NextFunctions(root)
 
 

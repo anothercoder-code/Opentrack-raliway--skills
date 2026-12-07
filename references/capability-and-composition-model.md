@@ -13,7 +13,7 @@ Every candidate capability needs:
 - prerequisites and dependent capabilities;
 - ordered implementation tool families;
 - read, preview, stage or publish effect;
-- software-authorization and host prerequisites;
+- host and input prerequisites;
 - supported evidence level and known exclusions.
 
 Registration is not readiness. Check the live schema, availability, BLOCKED

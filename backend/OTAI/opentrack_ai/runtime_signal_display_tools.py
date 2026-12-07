@@ -34,7 +34,7 @@ from .current_archive.saved_track_replacement import _protection_manifest
 from .current_archive.signal_operating_fields import _indication_records
 from .current_archive.tools import Input, PathText, sha
 from .errors import APIError
-from .license_authorization import plain_path
+from .path_safety import plain_path
 from .current_archive.native_archive_readback import native_graph_fingerprint
 from .runtime_throat_tools import NativeArchiveRequest, _archive_path, _load_bridge, _publish_native_archive
 

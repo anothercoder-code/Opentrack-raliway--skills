@@ -1,6 +1,6 @@
 # 原版 trafIT 网络导出
 
-原版公开动作是 `OTController.exportNetworkDataTrafit:`（`0x4306d8`），由 `OTOutputController.exportNetworkDataTrafit`（`0x5332a4`）打开原版另存窗口并写入网络 XML。菜单要求完整版授权。原版文件使用 UTF-8 声明和 `<!DOCTYPE trafit SYSTEM "trafit.dtd">`，根元素大小写为 `trafIT`。网络导出生成一件 XML。
+原版公开动作是 `OTController.exportNetworkDataTrafit:`（`0x4306d8`），由 `OTOutputController.exportNetworkDataTrafit`（`0x5332a4`）打开原版另存窗口并写入网络 XML。菜单受原版可保存版本状态检查约束。原版文件使用 UTF-8 声明和 `<!DOCTYPE trafit SYSTEM "trafit.dtd">`，根元素大小写为 `trafIT`。网络导出生成一件 XML。
 
 ## 原版另存和独立冷读
 

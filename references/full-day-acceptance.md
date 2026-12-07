@@ -1,6 +1,5 @@
 # Optional full-day acceptance: a worked traffic scenario
 
-Before railway business, complete [full original-software authorization](software-authorization.md).
 This is an optional acceptance plan, not a simulation result or a requirement for
 ordinary generation. Use it when the current task requests full-day traffic.
 

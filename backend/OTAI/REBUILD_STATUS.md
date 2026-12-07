@@ -6,8 +6,6 @@ The maintained edition exposes the implemented tool set; its convenience
 generators and tested examples do not define all permitted railway designs.
 Compose those tools around the user's operating requirements. Each original
 function does not need its own one-to-one solver.
-The maintained distribution requires
-[full original-software authorization](../../references/software-authorization.md).
 
 The text below is a **retained historical maintenance log**. Its words "current",
 "candidate", "not installed", "only static", "not yet accepted" and test counts
@@ -18,7 +16,7 @@ Consult [current acceptance scope](../../references/acceptance-levels.md) before
 Old Station+Signal `(0,0)` generation assumptions are historical and superseded:
 new Signals must match their actual owner End; Station `(0,0)` remains separate.
 Do not infer a current permission restriction from a copied old task record.
-Current user authorization, full-software entitlement, real input contracts and
+Current task/data permission, real input contracts and
 applicable platform approval decisions still govern the actual operation.
 
 ---

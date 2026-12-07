@@ -27,7 +27,7 @@ from .current_archive.tools import ArchiveTools, Input, sha
 from .current_archive.windows_publish import publish_project
 from .errors import APIError
 from .json_safe import checked_json
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .native_execution import read_bounded
 from .runtime_gmodel_tools import _readback, _snapshot_by_id
 from .runtime_throat_tools import _load_bridge
@@ -429,7 +429,6 @@ class AePlanTools(ArchiveTools):
     def _require_runtime(self):
         if os.name != 'nt':
             raise APIError('NATIVE_AEPLAN_UNAVAILABLE', 'The reviewed AePlan workflow requires Windows OpenTrack')
-        authorization = require_authorization(self.root)
         if not plain_path(self.root / BRIDGE):
             raise APIError('NATIVE_AEPLAN_UNAVAILABLE', 'The original converter path must be local and non-reparse')
         bridge_root = Path(__file__).resolve().parents[3] / 'native-runtime-bridge'
@@ -438,16 +437,15 @@ class AePlanTools(ArchiveTools):
         if not all(path.is_file() and plain_path(path) for path in (launcher, launcher.with_suffix('.dll'), stock)):
             raise APIError('NATIVE_AEPLAN_UNAVAILABLE', 'Use the built bridge and the installed original OpenTrack')
         bridge = _load_bridge(bridge_root / 'python')
-        return bridge, launcher, stock, bridge_resource(self.root), java_executable(), authorization['record_sha256']
+        return bridge, launcher, stock, bridge_resource(self.root), java_executable()
 
-    def _recheck(self, inputs, jar, authorization_sha):
-        if (require_authorization(self.root)['record_sha256'] != authorization_sha
-                or any(self.secure_bytes(path) != raw for path, raw in inputs.items())
+    def _recheck(self, inputs, jar):
+        if (any(self.secure_bytes(path) != raw for path, raw in inputs.items())
                 or not plain_path(self.root / BRIDGE) or bridge_resource(self.root) != jar):
-            raise APIError('SOURCE_CHANGED', 'An AePlan input, original converter or user authorization changed')
+            raise APIError('SOURCE_CHANGED', 'An AePlan input or original converter changed')
 
     def convert(self, args):
-        bridge, launcher, stock, jar, java, authorization = self._require_runtime()
+        bridge, launcher, stock, jar, java = self._require_runtime()
         source = self.path(args.source.path)
         target = project_target(self, args)
         if (source.suffix.casefold() not in ('.aeplan', '.xml')
@@ -461,7 +459,7 @@ class AePlanTools(ArchiveTools):
         gmodel_name, map_name = source.stem + '.plist', source.name + '.map'
 
         def recheck():
-            self._recheck({source: raw}, jar, authorization)
+            self._recheck({source: raw}, jar)
 
         try:
             input_xml = _xml_inventory(raw)
@@ -518,7 +516,7 @@ class AePlanTools(ArchiveTools):
 
 
     def _reviewed_export(self, args):
-        bridge, launcher, stock, jar, java, authorization = self._require_runtime()
+        bridge, launcher, stock, jar, java = self._require_runtime()
         template = self.path(args.original_aeplan.path)
         mapping = self.path(args.mapping.path)
         worksheet = self.path(args.worksheet.path)
@@ -540,7 +538,7 @@ class AePlanTools(ArchiveTools):
             raise APIError('SOURCE_CHANGED', 'An AePlan template, map or worksheet differs from its reviewed SHA-256')
 
         def recheck(_published=None):
-            self._recheck(inputs, jar, authorization)
+            self._recheck(inputs, jar)
 
         try:
             original_xml = _xml_inventory(inputs[template])
@@ -632,7 +630,6 @@ class AePlanTools(ArchiveTools):
 
 
     def prepare_save(self, args):
-        require_authorization(self.root)
         template = self.path(args.original_aeplan.path)
         mapping = self.path(args.mapping.path)
         worksheet = self.path(args.worksheet.path)
@@ -741,7 +738,6 @@ class AePlanTools(ArchiveTools):
             raise APIError('NATIVE_AEPLAN_TXF_UNAVAILABLE', 'AePlan apply requires local Windows NTFS with TxF')
         if args.confirm_apply is not True:
             raise APIError('NATIVE_AEPLAN_APPLY_REFUSED', 'Explicitly confirm applying the reviewed AePlan package')
-        authorization = require_authorization(self.root)['record_sha256']
         manifest_path = self.path(args.package_manifest.path)
         if manifest_path.name != 'save-manifest.json':
             raise APIError('NATIVE_AEPLAN_APPLY_INPUT', 'Select the original reviewed AePlan save-manifest.json')
@@ -835,13 +831,9 @@ class AePlanTools(ArchiveTools):
             raise APIError('NATIVE_AEPLAN_APPLY_INPUT', 'The reviewed AePlan application inputs do not match',
                            str(exc)[:400]) from exc
 
-        def authorize():
-            if require_authorization(self.root)['record_sha256'] != authorization:
-                raise APIError('SOFTWARE_AUTHORIZATION_REQUIRED', 'The current OpenTrack authorization changed during apply')
-
         result = apply_aeplan_images(
             self.root, template, mapping, int(numbered[1]), before, after, inputs['mapping'], dependencies,
-            authorize=authorize,
+            authorize=lambda: None,
         )
         return {**result, 'review_sha256': review, 'package_manifest_sha256': args.package_manifest.sha256}
 

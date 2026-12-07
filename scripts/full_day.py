@@ -79,8 +79,6 @@ def validate_plan(plan):
       'native_simulation_verified':False,'scope':'Timetable and scenario semantics only; no physical feasibility or native archives verified'}
 
 def invoke(root, tool, args_file, checkpoint):
-    from yard import require_software_authorization
-    require_software_authorization(root)
     if tool not in ALLOWED: raise ValueError('Tool outside this legacy checkpoint helper workflow')
     root=Path(root).resolve()
     bridge=Path(__file__).resolve().with_name('ot.py')
@@ -133,8 +131,6 @@ def main():
     a=sub.add_parser('validate-plan');a.add_argument('input',type=Path);a.add_argument('--root',type=Path,required=True)
     a=sub.add_parser('call');a.add_argument('--root',type=Path,required=True);a.add_argument('--tool',required=True);a.add_argument('--args-file',type=Path,required=True);a.add_argument('--checkpoint',type=Path,required=True)
     a=p.parse_args()
-    from yard import require_software_authorization
-    require_software_authorization(a.root)
     if a.command=='plan':
         result=scenario();a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(result,indent=2));result=validate_plan(result)
     elif a.command=='validate-plan': result=validate_plan(json.loads(a.input.read_text()))

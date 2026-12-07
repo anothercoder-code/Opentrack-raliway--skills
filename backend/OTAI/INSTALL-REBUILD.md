@@ -4,10 +4,8 @@ Use the enclosing **opentrack-assistant** folder as the Skill installation. It c
 `SKILL.md`, `scripts/` and this `backend/OTAI` directory. It is an intact source
 layout, not a verified standalone wheel and not the commercial application.
 
-Read [the Skill installation guide](../../references/local-installation.md)
-and [software authorization](../../references/software-authorization.md). The
-maintained distribution requires the valid full original-software entitlement
-confirmed by the user before business operations. Installing this package grants no licence.
+Read [the Skill installation guide](../../references/local-installation.md).
+Installing this package grants no OpenTrack licence.
 
 ## Runtime and paths
 
@@ -23,15 +21,13 @@ python -X utf8 -B <SKILL>/backend/OTAI/server.py --root <DATA_ROOT> --profile ge
 There is no nested legacy Skill folder to install or run. The paired bridge
 finds its bundled backend. `OTAI_ROOT` is an explicit backend
 parent override; `--root` or `OTAI_DATA_ROOT` is the business-data root. A missing
-mandatory runtime or authorization contract must fail, not switch to an older backend.
-Use `scripts/license_authorization.py --help` for the actual confirmation-record
-commands; never create a user confirmation without the user's explicit statement.
+mandatory runtime contract must fail, not switch to an older backend.
 
 ## Registered does not mean an enabled writer
 
 The current `all` profile registers the maintained interface set, including
 **eight quarantined legacy writers**. The quarantine returns
-`LEGACY_GEOMETRY_DISABLED` even with full-software authorization:
+`LEGACY_GEOMETRY_DISABLED`:
 
 `opentrack_create_project`, `opentrack_generate_operations`,
 `opentrack_stage_changes`, `opentrack_start_editor`, `opentrack_edit_editor`,

@@ -1,7 +1,6 @@
-> Software-authorization notice: this optional native runtime bridge does not
-> replace OpenTrack, modify `OpenTrack.exe`, or include any commercial binary.
-> Do not build or launch it to bypass the required explicit user confirmation
-> of a valid FULL original OpenTrack licence (`OTAI/software-authorization.json`).
+> Runtime notice: this optional native runtime bridge does not replace OpenTrack,
+> modify `OpenTrack.exe`, or include any commercial binary. Do not build or launch
+> it to bypass original OpenTrack activation, trial, expiry, save, or export limits.
 > Offline compilation, C/Python mock regressions, and typedstream cold-read
 > checks do **not** establish native GUI or simulation acceptance.
 
@@ -24,7 +23,7 @@ crossovers, and yard ladders) via OpenTrack's own native `OTDocument` /
   - Contract generation (`contract.json`, `src/contract.inc`) from stock PE bytes and recovered `OTReverse` metadata.
   - MSVC x86 `/O2 /MT /W4 /WX /utf-8` compilation of `out/ot-runtime-bridge.dll`, `out/ot-runtime-bridge.exe`, `out/bridge-policy-tests.exe`, and `out/bridge-adapter-tests.exe`.
   - C offline regression (`test.cmd`): 5 policy tests, 18 synthetic x86 ObjC + real local Win32 Named Pipe + `HWND_MESSAGE` UI-thread adapter tests, 1 non-UI fail-stop mock test (exit code 92), and 10 offline launcher `--check`/rejection cases.
-  - Python offline pytest suite (`python/tests/test_runtime_bridge_python.py`) checks the published allowlist, all 5 compound-throat macros, snapshot invariants, local Win32 Named Pipe framing, `writer.dump_verified` v4 typedstream cold reads, and `software-authorization.json` gating.
+  - Python offline pytest suite (`python/tests/test_runtime_bridge_python.py`) checks the published allowlist, all 5 compound-throat macros, snapshot invariants, local Win32 Named Pipe framing, and `writer.dump_verified` v4 typedstream cold reads.
 - The new GUI-parity candidates on this branch have generated static contracts. Build, regression and original application acceptance are pending.
 - **Previously verified against the stock application**:
   - The 2026-11-28 live bridge suite passed all 20 checks, including startup, native Save As and fresh-process reload.
@@ -69,7 +68,7 @@ is no arbitrary selector invocation, memory read/write, or dynamic eval API:
 | Original trafIT Network export | `native_trafit_network_export` uses the original save panel for a single local worksheet or every clean open worksheet in the original document order. Each worksheet is bound by handle and SHA-256. The bridge publishes the hashed XML after rechecking the bound documents. |
 | Original Treno Network import | `native_treno_network_import` loads additive Itineraries that reference existing Paths, then saves an isolated original worksheet and Dest catalog pair |
 | Original trafIT two-pass import | `native_trafit_network_import` calls the stock Path and Itinerary passes on the same sealed parser input, saves the candidate worksheet and Dest catalog, and reports original Path IDs |
-| Original AePlan editing mode | `native_aeplan_mode` reads the stock AePlan and full-license flags and the owned process ID for a separately launched `--edit-aeplan` session |
+| Original AePlan editing mode | `native_aeplan_mode` reads the stock AePlan flags and the owned process ID for a separately launched `--edit-aeplan` session |
 | Original partner mode observation | `native_partner_mode_status` reads the local PSM, OpenPowerNet and PULS mode and enable flags. Peer communication has its own acceptance |
 | Create a train diagram from an active original selection | `native_course_corridor` binds the active Course or Itinerary Inspector selection and reports the original station order and saved diagram status |
 | Original GModel open | `open_gmodel_document` opens a hash-bound .plist or .opentrackgmodel in a fresh owned editor for native typedstream checkpoint and reopen |
@@ -221,9 +220,8 @@ also binds the selected slot to the original occupation statistics file.
 5. **Modal alert & OpenStep exception isolation**:
    - During an RPC call, the `AppKit.dll!NSRunAlertPanel` IAT slot (RVA `0x4d35d0`) is redirected through a naked stub that suppresses blocking modal dialogs and returns structured `MODAL_ALERT_BLOCKED`.
    - Each call runs inside an `NSAutoreleasePool`, Win32 SEH (`__try`/`__except`), and classic OpenStep `_NXAddHandler`/`_NXRemoveHandler` + `msvcrt.dll!_setjmp` exception frames (`src/ot_exception.c`), returning `OBJC_EXCEPTION` or `NATIVE_SEH_FAULT` instead of crashing the host.
-6. **Fresh-target-only `save_as` & software authorization gate**:
+6. **Fresh-target-only `save_as`**:
    - `save_as` validates local drive paths and refuses overwriting existing files, missing parents, path traversal, UNC paths, alternate data streams, or the open source document (`PATH_POLICY_REJECTED`).
-   - Python's `RuntimeBridgeSession` validates `OTAI/software-authorization.json` via `opentrack_ai.license_authorization.require_authorization()` before spawning `--launch` (`SOFTWARE_AUTHORIZATION_REQUIRED`).
 
 ## Build & Offline Verification
 
@@ -289,8 +287,7 @@ use an existing Itinerary writer. Preserve the receipt's
 `native_document_name` as the bound worksheet basename when integrating the
 archive into a project. Native search does not alter the source project.
 
-When explicitly authorized by the user with a confirmed `OTAI/software-authorization.json`
-and all existing `OpenTrack.exe` processes closed:
+With all existing `OpenTrack.exe` processes closed:
 
 ```python
 from opentrack_runtime_bridge import (

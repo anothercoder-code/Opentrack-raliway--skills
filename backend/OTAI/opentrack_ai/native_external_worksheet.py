@@ -20,7 +20,7 @@ from .current_archive import catalogs, course_factories, route_factory, saved_ri
 from .current_archive.bundle_tools import Source
 from .current_archive.tools import ArchiveTools, Input, PathText, sha
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 
 
 TICKET_SECONDS = 1800.0
@@ -586,7 +586,6 @@ class ExternalWorksheetHandoffTools(ArchiveTools):
         return path
 
     def inspect(self, args):
-        require_authorization(self.root)
         try:
             desktop = self._windows()
             process = desktop.process(args.pid)
@@ -598,7 +597,6 @@ class ExternalWorksheetHandoffTools(ArchiveTools):
                 "worksheet_object_identified": False, "external_runtime_modified": False}
 
     def prepare(self, args):
-        require_authorization(self.root)
         try:
             desktop = self._windows()
             process = desktop.process(args.pid)
@@ -671,7 +669,6 @@ class ExternalWorksheetHandoffTools(ArchiveTools):
         return result
 
     def execute(self, args):
-        require_authorization(self.root)
         with self.lock:
             ticket = self.pending.get(args.handoff_id)
             if ticket is None or ticket.expires <= monotonic():
@@ -816,7 +813,6 @@ class ExternalWorksheetHandoffTools(ArchiveTools):
         }
 
     def verify(self, args):
-        require_authorization(self.root)
         with self.lock:
             ticket = self.pending.get(args.handoff_id)
         if ticket is None or ticket.expires <= monotonic():

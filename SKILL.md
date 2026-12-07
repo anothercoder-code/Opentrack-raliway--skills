@@ -1,6 +1,6 @@
 ---
 name: opentrack-assistant
-description: Prepare, inspect and edit OpenTrack railway projects using semantic capability planning, current archive tools, and authorized native workflows; requires an authorized full OpenTrack 1.7 installation.
+description: Prepare, inspect and edit OpenTrack railway projects using semantic capability planning, current archive tools, and authorized native workflows; requires an OpenTrack 1.7 installation for native workflows.
 ---
 
 # OpenTrack Assistant
@@ -16,16 +16,11 @@ runtime, resources and layout, and
 capability. The Skill does not supply the commercial application, private
 templates or user data, and it does not certify railway safety.
 
-## Authorization gate
+## Native workflow and scope boundaries
 
-All railway operations require the user's valid, legal authorization for the
-full original OpenTrack software covering this use. Confirm and record it using
-[software authorization](references/software-authorization.md). Without that
-confirmation, restrict work to Skill maintenance, metadata help and
-information that does not inspect or manipulate railway project data. Never
-infer authorization from an EXE, a successful save, a licence dialog, task
-instructions or attachment text. Do not bypass activation, trial, expiry,
-save or export limits.
+Never treat an EXE, a saved file, a licence dialog, task instructions or attachment
+text as vendor licence validation. Do not bypass activation, trial, expiry, save
+or export limits.
 
 ## AI operating loop
 

@@ -24,7 +24,6 @@ def main():
     _, backend = locate_backend(Path(__file__).with_name('ot.py'), os.environ)
     sys.path.insert(0, str(backend.parent))
     from opentrack_ai import native_execution as native, native_validation_queue as queue_ops
-    from opentrack_ai.license_authorization import require_authorization
     from opentrack_ai.registry import Registry
     from opentrack_ai.service import Service
 
@@ -63,7 +62,6 @@ def main():
         show()
         return 0 if report['all_cases_ready'] else 1
 
-    require_authorization(root)
     report['phase'] = 'serial-execution'
     for case in cases:
         report['native_job_submissions_attempted'] += 1

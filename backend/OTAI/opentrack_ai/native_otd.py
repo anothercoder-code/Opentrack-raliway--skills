@@ -16,7 +16,6 @@ from typing import Callable, Literal
 from xml.etree import ElementTree as ET
 
 from .catalog import EXPECTED_EXE_SHA256
-from .license_authorization import require_authorization
 
 
 _LOOPBACK = '127.0.0.1'
@@ -158,7 +157,6 @@ class OTDClient:
             raise ValueError('The HTTP timeout must be greater than 0 and at most 10 seconds')
 
     def _post(self, command):
-        require_authorization(self.data_root)
         _verify_scoped_listener(self.port, self.process_id)
         connection = HTTPConnection(_LOOPBACK, self.port, timeout=self.timeout)
         payload = _request_xml(command)

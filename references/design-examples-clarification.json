@@ -5,7 +5,6 @@
   "full_design_starts_with_user_requirements": true,
   "existing_helper_input_contracts_preserved": true,
   "basic_product_policy_unchanged": true,
-  "software_authorization_gate_unchanged": true,
   "all_executable_source_hashes_match_previous_release": true,
   "native_software_or_project_operations_performed": false,
   "scope": "Documentation and edition metadata clarification; no claim of new arbitrary-topology runtime coverage",

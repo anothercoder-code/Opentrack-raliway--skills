@@ -10,7 +10,6 @@ import sys
 import pytest
 
 from opentrack_ai import (
-    license_authorization,
     runtime_live_common,
     runtime_live_corridor_timetable_tools,
     runtime_live_document_tools,
@@ -59,15 +58,6 @@ NEW_CAPABILITY_IDS = {
     "railway.live_corridor_and_timetable",
     "railway.live_partner_diagnostics",
 }
-
-
-def _authorize(root: Path) -> None:
-    license_authorization.record_authorization(
-        root,
-        user_statement="I confirm a valid full OpenTrack licence for automated tests.",
-        user_scope="Automated unit test suite",
-        purpose="Verify live GUI parity MCP tool registration, schemas and safety gates.",
-    )
 
 
 def test_all_120_bridge_allowlisted_ops_and_lamp_capture_are_covered_in_otai():
@@ -152,7 +142,6 @@ def test_live_gui_tools_registered_in_ai_profile_and_capability_catalog(tmp_path
 def test_live_gui_capabilities_discoverable_via_chinese_and_english_queries(
     tmp_path, query_text, expected_cap
 ):
-    _authorize(tmp_path)
     ai = Registry(Service(tmp_path, False, False), profile="ai")
     result = ai.dispatch("opentrack_get_railway_capabilities", {"query": query_text})
     ids = {row["capability_id"] for row in result["capabilities"]}
@@ -172,7 +161,6 @@ def test_live_gui_capabilities_discoverable_via_chinese_and_english_queries(
 def test_compiler_infers_live_gui_capabilities_and_emits_launch_warning(
     tmp_path, objective, expected_cap
 ):
-    _authorize(tmp_path)
     ai = Registry(Service(tmp_path, False, False), profile="ai")
     plan = ai.dispatch(
         "opentrack_compile_railway_plan",
@@ -189,18 +177,8 @@ def test_compiler_infers_live_gui_capabilities_and_emits_launch_warning(
     assert any("allow_native_launch=true" in msg for msg in plan["warnings"])
 
 
-def test_live_gui_tools_enforce_strict_validation_and_authorization(tmp_path):
+def test_live_gui_tools_enforce_strict_validation(tmp_path):
     ai = Registry(Service(tmp_path, False, False), profile="ai")
-
-    # Without software authorization, dispatch refuses before touching OpenTrack.
-    unauth = ai.envelope(
-        "opentrack_inspect_native_partner_modes",
-        {"allow_native_launch": True, "operation": "partner_mode_status"},
-    )
-    assert unauth["ok"] is False
-    assert unauth["error"]["code"] == "SOFTWARE_AUTHORIZATION_REQUIRED"
-
-    _authorize(tmp_path)
 
     # allow_native_launch=False rejected.
     bad_launch = ai.envelope(
@@ -280,7 +258,6 @@ def test_live_gui_tools_enforce_strict_validation_and_authorization(tmp_path):
 def test_owned_bridge_session_creates_ascii_exe_alias_and_yields_session_and_client(
     tmp_path, monkeypatch
 ):
-    _authorize(tmp_path)
     fake_stock = tmp_path / "OpenTrack.exe"
     fake_stock.write_bytes(b"MZ-fake-stock-opentrack-binary")
     fake_launcher = tmp_path / "launcher.exe"
@@ -336,7 +313,6 @@ def test_owned_bridge_session_creates_ascii_exe_alias_and_yields_session_and_cli
 
 
 def test_authorized_bridge_rejects_missing_stock_binary(tmp_path):
-    _authorize(tmp_path)
     with pytest.raises(APIError) as exc:
         runtime_live_common.authorized_bridge(tmp_path)
     assert exc.value.code == "NATIVE_BRIDGE_UNAVAILABLE"
@@ -345,7 +321,6 @@ def test_authorized_bridge_rejects_missing_stock_binary(tmp_path):
 def test_mocked_dispatch_across_new_live_modules_verifies_bridge_contracts(
     tmp_path, monkeypatch
 ):
-    _authorize(tmp_path)
     ws = tmp_path / "sample.opentrack"
     ws.write_bytes(b"fake-opentrack-worksheet")
     ws_sha = sha256(ws.read_bytes()).hexdigest()

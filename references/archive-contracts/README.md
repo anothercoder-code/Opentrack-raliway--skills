@@ -7,6 +7,5 @@ marked `current` as present-day native acceptance or silently follow it when it
 differs from the backend contract.
 
 Snapshots preserve older investigations, blockers and wording. They do not grant
-permission to use a quarantined writer, infer absent source, or bypass the
-software-authorization gate. See [archive interface index](../archive-interface-index.md)
+permission to use a quarantined writer or infer absent source. See [archive interface index](../archive-interface-index.md)
 and [evidence record scope](../evidence-record-scope.md).

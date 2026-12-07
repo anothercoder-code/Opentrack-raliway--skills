@@ -1,6 +1,6 @@
 # 高级版原生写入
 
-先确认适用的[原版软件授权](software-authorization.md)，再用 Python 3.13 查看当前接口。
+使用 Python 3.13 查看当前接口。
 
 ```powershell
 python -X utf8 -B scripts/ot.py --root D:/RailWork --profile all tools

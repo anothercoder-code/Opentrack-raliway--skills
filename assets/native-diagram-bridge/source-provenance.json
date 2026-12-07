@@ -67,17 +67,6 @@
     "TIFF_bytes": 1532786
   },
   "portable_generated_jobs_native_verified": false,
-  "authorization_guard_revision": "full-license-attestation-1",
-  "authorization_guard_changes": {
-    "require_user_full_license_attestation": true,
-    "vendor_license_verification_performed": false,
-    "original_save_guard_preserved": true,
-    "native_job_binds_validated_record_path_and_SHA": true,
-    "native_launcher_DLL_load_and_export_recheck_record_and_UTC_deadline": true,
-    "validation": "Synthetic missing-record denial, help/no-side-effect checks; x86 /W4 /WX compilation; synthetic hash/deadline unit tests",
-    "original_application_or_real_native_data_read_during_revision": false,
-    "native_jobs_executed_after_revision": false
-  },
   "worksheet_export": {
     "native_acceptance": "not_run",
     "document_versions": [

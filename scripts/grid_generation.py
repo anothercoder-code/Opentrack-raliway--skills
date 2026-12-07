@@ -225,8 +225,6 @@ def main():
     p=sub.add_parser('validate'); p.add_argument('plan',type=Path);p.add_argument('--root',type=Path,required=True)
     p=sub.add_parser('bind'); p.add_argument('--root',type=Path,required=True); p.add_argument('plan',type=Path); p.add_argument('--manifest',type=Path,action='append',required=True);p.add_argument('--project',required=True);p.add_argument('--run-file',required=True);p.add_argument('--speed-type',required=True);p.add_argument('--output',type=Path,required=True)
     args=parser.parse_args()
-    from yard import require_software_authorization
-    require_software_authorization(args.root)
     if args.command=='plan':
         plan=build_plan();args.output.parent.mkdir(parents=True,exist_ok=True);args.output.write_text(json.dumps(plan,indent=2)); result=validate_structure(plan)
     elif args.command=='validate':result=validate_structure(json.loads(args.plan.read_text()))

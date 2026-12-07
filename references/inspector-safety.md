@@ -1,6 +1,5 @@
 # Original Inspector selected-object lifetime
 
-First satisfy [full original-software authorization](software-authorization.md).
 This reference records a recovered failure mode and an optional source project;
 it is not a requirement to inject a guard for every drawing or simulation task.
 

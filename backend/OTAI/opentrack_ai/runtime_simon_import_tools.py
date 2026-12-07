@@ -21,7 +21,7 @@ from .current_archive.native_archive_readback import f32_bits, native_graph_fing
 from .current_archive.native_simon_format3 import _parse_gren, _read_grens, _segment_overrides
 from .current_archive.zero_operations.speed_preferences import replace_train_types
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .runtime_mvp_tools import _bound_bytes, _graph, _need, _worksheet
 from .runtime_throat_tools import NativeArchiveRequest, _archive_path, _digest, _load_bridge
 from .runtime_transrapid_import_tools import _bind_catalogs, _catalog_files, _plain_local
@@ -472,7 +472,6 @@ def _apply(root, args, source, table, seed, canonical, files, plan):
 
 
 def import_native_simon(root, args):
-    require_authorization(root)
     try:
         source, table, seed, canonical, files, plan = _review(root, args)
         if args.preview_only:

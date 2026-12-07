@@ -12,7 +12,6 @@ from .current_archive.native_result_tools import Name
 from .current_archive.native_run_evaluation import OutputFiles, basename, bound_run, read_receipts
 from .current_archive.tools import Input, PathText
 from .errors import APIError
-from .license_authorization import SoftwareAuthorizationError, require_authorization
 from .native_platform_join_trial import PlatformJoinTrialTools, PreparePlatformJoinTrial
 from .native_validation_queue import Sha256
 
@@ -121,7 +120,6 @@ def downstream_arrival(files, pair, observed):
 class DoubleTrackJoinTools(PlatformJoinTools):
     def prepare_double(self, args):
         try:
-            require_authorization(self.root)
             source = self.path(args.project_directory)
             prep = PlatformJoinTrialTools(self.root)
             common = args.model_dump(exclude={'pairs'}, exclude_none=True)
@@ -152,15 +150,12 @@ class DoubleTrackJoinTools(PlatformJoinTools):
                 'track_bindings': [{**track, **item['frozen_platform']} for track, item in zip(tracks, prepared, strict=True)],
                 'native_double_track_join_verified': False,
             }
-        except SoftwareAuthorizationError as exc:
-            raise APIError(exc.code, str(exc)) from exc
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_DOUBLE_TRACK_JOIN_PREPARE', 'Could not prepare the two directed platform joins',
                            str(exc)[:500]) from exc
 
     def verify_double(self, args):
         try:
-            require_authorization(self.root)
             directory = self.path(args.run.evidence_directory)
             if not directory.exists() or not (directory / 'process.json').exists():
                 return {'state': 'not_observed' if directory.exists() else 'not_run',
@@ -212,8 +207,6 @@ class DoubleTrackJoinTools(PlatformJoinTools):
                     for name, digest in row['join']['output_sha256'].items()
                 }},
             }
-        except SoftwareAuthorizationError as exc:
-            raise APIError(exc.code, str(exc)) from exc
         except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError) as exc:
             raise APIError('NATIVE_DOUBLE_TRACK_JOIN_READBACK', 'Could not read the prepared two-track original join trial',
                            str(exc)[:500]) from exc

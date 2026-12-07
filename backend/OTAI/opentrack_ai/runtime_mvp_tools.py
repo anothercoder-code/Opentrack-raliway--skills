@@ -18,7 +18,7 @@ from .current_archive.native_mvp_format2 import (
     MAX_ROWS, MAX_SOURCE_BYTES, parse_mvp_format2, select_mvp_format2_rows,
 )
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .runtime_throat_tools import NativeArchiveRequest, _archive_path, _digest, _load_bridge
 
 
@@ -252,7 +252,6 @@ def _apply(root, args, source, table, seed, canonical, plan):
 
 
 def import_native_mvp(root, args):
-    require_authorization(root)
     try:
         source, table, worksheet, canonical, plan = _review(args)
         if args.preview_only:

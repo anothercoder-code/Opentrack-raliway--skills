@@ -13,7 +13,7 @@ from .current_archive.native_archive_readback import native_graph_fingerprint
 from .current_archive.route_edit_tools import _check_connections, _select_route, _zone_fragment_ids
 from .current_archive.signal_operating_fields import _indication_records
 from .errors import APIError
-from .license_authorization import plain_path
+from .path_safety import plain_path
 from .runtime_throat_tools import NativeArchiveRequest, _archive_path, _publish_native_archive
 
 

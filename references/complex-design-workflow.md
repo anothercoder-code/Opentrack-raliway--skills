@@ -1,7 +1,6 @@
 # 按需求组织复杂铁路设计
 
-先满足[原版完整版软件授权](software-authorization.md)，再开展铁路业务。以下是设计方法，
-不是宣称任意输入、任意拓扑都已实现或通过原版仿真。
+以下是设计方法，不是宣称任意输入、任意拓扑都已实现或通过原版仿真。
 
 先把用户描述转成[需求正规形式](requirement-normal-form.md)，再按
 [语义能力组合](capability-and-composition-model.md)选择入口，编译

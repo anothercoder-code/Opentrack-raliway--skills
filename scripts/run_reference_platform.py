@@ -25,12 +25,10 @@ def run(args):
 
     _, backend = locate_backend(Path(__file__).with_name('ot.py'), os.environ)
     sys.path.insert(0, str(backend.parent))
-    from opentrack_ai.license_authorization import require_authorization
     from opentrack_ai.registry import Registry
     from opentrack_ai.service import Service
     from opentrack_ai.current_archive.prepare_contract.auxiliary import records
 
-    require_authorization(root)
     prepared = json.loads(args.receipt.read_bytes())
     request = json.loads(args.request.read_bytes())
     checked(prepared.get('saved') is True and prepared.get('tool') == 'opentrack_build_reference_platform_corridor',

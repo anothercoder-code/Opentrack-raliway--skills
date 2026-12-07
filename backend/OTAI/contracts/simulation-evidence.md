@@ -18,8 +18,7 @@ python -X utf8 -B <SKILL>/backend/OTAI/server.py --root <DATA_ROOT> --profile si
 
 The old `simulation_evidence_server.py` and integration-patch command referred
 to a historical standalone snapshot; that launcher/patch is not the entrypoint
-of this maintained distribution. Use the common Registry's profile and
-[full-software authorization](../../../references/software-authorization.md)
+of this maintained distribution. Use the common Registry's profile
 checks; do not construct a separate wrapper to bypass those gates.
 
 | Tool | Actual behavior in this adapter |
@@ -31,7 +30,7 @@ checks; do not construct a separate wrapper to bypass those gates.
 The maintained edition's `simulation-evidence` profile registers these three
 tools. [Scope policy](../../../references/scope-audit.md) and actual `tools`
 output are authoritative. A definition in this shared module does not make it
-public in every profile. Business calls require the scoped user attestation.
+public in every profile.
 `ok:true` means the selected request was handled, not that simulation ran.
 
 ## Format and exact evidence boundary

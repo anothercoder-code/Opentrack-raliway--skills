@@ -1,7 +1,5 @@
-> Software-authorization maintenance: this distribution retains guard source only;
-> the old prebuilt EXE/DLL are not shipped. Do not build/run this optional native
-> extension as a way around the required user confirmation of a valid FULL
-> original OpenTrack licence. Any authorized runtime use still needs its own
+> Maintenance notice: this distribution retains guard source only;
+> the old prebuilt EXE/DLL are not shipped. Any runtime use still needs its own
 > lifecycle/native acceptance; historical static checks do not establish it.
 
 # OpenTrack Inspector Guard

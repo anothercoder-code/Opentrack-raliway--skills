@@ -70,9 +70,6 @@ int wmain(int argc,wchar_t **argv)
     if(argc>2 || (argc==2&&!run&&wcscmp(argv[1],L"--check"))) {
         wprintf(L"Usage: launch-owned.exe --check | --run-native-export\n");return 2;
     }
-    if(!verify_software_authorization()) {
-        wprintf(L"Full OpenTrack user authorization record is missing or changed. Nothing launched.\n");return 7;
-    }
     if(!verify_sha256(ORIGINAL_EXE_W,ORIGINAL_SHA)||!verify_sha256(INPUT_W,INPUT_SHA)) {
         wprintf(L"Exact original EXE or input SHA guard failed.\n");return 3;
     }
@@ -92,9 +89,6 @@ int wmain(int argc,wchar_t **argv)
     memset(&startup,0,sizeof(startup));startup.cb=sizeof(startup);
     startup.dwFlags=STARTF_USESHOWWINDOW;startup.wShowWindow=SW_SHOWNORMAL;
     memset(&child,0,sizeof(child));
-    if(!verify_software_authorization()) {
-        wprintf(L"Full software authorization changed after preflight. Nothing launched.\n");return 7;
-    }
     if(!CreateProcessW(ORIGINAL_EXE_W,command,NULL,NULL,FALSE,0,NULL,
         ORIGINAL_CWD_W,&startup,&child)) {
         wprintf(L"CreateProcess failed: %lu\n",GetLastError());return 5;

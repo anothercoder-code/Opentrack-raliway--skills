@@ -33,7 +33,7 @@ from .current_archive.treno_network_import_preflight import (
     verify_import_pair,
 )
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .native_execution import store_members
 from .runtime_throat_tools import _load_bridge
 from .runtime_treno_cross_documents import (
@@ -530,11 +530,9 @@ def _publish(root, args, review, sources, prepared):
 
 class TrenoBundleImportTools(TrenoNetworkImportReadbackTools):
     def inspect_bundle_import(self, args):
-        require_authorization(self.root)
         return _preflight_inputs(self, args)[3][0]
 
     def import_bundle(self, args):
-        require_authorization(self.root)
         xml, worksheets, banks, prepared = _preflight_inputs(self, args)
         return _publish(self.root, args, self, (xml, worksheets, banks), prepared)
 

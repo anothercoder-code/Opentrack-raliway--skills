@@ -1,7 +1,5 @@
 # Guiding the user through original OpenTrack
 
-先完成[原版完整版软件授权确认](software-authorization.md)。未确认时不开展业务操作，也不把用户引导当成绕过工具授权检查的替代入口。
-
 Use this mode when the agent cannot reliably control the desktop, lacks computer
 tools, or the user wants to perform the native operations. The agent remains
 responsible for engineering inputs, project preparation, diagnosis and result

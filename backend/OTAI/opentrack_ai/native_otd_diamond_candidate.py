@@ -16,7 +16,7 @@ from .current_archive.multi_document.core import ident
 from .current_archive.windows_publish import publish_project
 from .current_archive.zero_generation import native_signal_routes, topology
 from .current_archive.zero_operations import operations, run_bundle, station_binding
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .runtime_throat_tools import (
     NativeArchiveRequest, _publish_native_archive, _saved_route_selectors,
 )
@@ -362,7 +362,6 @@ def _save_runnable_worksheet(root, staging, worksheet):
 def build_diamond_candidate(data_root: Path, output_directory: Path):
     """Launch the authorized bridge, bind both Routes and publish a fresh candidate."""
     root = Path(data_root).resolve(strict=True)
-    require_authorization(root)
     output = _candidate_path(root, output_directory)
     native.require(output.parent.is_dir() and not output.exists(), 'Use a fresh candidate directory with an existing parent')
     donor, shapes = _donor(root)
@@ -412,7 +411,6 @@ def build_diamond_candidate(data_root: Path, output_directory: Path):
 def load_diamond_candidate(data_root: Path, receipt_path: Path):
     """Fail closed if the project or its exact original Route handoff has drifted."""
     root = Path(data_root).resolve(strict=True)
-    require_authorization(root)
     receipt = _candidate_path(root, receipt_path)
     record = native.read_json(receipt)
     native.require(receipt.name == 'candidate.json' and record['format'] == FORMAT

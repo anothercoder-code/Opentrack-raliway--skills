@@ -57,7 +57,7 @@ class CopySavedTrackSubgraph(Save):
 
 
 def _verify_native_copy(root, target, filename, candidate):
-    from ..license_authorization import plain_path
+    from ..path_safety import plain_path
     from ..runtime_throat_tools import NativeArchiveRequest, _archive_path, _publish_native_archive
 
     if sys.platform != 'win32':

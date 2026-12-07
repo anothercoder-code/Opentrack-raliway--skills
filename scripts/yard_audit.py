@@ -5,7 +5,7 @@ project, and never equates file results with a visible lamp/GUI observation.
 """
 import argparse,json
 from pathlib import Path
-from yard import require_software_authorization
+from yard import initialize_backend
 
 def main(arguments=None):
     p=argparse.ArgumentParser(description=__doc__)
@@ -23,7 +23,7 @@ def main(arguments=None):
     p.add_argument('--max-header-span-s',type=float,default=60.)
     args=p.parse_args(arguments)
     try:
-        require_software_authorization(args.root)
+        initialize_backend()
         from yard_profile import output_io as io,output_review as review
         io.need(0<args.max_header_span_s<=600,'Explicit header span must be between0 and600s')
         io.zone(args.producer_offset)

@@ -1,7 +1,7 @@
 # 原版仿真任务和延误场景
 
 `opentrack_simulation_control` 在 Windows 上用原版 OpenTrack 1.7 运行已保存的
-工程。使用此前确认的[原版软件授权](software-authorization.md)。`job_directory` 是
+工程。`job_directory` 是
 资料根中的新目录，和原工程分开。工具从源 `.run` 读取六类目录、图档和可选运行图的
 明确绑定。实际仿真使用逐场景重绑定后的副本。新建任务不改源工程、源输出和源实际时刻。
 

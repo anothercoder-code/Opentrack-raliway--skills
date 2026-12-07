@@ -19,7 +19,7 @@ from .current_archive.treno_network_import_preflight import (
 from .current_archive.tools import sha
 from .current_archive.treno_course_exchange import STOCK_DOCTYPE
 from .errors import APIError
-from .license_authorization import plain_path, require_authorization
+from .path_safety import plain_path
 from .native_execution import store_members
 from .runtime_throat_tools import _load_bridge
 from .runtime_treno_network_tools import (
@@ -390,7 +390,6 @@ def _import(root, args, review, *, trafit=False, verify_model=VerifyNativeTrenoC
     label = 'trafIT' if trafit else 'Treno'
     if sys.platform != 'win32':
         raise APIError(f'NATIVE_{code}_UNAVAILABLE', f'Original {label} import requires Windows')
-    require_authorization(root)
     plan = review.preflight(args)
     xml, _ = review.bound_bytes(args.xml, '.xml')
     source_bindings = [args.worksheet, *args.sources()]

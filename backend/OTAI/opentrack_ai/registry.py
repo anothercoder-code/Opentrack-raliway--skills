@@ -6,8 +6,6 @@ from .errors import APIError,LOCK
 from .lazy_native import LazyComponent
 from .simulation_evidence import EvidenceError,tool_definitions
 from . import models as m
-from .license_authorization import (require_authorization, authorization_status,
-    SoftwareAuthorizationError, METADATA_TOOLS, AUTHORIZATION_GATE_REVISION)
 
 
 @dataclass
@@ -386,25 +384,13 @@ class Registry:
     def _dispatch(self,name,arguments,available):
         if name not in available:raise APIError('UNKNOWN_TOOL','Use the tools endpoint/list command to discover supported tool names.',name)
         tool=available[name]
-        if name not in METADATA_TOOLS:
-            try:require_authorization(self.service.root)
-            except SoftwareAuthorizationError as exc:
-                raise APIError(exc.code,str(exc),exc.details) from exc
         try:params=tool.model.model_validate(arguments)
         except ValidationError as e:
             raise APIError('INVALID_ARGUMENTS','Tool arguments did not match the published schema.',
                 [{'field':list(x['loc']),'message':x['msg'],'type':x['type']} for x in e.errors()]) from e
         try:
             with LOCK:
-                authorization=authorization_status(self.service.root)
-                if name=='opentrack_capabilities' and not authorization['attested']:
-                    from . import __version__
-                    result={'version':__version__,'edition':'maintained','root':str(self.service.root),
-                        'metadata_only':True,'stock_file_verified':False,
-                        'native_application_accessed':False,'native_simulation_verified':False,
-                        'message':'Full original-software licence confirmation is required before railway operations.'}
-                else:
-                    result=tool.handler(params)
+                result=tool.handler(params)
                 if name=='opentrack_capabilities':result={**result,'api_profile':self.profile,'registered_tool_count':len(self.tools),
                     'semantic_writer_bridge':'opentrack_publish_railway_plan' in self.tools,
                     'railml_timetable_import':'opentrack_import_railml_timetable' in self.tools,
@@ -425,10 +411,6 @@ class Registry:
                             'reason':REASON,'guard_still_enabled':True},
                         'non_quarantined_registration_count':len(self.tools)-len(blocked),
                         'non_quarantined_does_not_mean_runtime_verified':True}
-                if name=='opentrack_capabilities':
-                    result={**result,'required_original_license':'full',
-                        'authorization_gate_revision':AUTHORIZATION_GATE_REVISION,
-                        'software_authorization':authorization}
                 from .json_safe import checked_json
                 return checked_json(result)
         except APIError:raise

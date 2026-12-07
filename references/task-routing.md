@@ -1,7 +1,6 @@
 # Task-specific operations and readiness
 
-First complete [full software authorization](software-authorization.md). Then
-normalize the request with [requirement normal form](requirement-normal-form.md),
+Normalize the request with [requirement normal form](requirement-normal-form.md),
 select [semantic capabilities](capability-and-composition-model.md), and create
 the [dependency plan](workflow-plan-and-execution.md) before choosing a raw tool.
 Record final evidence with [outcome verification](outcome-verification.md).

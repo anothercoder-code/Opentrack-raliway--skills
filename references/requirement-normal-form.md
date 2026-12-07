@@ -1,6 +1,6 @@
 # Requirement normal form
 
-Use this contract after the software-authorization gate and before selecting
+Use this contract before selecting
 tools. It turns a railway request into facts that a compiler and verifier can
 check. Keep the user's words, source observations, design decisions, assumptions
 and unresolved facts separate. A fluent plan does not promote one category into

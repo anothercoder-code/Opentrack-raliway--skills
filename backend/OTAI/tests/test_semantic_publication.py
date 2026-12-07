@@ -640,7 +640,6 @@ def test_every_capability_tool_is_directly_or_bridge_reachable_in_ai_profile(
 
 
 def test_native_capability_tools_disclose_the_actual_ai_entry_points(tmp_path):
-    _authorize_test_workspace(tmp_path)
     registry = Registry(Service(tmp_path, False, False), profile="ai")
     native_writes = {"opentrack_create_native_balise", "opentrack_merge_native_rws_route"}
     hidden_reader = "opentrack_inspect_native_rws"
@@ -700,21 +699,9 @@ def test_historical_requirement_inventory_remains_explicit_source_evidence():
     assert "Historical function status" in result["evidence_level"]
 
 
-def _authorize_test_workspace(root: Path) -> None:
-    from opentrack_ai import license_authorization
-
-    license_authorization.record_authorization(
-        root,
-        user_statement="I confirm a valid full OpenTrack licence for this local test.",
-        user_scope="Automated local semantic gateway regression",
-        purpose="Verify real AI-profile schema discovery and reviewed native publication.",
-    )
-
-
 def test_get_railway_capabilities_returns_live_hidden_writer_schemas_in_ai_profile(
     tmp_path,
 ):
-    _authorize_test_workspace(tmp_path)
     registry = Registry(Service(tmp_path, False, False), profile="ai")
 
     response = registry.dispatch(
@@ -766,7 +753,6 @@ def test_real_ai_registry_publishes_created_signal_and_reads_back_natively(tmp_p
     )
     from test_itinerary_native_edit import schematic_document
 
-    _authorize_test_workspace(tmp_path)
     registry = Registry(Service(tmp_path, False, False), profile="ai")
 
     doc_bytes, _ = schematic_document(generate.spec(), [("left", 0), ("right", 0)])
@@ -881,7 +867,6 @@ def test_real_ai_registry_execute_plan_writes_preferences_and_records_rollback_o
     """Execute a multi-step compiled plan via step_inputs on the real ai Registry."""
     import hashlib
 
-    _authorize_test_workspace(tmp_path)
     registry = Registry(Service(tmp_path, False, False), profile="ai")
 
     pref_bytes = (
@@ -989,7 +974,6 @@ def test_real_ai_registry_scaffolds_project_and_reads_back_with_ai_inspectors(
     import hashlib
     from test_empty_project import sources as empty_project_sources
 
-    _authorize_test_workspace(tmp_path)
     registry = Registry(Service(tmp_path, False, False), profile="ai")
     assert {
         "opentrack_inspect_multi_document_project",
@@ -1114,7 +1098,6 @@ def test_real_ai_registry_dispatches_reviewed_readers_and_publishes_page_layout(
     import hashlib
     from test_saved_page_layout import worksheet as make_page_worksheet
 
-    _authorize_test_workspace(tmp_path)
     registry = Registry(Service(tmp_path, False, False), profile="ai")
     # 1. Live schema lookup marks hidden standalone readers cleanly.
     caps = registry.dispatch(

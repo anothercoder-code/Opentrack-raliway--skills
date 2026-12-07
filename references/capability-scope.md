@@ -1,6 +1,6 @@
 # 能力范围与证据 / Capability Scope and Evidence
 
-本 Skill 面向 **OpenTrack 1.7** 工程的检查、编辑、编排和验收。铁路仿真由原版 OpenTrack 执行。所有铁路业务需要有效的原版软件授权、任务与数据授权，原版 OTD 联调还需要原版接受对应的模块授权。[软件授权](software-authorization.md)
+本 Skill 面向 **OpenTrack 1.7** 工程的检查、编辑、编排和验收。铁路仿真由原版 OpenTrack 执行。业务操作需要任务与数据权限，原版 OTD 联调还需要原版接受对应的模块授权。
 
 ## 选择入口
 
