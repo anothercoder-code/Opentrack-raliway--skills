@@ -1,7 +1,6 @@
 """Run an isolated bridge-authored diamond with original OpenTrack SOAP dispatch."""
 
 import argparse
-from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 import sys
@@ -29,15 +28,23 @@ class Evidence:
         self.commands = []
         self.samples = []
         (directory / 'soap-requests').mkdir(exist_ok=False)
+        (directory / 'soap-responses').mkdir(exist_ok=False)
 
-    def record_exchange(self, payload, result):
-        path = self.directory / 'soap-requests' / f'{len(self.exchanges) + 1:04d}.xml'
+    def record_exchange(self, payload, result, response=None):
+        number = f'{len(self.exchanges) + 1:04d}'
+        path = self.directory / 'soap-requests' / f'{number}.xml'
         with path.open('xb') as request:
             request.write(payload)
         row = {
             **result, 'body_file': path.relative_to(self.directory).as_posix(),
             'body_sha256': sha256(payload).hexdigest(),
         }
+        if response:
+            reply = self.directory / 'soap-responses' / f'{number}.bin'
+            with reply.open('xb') as stream:
+                stream.write(response)
+            row.update(response_file=reply.relative_to(self.directory).as_posix(),
+                       response_sha256=sha256(response).hexdigest())
         self.exchanges.append(row)
         attributes = row['attributes']
         actions = {tag: action for action, tag in ROUTE_COMMANDS.items()}
@@ -215,6 +222,7 @@ def run_diamond_trial(data_root, candidate_file, trial_directory, case, settings
             'worksheet_sha256': fingerprint, 'commands': journal.commands, 'samples': journal.samples,
             'soap_exchanges': journal.exchanges, 'callback_receipt': 'callbacks/receipt.json',
             'effective_input_sha256': {name: native.digest(raw) for name, raw in members.items()},
+            'frozen_evidence_directory': frozen.relative_to(trial).as_posix(),
         }
         session = RuntimeBridgeSession(
             bridge / 'out/ot-runtime-bridge.exe', stock, data_root=root,
@@ -232,14 +240,14 @@ def run_diamond_trial(data_root, candidate_file, trial_directory, case, settings
                                    and not transcript['bridge_health']['mock_mode'],
                                    'Require an owned original bridge and loopback-only SOAP control')
                     try:
-                        soap, transcript['otd_startup'] = wait_for_otd_ready(root, settings, pid)
+                        soap, transcript['otd_startup'] = wait_for_otd_ready(
+                            root, settings, pid, exchange_recorder=journal.record_exchange)
                     except OTDProtocolError:
                         try:
                             transcript['bridge_health_after_startup_attempt'] = client.health()
                         except (BridgeError, OSError) as exc:
                             transcript['bridge_health_after_startup_attempt'] = {'error': str(exc)}
                         raise
-                    soap = replace(soap, exchange_recorder=journal.record_exchange)
                     simulation = PausedSimulation(client, BridgeError, worksheet, binding['shared_element'],
                                                   routes, journal)
                     _dispatch(soap, simulation, routes, case, transcript, capture)

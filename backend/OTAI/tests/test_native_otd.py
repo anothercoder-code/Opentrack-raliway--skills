@@ -1,4 +1,5 @@
 from email.parser import BytesHeaderParser
+from dataclasses import replace
 from hashlib import sha256
 from http.client import HTTPConnection
 from io import BytesIO
@@ -98,6 +99,24 @@ def test_exact_typed_status_requests_support_native_record_and_plain_soap(server
     assert watchdog[0].tag == 'Watchdog'
     assert watchdog[0].attrib == {'value': '18'}
     assert checks == [(client.port, client.process_id)] * 2
+
+
+def test_exchange_recorder_seals_reply_bytes_and_failed_transport(server):
+    client, _, responses, _ = server
+    recorded = []
+    client = replace(client, exchange_recorder=lambda *row: recorded.append(row))
+    version_reply = dime(envelope('<getOpenTrackVersionResponse version="1.7.6"/>'))
+    responses.extend([(200, version_reply), (200, b''), (500, b'')])
+    assert client.version() == '1.7.6'
+    client.step()
+    with pytest.raises(native_otd.OTDProtocolError, match='HTTP 500'):
+        client.pause(1.0)
+    (version_request, version_row, version_bytes), (_, step_row, step_bytes), (_, failed_row, failed_bytes) = recorded
+    assert b'getOpenTrackVersionRequest' in version_request
+    assert version_bytes == version_reply and version_row['response_body_bytes'] == len(version_reply)
+    assert step_bytes == b'' and step_row['response_body_bytes'] == 0 and step_row['http_status'] == 200
+    assert failed_bytes is None and failed_row['http_status'] == 500
+    assert failed_row['ack_monotonic_ns'] is None and failed_row['response_body_bytes'] is None
 
 
 def test_pause_and_step_return_transport_acknowledgement(server):

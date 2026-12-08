@@ -144,7 +144,8 @@ class OTDClient:
     process_id: int
     isolated_test_network: bool
     timeout: float = 3.0
-    exchange_recorder: Callable[[bytes, dict], None] | None = None
+    # Called once per POST with (request bytes, metadata, response bytes or None on failure).
+    exchange_recorder: Callable[[bytes, dict, bytes | None], None] | None = None
 
     def __post_init__(self):
         if type(self.port) is not int or not 1 <= self.port <= 65535:
@@ -162,6 +163,7 @@ class OTDClient:
         payload = _request_xml(command)
         response_status = None
         response_length = None
+        response_data = None
         completed_ns = None
         sent_ns = monotonic_ns()
         try:
@@ -178,6 +180,7 @@ class OTDClient:
             if len(data) > _RESPONSE_LIMIT or response.length not in (None, 0):
                 raise OTDProtocolError('Incomplete or oversized OpenTrack HTTP response')
             response_length = len(data)
+            response_data = data
             completed_ns = monotonic_ns()
             return data
         except (OSError, HTTPException) as exc:
@@ -193,7 +196,7 @@ class OTDClient:
                     'http_status': response_status,
                     'response_body_bytes': response_length,
                     'application_confirmed': False,
-                })
+                }, response_data)
 
     def version(self) -> str:
         result = _status_element(self._post(ET.Element('getOpenTrackVersionRequest')),

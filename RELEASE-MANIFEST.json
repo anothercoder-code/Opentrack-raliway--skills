@@ -2374,28 +2374,28 @@
       "sha256": "31ead8be436ec2ad5b1acb883f824ac17897c1734946b0b12792747680a608c3"
     },
     "backend/OTAI/opentrack_ai/native_otd.py": {
-      "bytes": 14330,
-      "sha256": "5e89d2a1387532e0c5207d15b448dd75b0eb0bcf9eb47728b3302403f061f3ba"
+      "bytes": 14515,
+      "sha256": "41cf946003db8a406de83927498f04698260558c1f300e04e0e8c4072e8d4c59"
     },
     "backend/OTAI/opentrack_ai/native_otd_bootstrap.py": {
-      "bytes": 4926,
-      "sha256": "397827e3952797d2d0472fa1eddca8a440c7594fac2fcc9f0b0c9b283df680dd"
+      "bytes": 5161,
+      "sha256": "ae287a02e14a0cd806d20a1c357a0ca01c3f840d448c55afb4e9d23a2bfb2dec"
     },
     "backend/OTAI/opentrack_ai/native_otd_callbacks.py": {
       "bytes": 11791,
       "sha256": "c2d534712e8f0797b332f03355f6705a52b50749d9baccf49585453ad804e2e6"
     },
     "backend/OTAI/opentrack_ai/native_otd_diamond.py": {
-      "bytes": 15167,
-      "sha256": "460e6f99d7100973663c65d498fd8a530a6adc2d63e14321b5064f472d0115fc"
+      "bytes": 15636,
+      "sha256": "dc9ead87301dc14ea45b483e859699fb537873a776e1c03b7f54da63b91433a0"
     },
     "backend/OTAI/opentrack_ai/native_otd_diamond_candidate.py": {
       "bytes": 27947,
       "sha256": "dc5bb868117954d7586ce2db45b04d11cb95e1bdf5bb9c754efc6f518ce47e40"
     },
     "backend/OTAI/opentrack_ai/native_otd_diamond_evidence.py": {
-      "bytes": 24380,
-      "sha256": "0ee533906e7d2f7377ca1c715f6c1e1ce8f2aef6b6cb1773681f09319b78447c"
+      "bytes": 35824,
+      "sha256": "08c146b4e50a1dc4ced6667d78cb1d1b16e8cded021b8a6da0bd1eb493037dc1"
     },
     "backend/OTAI/opentrack_ai/native_platform_join_trial.py": {
       "bytes": 6426,
@@ -2731,7 +2731,7 @@
     },
     "backend/OTAI/replica/packaged-coverage-revision.json": {
       "bytes": 74956,
-      "sha256": "94211d1bdf0fc87589dc3bb581058d009416e5916ffbe7c83c5fe7799555880d"
+      "sha256": "cca49bffa0915a1adba82f4eeb95c8b5b2af2786cd10e3db2a640bb34f185721"
     },
     "backend/OTAI/replica/progress.json": {
       "bytes": 31697,
@@ -2978,12 +2978,12 @@
       "sha256": "7939fbb339100e9c5cc017a2e9456ebe67619249a103c457ee412295d367f602"
     },
     "backend/OTAI/tests/test_native_otd.py": {
-      "bytes": 10270,
-      "sha256": "3fb2a79ba89bcbaa601e95d5282444c4b6a5c33b1be3165726aefae125389301"
+      "bytes": 11376,
+      "sha256": "a739a2086e975582d098ddf2481413ef870be9c3ef72ded49d53e789a236a3ae"
     },
     "backend/OTAI/tests/test_native_otd_diamond_evidence.py": {
-      "bytes": 5078,
-      "sha256": "ccf5bbdbde4ce73269ab583993dc6ab8f281ac433383388bacd500a3e423ac81"
+      "bytes": 17100,
+      "sha256": "fd5ae153cc36db9e02ce0e66bbe4bb1ed584134384be0633d77219c0a8d3b989"
     },
     "backend/OTAI/tests/test_native_otd_reservation_effect.py": {
       "bytes": 4551,
@@ -4314,8 +4314,8 @@
       "sha256": "fcd8d6f8a53d4935edde71d1550790fb86b090a8a54e741b366b4f52818a7ed4"
     },
     "references/capability-scope.md": {
-      "bytes": 4864,
-      "sha256": "19d38dbe2cb407a7dfed1c9c10050899367b86c2aa7a73c3bfac7e68eb20b740"
+      "bytes": 5221,
+      "sha256": "5e7b43a70970fa8f8969d4f3c4fbdd999877b9f989edda6584f16b8f31379179"
     },
     "references/category-controls.md": {
       "bytes": 3101,
@@ -4666,8 +4666,8 @@
       "sha256": "93dadd983b9ca3ce4003ffb6f67cfd7bfa0ecdf0e2266e80f7324e0f0abfac30"
     },
     "references/native-otd-live-control.md": {
-      "bytes": 6505,
-      "sha256": "daa510a1bdb9a6e031a2281d8ca7e964ed9131dd4b558415e41067e72fb58abf"
+      "bytes": 7670,
+      "sha256": "60a30b0b3b053cdbfa92e67284da4b6b3548d31c394adf9882ac3fc37fc51907"
     },
     "references/native-otd-reservation-effect.md": {
       "bytes": 2163,

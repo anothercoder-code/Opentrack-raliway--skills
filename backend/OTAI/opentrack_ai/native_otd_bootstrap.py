@@ -68,14 +68,20 @@ def _listener_rows(port: int) -> list[dict]:
 
 
 def wait_for_otd_ready(
-    data_root: Path, settings: OTDLaunchSettings, original_pid: int, *, wait_s: float = 25.0
+    data_root: Path, settings: OTDLaunchSettings, original_pid: int, *, wait_s: float = 25.0,
+    exchange_recorder=None,
 ) -> tuple[OTDClient, dict]:
-    """Wait for the owned process's loopback-only listener and verify the stock SOAP handshake."""
+    """Wait for the owned process's loopback-only listener and verify the stock SOAP handshake.
+
+    Pass ``exchange_recorder`` to seal every handshake request and reply, including
+    failed attempts while the original listener starts.
+    """
     if os.name != "nt":
         raise OTDProtocolError("The original OTD launcher requires Windows")
     if type(wait_s) not in (int, float) or not 0 < wait_s <= 60:
         raise ValueError("Set a positive OTD startup deadline of at most 60 seconds")
-    client = OTDClient(data_root, settings.server_port, original_pid, isolated_test_network=True)
+    client = OTDClient(data_root, settings.server_port, original_pid, isolated_test_network=True,
+                       exchange_recorder=exchange_recorder)
     expected = [{"LocalAddress": "127.0.0.1", "OwningProcess": original_pid}]
     deadline = monotonic() + wait_s
     handshake_error = None
