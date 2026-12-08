@@ -1,23 +1,23 @@
 {
-  "updated_at": "2026-12-05T09:55:00+08:00",
+  "updated_at": "2026-12-08T12:20:00+08:00",
   "goal_status": "active",
   "goal_complete": false,
   "scope": "AI-facing toolbox and orchestration for OpenTrack railway work; OpenTrack remains the simulation solver",
   "previous_goal_turn_classification": "progress",
-  "current_interface_version": "0.34.0-zeroaccept1-v5",
+  "current_interface_version": "0.35.0-zeroaccept1-v6",
   "requirements_file": "OTAI/replica/requirements.json",
   "requirements": 176,
   "latest_user_constraint": "2026-11-26: continue the maintained AI Skill as a toolbox and orchestration contract, not a one-to-one solver. Use toolbox coverage and AI orchestration reachability for acceptance. Complete offline truth-sync, regression, packaging and Git before the single final native acceptance phase.",
   "completed_this_phase": [
-    "Reframed release acceptance around AI toolbox coverage and orchestration reachability while preserving the historical 176-item source inventory.",
-    "Renamed the maintained Skill distribution to opentrack-assistant and bumped the paired backend protocol to 0.34.0-zeroaccept1-v5.",
-    "Expanded the semantic capability catalog to 27 capabilities (including 5 railway.live_* authorized native GUI capabilities) wired to 323 implementation tools across 148 reviewed publication writers and 82 reviewed readers (147 low-level writers and 77 standalone readers hidden behind the hash-bound gateway) plus 99 direct ai-profile capability tools.",
-    "Added 25 direct ai-profile live GUI tools covering all 120/120 allowlisted Windows runtime-bridge operations plus paused signal-lamp capture; the ai profile now exposes 119 entrypoints (generation 256, all 383, simulation-evidence 5).",
-    "Recorded the GUI operation parity ledger state of 110 items (98 accepted, 9 partial, 3 conditional) and verified 4/4 hidden-window live smoke checks plus 1711 passed (9 skipped, 0 failed, 0 warnings) backend and bridge Python regression tests."
+    "Bumped the maintained opentrack-assistant release and paired backend protocol from 0.34.0-zeroaccept1-v5 to 0.35.0-zeroaccept1-v6 (2026-12-08).",
+    "Removed the general full-license attestation gate (software-authorization.json / require_full_license_attestation) and extracted path_safety.py while keeping all engineering safety guards intact (PUBLICATION_AUTHORIZATION_REQUIRED, LEGACY_GEOMETRY_DISABLED, allow_native_launch, Win32 Named Pipe nonce, versionAllowsSaving).",
+    "Renormalized all tracked text files to LF per .gitattributes (preserving the verbatim AePlan plist fixture) so committed Git blobs match RELEASE-MANIFEST.json with 0 mismatches.",
+    "Closed all 4 OTD diamond offline readback verification gaps (native_otd.py, native_otd_bootstrap.py, native_otd_diamond.py, native_otd_diamond_evidence.py), passing 1711 passed / 25 skipped / 0 failed offline regression tests.",
+    "Preserved the honest 110-item native GUI parity ledger status (98 accepted, 9 partial, 3 conditional) without promoting offline or synthetic sandbox checks to native acceptance."
   ],
   "next_work": [
     "The remaining 9 partial and 3 conditional ledger items (#13-15, #46, #53, #71-74, #108-110) require external vendor production samples or licensed partner systems/modules (OTD/PSM/OpenPowerNet/PULS).",
-    "Keep documentation, packaged coverage revision, release manifest, and installed Skill copies aligned with version 0.34.0-zeroaccept1-v5."
+    "Keep documentation, packaged coverage revision, release manifest, and installed Skill copies aligned with version 0.35.0-zeroaccept1-v6."
   ],
   "evidence": [
     "OTAI/contracts/itinerary-margins.md",
@@ -33,7 +33,7 @@
     "consolidated_suite": "1215 passed, 2 skipped across 169 backend test files (4 shards: 302+290+319+304 passed, 2 skipped) + 27 passed in scripts/test_grid_generation.py",
     "compileall": "passed",
     "skill_validation": "passed",
-    "packaged_coverage_revision": "d88d0d985e1ae6b40a01d163b2fa687eebff7bd4af6e7422f0d490d7d22e3a89",
+    "packaged_coverage_revision": "5733b1959732a9484a6d84dc3e56322b93ff45cb32d8924f292a38cc0eb0a0ce",
     "failed": null
   },
   "preserved_existing_projects": {

@@ -2,8 +2,8 @@
   "schema": "opentrack-skill-payload-manifest/1",
   "edition": "maintained",
   "name": "opentrack-assistant",
-  "version": "0.34.0-zeroaccept1-v5",
-  "distribution_version": "2026-12-05-maintained-0.34.0-zeroaccept1-v5",
+  "version": "0.35.0-zeroaccept1-v6",
+  "distribution_version": "2026-12-08-maintained-0.35.0-zeroaccept1-v6",
   "files": {
     ".gitattributes": {
       "bytes": 152,
@@ -575,7 +575,7 @@
     },
     "backend/OTAI/opentrack_ai/__init__.py": {
       "bytes": 118,
-      "sha256": "f19e821362a1d2f02899e6289bb2962d8ff301efd5a3f17fcbf2fd486c994e48"
+      "sha256": "e458631b86b968eb23ee016c9ded73a81a205540b83742a80911fe29952fb5e1"
     },
     "backend/OTAI/opentrack_ai/archive.py": {
       "bytes": 12285,
@@ -2711,7 +2711,7 @@
     },
     "backend/OTAI/README.md": {
       "bytes": 4997,
-      "sha256": "2bd8fd5d2be80b4f568072bd14e7f0b5fd0cab42ca2a98b92973463bff6d49f0"
+      "sha256": "23cd952e3d492b33d2aa2911f3a1ee6e39bc114ec4e22ede544472c8fabf2f82"
     },
     "backend/OTAI/REBUILD_STATUS.md": {
       "bytes": 14352,
@@ -2731,11 +2731,11 @@
     },
     "backend/OTAI/replica/packaged-coverage-revision.json": {
       "bytes": 74956,
-      "sha256": "cca49bffa0915a1adba82f4eeb95c8b5b2af2786cd10e3db2a640bb34f185721"
+      "sha256": "fe1ca265f0f8fbca9c5b7d8df93826a3843a0f21a5904db482fa16920a0c1f68"
     },
     "backend/OTAI/replica/progress.json": {
-      "bytes": 31697,
-      "sha256": "ab193ea8baedd0a0652885f18a9d06c7b372a3368a7d0abf6bd45d5a013588b8"
+      "bytes": 31642,
+      "sha256": "813082356706a8be3800f3d62c1d7d58d00cdccc347a8370e36d3ac2b34d5105"
     },
     "backend/OTAI/replica/rebuild-interface-matrix.json": {
       "bytes": 48511,
@@ -3547,7 +3547,7 @@
     },
     "EDITION.json": {
       "bytes": 692,
-      "sha256": "e68d648dbcf3063d652cb77066d8642d81b246c9c85dbefb355f370204660a14"
+      "sha256": "412b63147cbf20eed19a66b7086b79159aa61c4f8e6fb6137b2657fa92167cfb"
     },
     "evidence/acceptance-readiness-report.md": {
       "bytes": 2977,
@@ -4194,8 +4194,8 @@
       "sha256": "8b7ab1f773f807c3fa4f6af88ab14cc664a311c249512ca84a739d4f7b534b83"
     },
     "README.md": {
-      "bytes": 17554,
-      "sha256": "c3102cf2c8aaeb13ebbcf42482fb6d7564978fed0421a36211f5cd9feb20f178"
+      "bytes": 17975,
+      "sha256": "a14f99db83e6a1861b614b5661b5f71e7c73dbb288085a3955d190839151c705"
     },
     "references/acceptance-levels.md": {
       "bytes": 3952,
@@ -4339,7 +4339,7 @@
     },
     "references/coverage/ai-toolbox-status.json": {
       "bytes": 33003,
-      "sha256": "5ebdad8521828e83c48378a9d006ea0433ffacaadcbf4af51074ef6d894a4f93"
+      "sha256": "738574582bd2bb91754c9920cfefbdca361b598d5d62dc3e42b004f8ad142e7a"
     },
     "references/coverage/archive-function-review-index.json": {
       "bytes": 6891375,
@@ -4358,8 +4358,8 @@
       "sha256": "ba9ba0fbafa7e48b7e49cdf4e8417e70de2f5a91ad0559bd0c3605c574c0ebea"
     },
     "references/coverage/progress.json": {
-      "bytes": 31697,
-      "sha256": "ab193ea8baedd0a0652885f18a9d06c7b372a3368a7d0abf6bd45d5a013588b8"
+      "bytes": 31642,
+      "sha256": "813082356706a8be3800f3d62c1d7d58d00cdccc347a8370e36d3ac2b34d5105"
     },
     "references/coverage/rebuild-interface-matrix.json": {
       "bytes": 48511,
@@ -4475,7 +4475,7 @@
     },
     "references/graphic-alignment.md": {
       "bytes": 3625,
-      "sha256": "1e04e54516b9feedf1a38c5bba8d7a1617bfdd0169a54c4f9a0d0a4ca2e3c1cc"
+      "sha256": "628124228c1c58a7cd9ce9f3607c4881789c9f3c617e781f5579cb8000840dfa"
     },
     "references/grid-generation.md": {
       "bytes": 6311,
@@ -4511,7 +4511,7 @@
     },
     "references/local-installation.md": {
       "bytes": 5270,
-      "sha256": "6feb5265eeff6265e6a181b479cb8871f19d97e083444f482a2f259d843632b0"
+      "sha256": "d0f05355414b56e6445eaa10b4a33e0b485bb9f544396f3533e8a2d13cc5b289"
     },
     "references/native-acceptance.md": {
       "bytes": 3830,
@@ -4883,7 +4883,7 @@
     },
     "references/project-initialization.md": {
       "bytes": 8080,
-      "sha256": "c1333b68a8b0627434039bcaba9435903d48c24550fc387a1bcf79576f007686"
+      "sha256": "78316d29c8dc429a55a8a691f7c4c3aa5cbba96bacd1d876f12bb5d6fc0c0ce9"
     },
     "references/protection.md": {
       "bytes": 5706,
@@ -4975,11 +4975,11 @@
     },
     "references/station-document-layout.md": {
       "bytes": 16301,
-      "sha256": "50c83735321951edf2790296d6c1b16f5b364f8ffd08866e931cc03660ccf61d"
+      "sha256": "e66acc2164afbe6a9030e4bb61822cceeb865d66526bf851157f47a52a0918b7"
     },
     "references/station-documents-project.md": {
       "bytes": 10621,
-      "sha256": "0fa0617842caa746aba6e3d267af51164c138fd2f6193cc3e36bd2a1a8d0d56f"
+      "sha256": "890fd05775047983b5f3c793b1bf0c4d5d17d1b580feb4df6aa9857abd13b9c8"
     },
     "references/stock-maintenance.md": {
       "bytes": 4779,
@@ -5047,7 +5047,7 @@
     },
     "references/windows-local.md": {
       "bytes": 12736,
-      "sha256": "15f69f177342203e8e81e29d93680e91ba03b143d636c7b3f7c2c8921a77665c"
+      "sha256": "5f167d5af7b9241fd21781e97c200c549ff6dc45ada5d217a9512533108fa809"
     },
     "references/workflow-plan-and-execution.md": {
       "bytes": 4340,
@@ -5063,7 +5063,7 @@
     },
     "references/zero-start-three-station.md": {
       "bytes": 7051,
-      "sha256": "8157531582dea029b698b715593286f3989f840c78caee82434f2348412c907a"
+      "sha256": "6d5e838424bff07d52d3ca3c9500a919c06595b4fc0896773d2dfbda47b2b70f"
     },
     "scripts/audit.py": {
       "bytes": 658,
@@ -5091,7 +5091,7 @@
     },
     "scripts/ot.py": {
       "bytes": 9665,
-      "sha256": "59513f34f867abd4850059346d5469bbfae1f5e32d153f7964702cf318c11c17"
+      "sha256": "fab6b229f1c4d5c0b245d08d318077b4c969197673263f921073e958f012be6b"
     },
     "scripts/package_release.py": {
       "bytes": 18465,
@@ -5119,7 +5119,7 @@
     },
     "scripts/yard.py": {
       "bytes": 8088,
-      "sha256": "5634ce2ea685341601cbc82246416f8ddf422034a84ea67d63cee14ac9d5ac8d"
+      "sha256": "fb29b8af92c4ba0adc0377d1210d033f8cb7020d74d5f5b9550c619cd14268a1"
     },
     "scripts/yard_audit.py": {
       "bytes": 2156,

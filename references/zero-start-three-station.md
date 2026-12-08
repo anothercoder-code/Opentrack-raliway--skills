@@ -1,6 +1,6 @@
 # Bounded English three-station recipe
 
-Paired advanced candidate: `0.34.0-zeroaccept1-v5`, Python 3.13.x. This recipe is a linear
+Paired advanced candidate: `0.35.0-zeroaccept1-v6`, Python 3.13.x. This recipe is a linear
 three-station, one-train forward journey: originate, pass the middle, stop at the
 last station. Use one `.opentrack` file per station and six common catalogs.
 It is not an arbitrary railway design or certification of every registered tool.

@@ -2,7 +2,7 @@
 
 This is the backend source bundled with the maintained
 **opentrack-assistant** Skill,
-protocol `0.34.0-zeroaccept1-v5`, Python **3.13.x**. The product entrypoint is
+protocol `0.35.0-zeroaccept1-v6`, Python **3.13.x**. The product entrypoint is
 [the enclosing Skill](../../SKILL.md); [capability scope](../../references/scope-audit.md)
 and actual tool discovery determine which public operations are available.
 

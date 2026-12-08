@@ -1,6 +1,6 @@
 # Native graphic alignment
 
-Current advanced API: `0.34.0-zeroaccept1-v5`. The two integers in
+Current advanced API: `0.35.0-zeroaccept1-v6`. The two integers in
 `OTGraphicModel.loc.align` are alignment codes, not pixel dimensions.
 New graphic placements use these exact keys. This example is a Station placement:
 

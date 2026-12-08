@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "interface_version": "0.34.0-zeroaccept1-v5",
-  "created_at": "2026-12-08T02:21:54.854197+00:00",
-  "content_sha256": "816f10ea939cd97d67ee143bb92ec54236b1f9a3a07aa24c40ade2cea189e831",
+  "interface_version": "0.35.0-zeroaccept1-v6",
+  "created_at": "2026-12-08T04:18:20.595218+00:00",
+  "content_sha256": "5733b1959732a9484a6d84dc3e56322b93ff45cb32d8924f292a38cc0eb0a0ce",
   "path_root": "skill",
   "scope": "Package code/report freshness only; metadata does not re-certify native behavior",
   "input_hashes": {
-    "backend/OTAI/opentrack_ai/__init__.py": "f19e821362a1d2f02899e6289bb2962d8ff301efd5a3f17fcbf2fd486c994e48",
+    "backend/OTAI/opentrack_ai/__init__.py": "e458631b86b968eb23ee016c9ded73a81a205540b83742a80911fe29952fb5e1",
     "backend/OTAI/opentrack_ai/archive.py": "278b84f5f43045519a3578bda9240584e95cfe16824bf171236759ffce22e72e",
     "backend/OTAI/opentrack_ai/catalog.py": "910d1000d64c8a9067ce9946701fbb43d9decb6bb4ce338e1fcf728e47427579",
     "backend/OTAI/opentrack_ai/connection_commands.py": "57843340b5e7a00df55c1643d2fbcaf0ccd0010ca1e0b9c74c0903dfbbd00b7b",
@@ -541,6 +541,6 @@
     "backend/OTAI/replica/rebuild-interface-matrix.json": "fc0150ea05f89786644c0474e2bb296574d830ecd8210e0daebe8c641275512f",
     "backend/OTAI/replica/requirements.json": "fc3c538eeba80e7192bce75444cc098823048250a7501840078f7329a4d0b9eb",
     "backend/OTAI/server.py": "ce9f7506bef60d0b303324e22756d7c5346fefe978210198787175bcc3a151ab",
-    "scripts/ot.py": "59513f34f867abd4850059346d5469bbfae1f5e32d153f7964702cf318c11c17"
+    "scripts/ot.py": "fab6b229f1c4d5c0b245d08d318077b4c969197673263f921073e958f012be6b"
   }
 }

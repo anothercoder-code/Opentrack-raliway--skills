@@ -1,7 +1,7 @@
 # Portable paired installation
 
 This is the maintained distribution. It uses paired backend
-protocol **0.34.0-zeroaccept1-v5**, Python **3.13.x**, and the pinned
+protocol **0.35.0-zeroaccept1-v6**, Python **3.13.x**, and the pinned
 dependencies in the packaged `backend/OTAI/requirements.txt`.
 This archive is named `opentrack-assistant` and is the only maintained
 OpenTrack railway Skill distribution.

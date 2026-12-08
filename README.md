@@ -1,6 +1,6 @@
 # Opentrack-raliway--skills
 
-> **Skill**: `opentrack-assistant` · **Version**: `0.34.0-zeroaccept1-v5` (`maintained`) · **Date**: `2026-12-05` · **Python**: `3.13.x`
+> **Skill**: `opentrack-assistant` · **Version**: `0.35.0-zeroaccept1-v6` (`maintained`) · **Date**: `2026-12-08` · **Python**: `3.13.x`
 
 原版 OpenTrack 是铁路仿真求解器。本 Skill 是面向 AI 的工具箱和编排契约，帮助 AI 检查工程、选择可复用工具、编译依赖计划、发布有边界的候选并评价各层证据。
 
@@ -10,26 +10,28 @@ The original OpenTrack application remains the railway solver. This Skill is the
 
 **This repository does not include the commercial OpenTrack application, runtime libraries, user projects, private templates, or licence materials.** Ensure you have permission for the specific task and data.
 
-## 当前版本亮点 / Release Highlights (`0.34.0-zeroaccept1-v5`)
+## 当前版本亮点 / Release Highlights (`0.35.0-zeroaccept1-v6`)
 
 | 指标 / Metric | 当前值 / Current |
 |---|---|
 | Skill 名称 / Skill name | `opentrack-assistant` |
-| 配套协议版本 / Paired protocol | `0.34.0-zeroaccept1-v5` (`2026-12-05`) |
+| 配套协议版本 / Paired protocol | `0.35.0-zeroaccept1-v6` (`2026-12-08`) |
 | 工具入口 / Registered tools | `ai` **119** · `generation` **256** · `all` **383** · `simulation-evidence` **5** |
 | 语义能力 / Semantic capabilities | **27**（含 5 项 `railway.live_*` 原版交互能力） |
 | 受控发布白名单 / Reviewed gateway | **148** reviewed writers · **82** reviewed readers |
 | 原版运行时桥 / Native runtime bridge | **120 / 120** 白名单操作 + 暂停信号灯色截帧（25 个 `ai` 直连工具） |
 | 原版 GUI 对齐台账 / Native GUI ledger | **110 项**：**98 已验收**（89.1%）、**9 部分验收**、**3 条件待核** |
-| 离线回归测试 / Offline regression | **1,711 passed**, 9 skipped, 0 failed（含 4/4 原版隐藏窗口冒烟回执） |
+| 离线回归测试 / Offline regression | **1,711 passed**, 25 skipped, 0 failed（离线全量回归，原版 98/9/3 台账未变更） |
 
-- 将发行 Skill 正式统一命名为 `opentrack-assistant`，并将协议版本从 `0.33.1-zeroaccept1-v4` 升级至 `0.34.0-zeroaccept1-v5`。
-- 新增 5 项 `railway.live_*` 语义能力与 25 个 `ai` 直连原版交互工具，完整覆盖全部 120 项白名单桥接操作（仿真调度/断点/手动控信号道岔轨段/占用表/灯色截帧、活文档与偏好会话、工作表交互与剪贴板/导出、运行图/时刻表/OTT 延误面板、合作端与 OPN 诊断）。
-- 修复 `Save` 基类校验器命名覆盖导致的 `CopySavedTrackSubgraph` Schema 缺失与警告，并按 `.gitattributes` 统一跨平台 LF 换行符与原始夹具保护。
+- 将发行版本与配套协议从 `0.34.0-zeroaccept1-v5` 升级至 `0.35.0-zeroaccept1-v6`（`2026-12-08`）。
+- 移除通用全量许可证前置门槛（`software-authorization.json` / `require_full_license_attestation`）并抽离 `path_safety.py`，同时保留 `PUBLICATION_AUTHORIZATION_REQUIRED`、`LEGACY_GEOMETRY_DISABLED`、`allow_native_launch`、Win32 Named Pipe nonce 与 `versionAllowsSaving` 等全部工程安全边界保护。
+- 闭环 OTD 菱形对局离线回读与解析校验的全部 4 项审查缺口（`native_otd.py`、`native_otd_bootstrap.py`、`native_otd_diamond.py`、`native_otd_diamond_evidence.py`，支持 Plain SOAP 与 DIME 封装及严格的 `.occ` 回退校验）。
+- 统一按 `.gitattributes` 将全部追踪文本文件标准化为 LF 换行（保留逐字 AePlan `.plist` 夹具），使 Git 提交对象与 `RELEASE-MANIFEST.json` 校验 0 失配。
 
-- Renamed the maintained Skill distribution to `opentrack-assistant` and bumped the paired backend protocol from `0.33.1-zeroaccept1-v4` to `0.34.0-zeroaccept1-v5`.
-- Added 5 `railway.live_*` semantic capabilities and 25 direct `ai`-profile live GUI tools covering all 120/120 allowlisted Windows runtime-bridge operations plus paused signal-lamp capture (simulation dispatch, live document/preferences sessions, interactive worksheet operations, corridor/timetable/OTT panels, and partner/OPN diagnostics).
-- Fixed `CopySavedTrackSubgraph` JSON-schema field shadowing on `Save`, normalized line endings to LF across source/docs per `.gitattributes`, and protected the verbatim AePlan `.plist` fixture.
+- Bumped the Skill release and paired backend protocol from `0.34.0-zeroaccept1-v5` to `0.35.0-zeroaccept1-v6` (`2026-12-08`).
+- Removed the full-license attestation gate (`software-authorization.json` / `require_full_license_attestation`) and extracted `path_safety.py`, while retaining all engineering safety guards (`PUBLICATION_AUTHORIZATION_REQUIRED`, `LEGACY_GEOMETRY_DISABLED`, `allow_native_launch`, Win32 Named Pipe nonce, `versionAllowsSaving`).
+- Closed all 4 OTD diamond offline readback verification gaps (`native_otd.py`, `native_otd_bootstrap.py`, `native_otd_diamond.py`, `native_otd_diamond_evidence.py`, supporting Plain SOAP & DIME envelopes and strict `.occ` fallback rules).
+- Renormalized all tracked text files to LF per `.gitattributes` (preserving the verbatim AePlan `.plist` fixture) so committed Git blobs match `RELEASE-MANIFEST.json` with 0 mismatches.
 
 ## 可以做什么 / Capabilities
 
